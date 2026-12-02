@@ -1,0 +1,50 @@
+name: Azure Static Web Apps Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: azure-swa-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check deploy token
+        run: '[ -n "${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}" ] || { echo "Missing secret: AZURE_STATIC_WEB_APPS_API_TOKEN"; exit 1; }'
+
+      - name: Minify public webapp HTML (same as Vercel)
+        run: |
+          npm install --prefix /tmp/source-hardening-tools html-minifier-terser terser
+          NODE_PATH=/tmp/source-hardening-tools/node_modules node scripts/minify-webapp-source.cjs webapp/index.html webapp/index.html
+          node scripts/validate-inline-scripts.cjs webapp/index.html
+
+      - name: Stage site and API
+        run: |
+          mkdir -p _site
+          cp -r webapp _site/webapp
+          cp sw.js manifest.webmanifest icon-192.svg icon-512.svg tst-format.pdf tst-ocr-template.pdf staticwebapp.config.json _site/
+          cp -r api azure/api/vercel-api
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: _site
+          api_location: azure/api
+          output_location: ""
+          skip_app_build: true
