@@ -37,6 +37,7 @@ jobs:
           mkdir -p _site
           cp -r webapp _site/webapp
           cp sw.js manifest.webmanifest icon-192.svg icon-512.svg tst-format.pdf tst-ocr-template.pdf staticwebapp.config.json _site/
+          printf '<!doctype html><meta http-equiv="refresh" content="0; url=/webapp/"><a href="/webapp/">Open app</a>\n' > _site/index.html
           cp -r api azure/api/vercel-api
 
       - name: Deploy to Azure Static Web Apps
