@@ -9309,6 +9309,35 @@ body.light-theme #tab-tempdata .td-plant-modal-btn-save{
   border:1px solid transparent;
   line-height:1.2;
 }
+/* Keep each saved survey readable on one line; the table scrolls on small screens. */
+:is(#td-saved-table, #hm-td-saved-table, #stack-td-saved-table) :is(th, td){
+  padding:6px 7px !important;
+  white-space:nowrap;
+  vertical-align:middle !important;
+  font-size:clamp(11px, 0.88vw, 13px);
+  line-height:1.3;
+  font-variant-numeric:tabular-nums;
+}
+:is(#td-saved-table, #hm-td-saved-table, #stack-td-saved-table) thead tr{letter-spacing:0 !important;}
+:is(#td-saved-table, #hm-td-saved-table, #stack-td-saved-table) :is(th, td):nth-child(-n+2){min-width:0;}
+:is(#td-saved-table, #hm-td-saved-table, #stack-td-saved-table) .td-dt-wrap{
+  display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;
+}
+:is(#td-saved-table, #hm-td-saved-table, #stack-td-saved-table) .td-shift-chip{
+  min-width:0;padding:2px 7px;
+}
+.td-history-actions{display:flex;justify-content:center;gap:5px;}
+.td-history-select{text-align:center;width:1%;}
+.td-history-select input{width:16px;height:16px;margin:0;vertical-align:middle;cursor:pointer;}
+.td-history-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:8px 0;font-size:12px;}
+.td-history-delete{
+  color:#b91c1c;background:#fee2e2;border:1px solid #fca5a5;
+  border-radius:5px;padding:5px 9px;font:inherit;cursor:pointer;white-space:nowrap;
+}
+.td-history-delete:disabled{opacity:0.55;cursor:default;}
+#td-saved-table tr.td-history-selected, #hm-td-saved-table tr.td-history-selected{
+  outline:1px solid #60a5fa;outline-offset:-1px;
+}
 #td-saved-table .td-shift-morning,
 #hm-td-saved-table .td-shift-morning,
 #stack-td-saved-table .td-shift-morning{
@@ -25264,10 +25293,15 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
             </div>
           </div>
         </div>
+        <div class="td-history-toolbar">
+          <span id="td-history-selection-count" role="status">0 selected</span>
+          <button type="button" id="td-history-delete-selected" class="td-history-delete" onclick="deleteSelectedTempEntries()" disabled>Delete selected</button>
+        </div>
         <div class="td-saved-scroll">
           <table id="td-saved-table" style="width:100%;border-collapse:collapse;font-size:12px;min-width:900px;">
             <thead>
               <tr style="background:rgba(255,255,255,0.06);color:#7ec8f0;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;">
+                <th scope="col" class="td-history-select"><input type="checkbox" id="td-history-select-visible" aria-label="Select all visible TST entries" onchange="selectVisibleTempEntries(this.checked)" disabled></th>
                 <th style="padding:9px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.1);">Date/Time</th>
                 <th style="padding:9px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.1);">Shift</th>
                 <th style="padding:9px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.1);">HGU Load (%)</th>
@@ -25285,7 +25319,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
               </tr>
             </thead>
             <tbody id="td-saved-tbody">
-              <tr><td colspan="14" style="text-align:center;color:#475569;padding:20px;">No entries saved yet.</td></tr>
+              <tr><td colspan="15" style="text-align:center;color:#475569;padding:20px;">No entries saved yet.</td></tr>
             </tbody>
           </table>
         </div>
@@ -41477,17 +41511,36 @@ async function saveTempData(){
   }
 }
 
-function deleteTempEntry(idx){
-  var ent = tempDataEntries[idx];
-  if(!ent) return;
-  if(!confirm("Delete this entry?")) return;
+var selectedTempEntries = new Set();
+var visibleTempEntries = [];
 
-  tempDataEntries.splice(idx,1);
-  if(tdEditingIndex === idx){
-    clearTempData();
-  }else if(tdEditingIndex > idx){
-    tdEditingIndex = tdEditingIndex - 1;
-    updateTempSaveButtonLabel();
+function deleteTempEntry(idx){
+  var entry = tempDataEntries[idx];
+  if(entry) deleteTempEntries([entry]);
+}
+
+function deleteSelectedTempEntries(){
+  deleteTempEntries(Array.from(selectedTempEntries));
+}
+
+function deleteTempEntries(entries){
+  var requested = new Set(entries);
+  var deleting = new Set(tempDataEntries.filter(function(entry){ return requested.has(entry); }));
+  if(!deleting.size) return;
+  var message = deleting.size === 1 ? "Delete this TST entry?" : "Delete " + deleting.size + " selected TST entries?";
+  if(!confirm(message)) return;
+
+  var editingEntry = tempDataEntries[tdEditingIndex];
+  tempDataEntries = tempDataEntries.filter(function(entry){ return !deleting.has(entry); });
+  deleting.forEach(function(entry){ selectedTempEntries.delete(entry); });
+  if(editingEntry){
+    var nextIndex = tempDataEntries.indexOf(editingEntry);
+    if(nextIndex < 0){
+      clearTempData();
+    }else if(nextIndex !== tdEditingIndex){
+      tdEditingIndex = nextIndex;
+      updateTempSaveButtonLabel();
+    }
   }
   try{ localStorage.setItem("tempDataEntries", JSON.stringify(tempDataEntries)); } catch(e){}
   if(typeof invalidateCuboidRefreshCaches === "function") invalidateCuboidRefreshCaches();
@@ -41495,7 +41548,10 @@ function deleteTempEntry(idx){
   if(typeof scheduleCuboidPanelRefresh === "function") scheduleCuboidPanelRefresh(70, false);
   if(typeof scheduleCuboidFrameDataPush === "function") scheduleCuboidFrameDataPush(14, false);
   renderTempDataTable();
-  showToast("🗑 Entry deleted");
+  showToast(deleting.size === 1 ? "TST entry deleted" : deleting.size + " TST entries deleted");
+  autoSaveToServerIfNeeded("tst-delete", true).catch(function(){
+    showSaveActionToast("TST deletion saved locally. Server sync failed.");
+  });
 }
 
 function clearTempData(){
@@ -42614,11 +42670,41 @@ function renderBurnerHistoryTable(){
   });
 }
 
+function updateTempEntrySelection(){
+  var all = document.getElementById("td-history-select-visible");
+  var count = document.getElementById("td-history-selection-count");
+  var button = document.getElementById("td-history-delete-selected");
+  var size = selectedTempEntries.size;
+  all.disabled = !visibleTempEntries.length;
+  all.checked = size > 0 && size === visibleTempEntries.length;
+  all.indeterminate = size > 0 && !all.checked;
+  count.textContent = size + " selected";
+  button.disabled = !size;
+  document.querySelectorAll("#td-saved-tbody input[data-tst-selection]").forEach(function(input){
+    input.checked = selectedTempEntries.has(visibleTempEntries[Number(input.dataset.tstSelection)]);
+    input.closest("tr").classList.toggle("td-history-selected", input.checked);
+  });
+}
+
+function selectVisibleTempEntries(checked){
+  selectedTempEntries = new Set(checked ? visibleTempEntries : []);
+  updateTempEntrySelection();
+}
+
+function selectTempEntry(input){
+  var entry = visibleTempEntries[Number(input.dataset.tstSelection)];
+  if(!entry) return;
+  if(input.checked) selectedTempEntries.add(entry);
+  else selectedTempEntries.delete(entry);
+  updateTempEntrySelection();
+}
+
 function renderTempDataTableInto(tbodyId, display, totalCount){
   var tbody = document.getElementById(tbodyId);
   if(!tbody) return;
   var showActions = tbodyId !== "stack-td-saved-tbody";
-  var columnCount = showActions ? 14 : 13;
+  var showSelection = tbodyId === "td-saved-tbody";
+  var columnCount = 13 + Number(showActions) + Number(showSelection);
   if(!totalCount){
     tbody.innerHTML = '<tr><td colspan="' + columnCount + '" style="text-align:center;color:#475569;padding:20px;">No entries saved yet.</td></tr>';
     return;
@@ -42639,6 +42725,7 @@ function renderTempDataTableInto(tbodyId, display, totalCount){
       + (dtView.time ? ('<span class="td-dt-time">' + dtView.time + '</span>') : '')
       + '</div>';
     rows += '<tr onclick="openAllPHModal(' + originalIndex + ')" title="Open peep-hole details" style="border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;">'
+      + (showSelection ? '<td class="td-history-select" onclick="event.stopPropagation();"><input type="checkbox" data-tst-selection="' + i + '" aria-label="Select TST entry ' + (i + 1) + '" onchange="selectTempEntry(this)"></td>' : '')
       + '<td style="text-align:left;">' + dtHtml + '</td>'
       + '<td style="text-align:center;"><span class="' + shiftChipClass + '">' + shiftLabel + '</span></td>'
       + '<td style="text-align:center;">' + getTempEntryFieldDisplayValue(ent, "hguLoad") + '</td>'
@@ -42654,9 +42741,9 @@ function renderTempDataTableInto(tbodyId, display, totalCount){
       + '<td style="text-align:center;font-size:11px;">' + phMinMax(ent,"cd-top") + '</td>';
     if(showActions){
       rows += '<td style="text-align:center;">'
-        + '<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;">'
-          + '<button onclick="event.stopPropagation();editTempEntry(' + originalIndex + ')" style="background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.45);border-radius:4px;font-size:11px;padding:4px 10px;cursor:pointer;font-family:Rajdhani,sans-serif;" title="Edit entry">✏️ Edit</button>'
-          + '<button onclick="event.stopPropagation();deleteTempEntry(' + originalIndex + ')" style="background:rgba(192,57,43,0.2);color:#f87171;border:1px solid rgba(192,57,43,0.4);border-radius:4px;font-size:11px;padding:4px 10px;cursor:pointer;font-family:Rajdhani,sans-serif;" title="Delete entry">🗑 Del</button>'
+        + '<div class="td-history-actions">'
+          + '<button onclick="event.stopPropagation();editTempEntry(' + originalIndex + ')" style="background:rgba(16,185,129,0.18);color:#34d399;border:1px solid rgba(16,185,129,0.45);border-radius:4px;font-size:11px;padding:3px 6px;cursor:pointer;font-family:Rajdhani,sans-serif;" title="Edit entry">✏️ Edit</button>'
+          + '<button onclick="event.stopPropagation();deleteTempEntry(' + originalIndex + ')" style="background:rgba(192,57,43,0.2);color:#f87171;border:1px solid rgba(192,57,43,0.4);border-radius:4px;font-size:11px;padding:3px 6px;cursor:pointer;font-family:Rajdhani,sans-serif;" title="Delete entry">🗑 Del</button>'
         + '</div>'
       + '</td>';
     }
@@ -42672,7 +42759,13 @@ function renderTempDataTable(){
   display = display.slice().sort(function(a, b){ return dtKey(b) - dtKey(a) || b.originalIndex - a.originalIndex; });
   clearTimeout(window.__tluRT); window.__tluRT = setTimeout(function(){ try{ if(window.tubeLifeUsageRender) window.tubeLifeUsageRender(); }catch(e){} }, 1500); /* new/edited survey -> tube life usage refresh */
   syncSavedEntryFilterUi({displayCount: display.length, totalCount: tempDataEntries.length});
+  visibleTempEntries = display.map(function(row){ return row.ent; });
+  var visibleSet = new Set(visibleTempEntries);
+  selectedTempEntries.forEach(function(entry){
+    if(!visibleSet.has(entry)) selectedTempEntries.delete(entry);
+  });
   renderTempDataTableInto("td-saved-tbody", display, tempDataEntries.length);
+  updateTempEntrySelection();
   renderTempDataTableInto("hm-td-saved-tbody", display, tempDataEntries.length);
   renderTempDataTableInto("stack-td-saved-tbody", display, tempDataEntries.length);
   renderSavedTempTrendPanel();
