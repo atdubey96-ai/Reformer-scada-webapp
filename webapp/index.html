@@ -43730,9 +43730,11 @@ body.light-theme .btab-alarm-count{
   var REFORMER_DASH_NAPHTHA_DENSITY_FACTOR = REFORMER_DASH_NAPHTHA_DEFAULT_DENSITY_FACTOR;
   var REFORMER_DASH_NAPHTHA_NCV = REFORMER_DASH_NAPHTHA_DEFAULT_NCV;
   var REFORMER_DASH_HGU_MODE = REFORMER_DASH_HGU_DEFAULT_MODE;
+  /* Design feed basis (user, Dec 3 2026): naphtha 26636, NG 24485. HGU Load % = FIC2405 / basis x 100 */
+  var REFORMER_DASH_HGU_NG_DEFAULT_DIVISOR = 24485;
   var REFORMER_DASH_HGU_DIVISORS = {
     naphtha: REFORMER_DASH_HGU_DEFAULT_DIVISOR,
-    ng: REFORMER_DASH_HGU_DEFAULT_DIVISOR
+    ng: REFORMER_DASH_HGU_NG_DEFAULT_DIVISOR
   };
   var REFORMER_DASH_FIELD_ALIAS = {
     hguLoad: "hguLoad",
@@ -43836,7 +43838,8 @@ body.light-theme .btab-alarm-count{
       mode: sanitizeReformerDashHguMode(src.mode || src.activeMode || REFORMER_DASH_HGU_DEFAULT_MODE),
       divisors: {
         naphtha: isFiniteNumber(naphtha) ? clamp(naphtha, 1, 1000000) : REFORMER_DASH_HGU_DEFAULT_DIVISOR,
-        ng: isFiniteNumber(ng) ? clamp(ng, 1, 1000000) : REFORMER_DASH_HGU_DEFAULT_DIVISOR
+        /* 26636 was the old shared default for both feeds; NG design basis is 24485 */
+        ng: (isFiniteNumber(ng) && Math.round(ng) !== 26636) ? clamp(ng, 1, 1000000) : REFORMER_DASH_HGU_NG_DEFAULT_DIVISOR
       }
     };
   }
@@ -47041,6 +47044,20 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     box-shadow:0 4px 14px rgba(0,0,0,.22) !important; }
   html body.ui2.light-theme #tab-cuboidstack > .ui2-dash-filter{ box-shadow:0 4px 14px rgba(16,24,40,.08) !important; }
 
+  /* Feed selector (HGU load basis) */
+  .ui2-feed-pick{ display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-top:6px; font:600 12px/1 var(--u-font, system-ui); }
+  .ui2-feed-pick .ui2-feed-lbl{ color:var(--u-muted,#93A3B5); margin-right:2px; }
+  .ui2-feed-pick button{ height:26px; padding:0 10px; border-radius:7px; cursor:pointer; font:600 12px/1 var(--u-font, system-ui);
+    background:var(--u-panel2,#1E2935); color:var(--u-muted,#93A3B5); border:1px solid var(--u-border,#2B3745); }
+  .ui2-feed-pick button.is-on{ background:var(--u-accent-soft,rgba(243,112,34,.14)); color:var(--u-accent-text,#FF8F45); border-color:var(--u-accent,#F37022); }
+  .ui2-feed-pick .ui2-feed-basis{ flex-basis:100%; margin-top:3px; font-weight:500; font-size:11px; color:var(--u-muted,#93A3B5); }
+  #ui2-feed-pick-perf{ margin:0 8px 0 0; }
+  #ui2-feed-pick-perf .ui2-feed-basis{ flex-basis:auto; margin:0 0 0 6px; }
+  #ui2-feed-pick-tst{ flex-wrap:nowrap; gap:4px; }
+  #ui2-feed-pick-tst .ui2-feed-lbl{ display:none; }
+  #ui2-feed-pick-tst button{ flex:1 1 0; min-width:0; padding:0 4px; height:24px; font-size:11.5px; }
+  #ui2-feed-pick-tst .ui2-feed-basis{ display:none; }
+
   /* ---------- Footer: nav links duplicated the rail ---------- */
   html body.ui2 .scada-footer-link-row{ display:none !important; }
   html body.ui2 .scada-app-footer{ background:transparent !important; border-top:1px solid var(--u-border) !important;
@@ -47427,6 +47444,38 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
         dash.insertBefore(flt, dash.firstChild);
       }
     }
+    /* Feed selector for HGU Load basis (Naphtha 26636 / NG 24485). Uses the existing basis mode
+       (updateReformerDashHguBasisMode) and syncs it with the existing Save Fuel Basis path when nothing else is pending. */
+    (function(){
+      function mode(){ try{ return (window.getActiveReformerHguLoadDivisor && window.getActiveReformerHguLoadDivisor() === 24485) ? "ng" : null; }catch(e){ return null; } }
+      function build(host, id){
+        if(!host || document.getElementById(id)) return;
+        var w = document.createElement("div"); w.id = id; w.className = "ui2-feed-pick";
+        w.innerHTML = '<span class="ui2-feed-lbl">Feed</span><button type="button" data-m="naphtha">Naphtha</button><button type="button" data-m="ng">NG</button><span class="ui2-feed-basis"></span>';
+        w.addEventListener("click", function(e){
+          var b = e.target.closest("button[data-m]"); if(!b || typeof window.updateReformerDashHguBasisMode !== "function") return;
+          window.updateReformerDashHguBasisMode(b.getAttribute("data-m"));
+          var pending = 0;
+          try{ pending = Object.keys(window.burnerPending || {}).length + Object.keys(window.cleaningPending || {}).length; }catch(x){}
+          if(!pending && typeof window.saveReformerDashFuelBasis === "function"){ try{ window.saveReformerDashFuelBasis(); }catch(x){} }
+          sync();
+        });
+        host.appendChild(w);
+      }
+      function sync(){
+        var d = 0; try{ d = window.getActiveReformerHguLoadDivisor ? window.getActiveReformerHguLoadDivisor() : 0; }catch(e){}
+        var sel = document.querySelector('[onchange*="updateReformerDashHguBasisMode"]');
+        var m = sel ? sel.value : (d === 24485 ? "ng" : "naphtha");
+        Array.prototype.forEach.call(document.querySelectorAll(".ui2-feed-pick"), function(w){
+          Array.prototype.forEach.call(w.querySelectorAll("button[data-m]"), function(b){ b.classList.toggle("is-on", b.getAttribute("data-m") === m); });
+          var t = w.querySelector(".ui2-feed-basis"); var f = d ? ("Load = FIC2405 ÷ " + Math.round(d) + " × 100") : ""; if(t) t.textContent = f; w.title = f;
+        });
+      }
+      var hgu = document.getElementById("td-hgu-load");
+      build(hgu && hgu.closest(".td-field-group"), "ui2-feed-pick-tst");
+      build(document.querySelector("#tab-reformerdash .refdash-hero-side") || document.querySelector("#tab-reformerdash .refdash-hero"), "ui2-feed-pick-perf");
+      sync(); setInterval(sync, 1500);
+    })();
     /* Active indicator bar on rail buttons */
     Array.prototype.forEach.call(document.querySelectorAll(".bottom-tab-bar .btab"), function(b){
       if(!b.querySelector(".ui2-bar")){ var s=document.createElement("span"); s.className="ui2-bar"; b.appendChild(s); }
