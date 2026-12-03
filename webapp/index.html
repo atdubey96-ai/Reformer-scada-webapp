@@ -46836,5 +46836,400 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
 </script>
 <script src="./AuraReformerEngine.js"></script>
 <script src="./mobile-v2.js"></script>
+<!-- ====================================================
+     UI2 DESKTOP SHELL (presentation only, Dec 2026)
+     Desktop ≥901px only. No data logic: reuses existing handlers
+     (switchTab, exportToExcel, handleGlobalRefreshClick).
+     AB/CD cuboid blocks (.cuboid-tab-shell + iframes) are never styled.
+     Off switch: add ?ui=classic to the URL.
+==================================================== -->
+<style id="ui2-shell-20261203">
+@media (min-width:901px){
+  html body.ui2{
+    --u-canvas:#10151C; --u-panel:#18212B; --u-panel2:#1E2935; --u-border:#2B3745;
+    --u-text:#EAF0F6; --u-muted:#93A3B5; --u-accent:#F37022; --u-accent-text:#FF8F45;
+    --u-accent-soft:rgba(243,112,34,0.14); --u-shadow:0 1px 2px rgba(0,0,0,.35);
+    --u-rail:88px; --u-top:56px;
+    --u-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+    background-color:var(--u-canvas) !important;
+    background-image:
+      linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px) !important;
+    background-size:32px 32px,32px 32px !important;
+    background-attachment:fixed !important;
+    padding-left:var(--u-rail) !important;
+    transition:padding-left .18s ease;
+  }
+  html body.ui2.light-theme{
+    --u-canvas:#F4F6F8; --u-panel:#FFFFFF; --u-panel2:#F8F9FB; --u-border:#DCE2E8;
+    --u-text:#17212C; --u-muted:#5B6878; --u-accent:#F37022; --u-accent-text:#B84E0C;
+    --u-accent-soft:rgba(243,112,34,0.10); --u-shadow:0 1px 2px rgba(16,24,40,.06);
+    background-image:none !important;
+  }
+  /* Shift Dashboard: rail floats over content so both cuboids keep their full width */
+  html body.ui2[data-ui2-tab="cuboidstack"]{ padding-left:0 !important; }
+
+  /* ---------- Slim top bar ---------- */
+  html body.ui2 .app-header{
+    position:sticky !important; top:0 !important; z-index:950 !important;
+    display:flex !important; flex-direction:row !important; flex-wrap:wrap !important;
+    align-items:center !important; gap:10px 14px !important;
+    min-height:var(--u-top) !important; padding:8px 18px !important;
+    background:var(--u-panel) !important; border-bottom:1px solid var(--u-border) !important;
+    box-shadow:var(--u-shadow) !important; font-family:var(--u-font) !important;
+  }
+  html body.ui2 .app-header .app-banner-wrap,
+  html body.ui2 .app-header .app-header-meta{ display:contents !important; }
+  html body.ui2 .app-header .mobile-meta-logo-wrap,
+  html body.ui2 .app-header .app-system-sub{ display:none !important; }
+  html body.ui2 #ui2-rail-toggle{ order:1; }
+  html body.ui2 .app-header .app-banner-left{ order:2; display:flex !important; align-items:center !important;
+    width:auto !important; height:auto !important; padding:0 !important; margin:0 !important;
+    background:none !important; border:0 !important; box-shadow:none !important; }
+  html body.ui2 .app-header .app-banner-left img{ height:34px !important; width:auto !important; max-width:none !important;
+    border-radius:6px !important; box-shadow:none !important; }
+  html body.ui2 .app-header .app-banner-center{ order:3; flex:0 1 auto !important; text-align:left !important;
+    padding:0 !important; margin:0 !important; min-width:0 !important; }
+  html body.ui2 .app-header .app-system-title{ font-family:var(--u-font) !important; font-size:16px !important;
+    font-weight:650 !important; letter-spacing:0 !important; color:var(--u-text) !important; text-shadow:none !important;
+    white-space:nowrap !important; margin:0 !important; }
+  html body.ui2 .app-header .app-meta-left{ order:4; flex:1 1 auto !important; display:flex !important; gap:6px !important;
+    flex-wrap:wrap !important; align-items:center !important; padding:0 !important; margin:0 0 0 6px !important; min-width:0; }
+  html body.ui2 .app-header .app-meta-item{ font-family:var(--u-font) !important; font-size:12px !important;
+    color:var(--u-muted) !important; background:var(--u-panel2) !important; border:1px solid var(--u-border) !important;
+    border-radius:999px !important; padding:3px 10px !important; white-space:nowrap !important;
+    font-variant-numeric:tabular-nums; }
+  html body.ui2 .app-header .app-meta-item b{ color:var(--u-text) !important; font-weight:600 !important; }
+  html body.ui2 .app-header .app-meta-left > .app-meta-item:nth-child(2),
+  html body.ui2 .app-header .app-meta-left > .app-meta-item:nth-child(3){ display:none !important; }
+  html body.ui2 #ui2-save-ctx{ order:5; }
+  html body.ui2 .app-header .app-meta-right{ order:6; display:flex !important; align-items:center !important; gap:8px !important;
+    padding:0 !important; margin:0 !important; }
+  html body.ui2 .app-header .quick-menu-wrap{ order:7; position:relative !important; display:flex !important;
+    align-items:center !important; gap:8px !important; margin:0 !important; }
+  html body.ui2 .app-header .app-header-main{ order:20; flex-basis:100% !important; padding:0 !important; }
+  html body.ui2 .app-header .app-header-main:not(:has(#hm-header-tools[style*="flex"])){ display:none !important; }
+
+  /* Buttons in the top bar */
+  html body.ui2 .app-header .hd-btn,
+  html body.ui2 #ui2-rail-toggle,
+  html body.ui2 #ui2-save-ctx{
+    font-family:var(--u-font) !important; font-size:13px !important; font-weight:600 !important;
+    letter-spacing:0 !important; text-transform:none !important;
+    height:36px !important; min-height:36px !important; padding:0 12px !important; border-radius:8px !important;
+    background:var(--u-panel2) !important; color:var(--u-text) !important; border:1px solid var(--u-border) !important;
+    box-shadow:none !important; display:inline-flex !important; align-items:center !important; gap:6px !important; cursor:pointer;
+  }
+  html body.ui2 .app-header .hd-btn:hover, html body.ui2 #ui2-rail-toggle:hover{ border-color:var(--u-accent) !important; }
+  html body.ui2 .app-header .hd-alarm-pill{ border-radius:999px !important; }
+  html body.ui2 .app-header .hd-alarm-pill-label,
+  html body.ui2 .app-header .hd-alarm-pill-state{ font-family:var(--u-font) !important; color:inherit !important; }
+  html body.ui2 #ui2-save-ctx{ background:var(--u-accent) !important; color:#fff !important; border-color:var(--u-accent) !important; }
+  html body.ui2 #ui2-save-ctx[hidden]{ display:none !important; }
+  html body.ui2 #ui2-save-ctx .ui2-scope{ font-weight:500; opacity:.92; }
+  html body.ui2 #ui2-rail-toggle{ width:36px; padding:0 !important; justify-content:center; font-size:18px !important; }
+  html body.ui2:not([data-ui2-tab="cuboidstack"]) #ui2-rail-toggle{ display:none !important; }
+
+  /* Utility menu button (was the logo only) */
+  html body.ui2 .app-header .app-banner-menu-btn{
+    width:auto !important; height:36px !important; padding:0 10px 0 4px !important; margin:0 !important;
+    display:inline-flex !important; align-items:center !important; gap:6px !important;
+    background:var(--u-panel2) !important; border:1px solid var(--u-border) !important; border-radius:8px !important;
+    box-shadow:none !important; cursor:pointer;
+  }
+  html body.ui2 .app-header .app-banner-menu-btn img{ height:28px !important; width:auto !important; border-radius:5px !important; box-shadow:none !important; }
+  html body.ui2 .app-header, html body.ui2 .app-header *:not(svg):not(path){ font-family:var(--u-font) !important; }
+  html body.ui2 .app-header .app-banner-menu-btn::after{ content:"Menu ▾" !important; display:inline-block !important; position:static !important;
+    width:auto !important; height:auto !important; background:none !important; opacity:1 !important; transform:none !important;
+    font:600 13px/1 var(--u-font) !important; color:var(--u-text) !important; }
+  html body.ui2 .app-header .quick-menu-panel{
+    top:calc(100% + 8px) !important; right:0 !important; left:auto !important;
+    background:var(--u-panel) !important; border:1px solid var(--u-border) !important; border-radius:12px !important;
+    box-shadow:0 12px 32px rgba(0,0,0,.28) !important; padding:10px !important; font-family:var(--u-font) !important;
+  }
+  html body.ui2 .app-header .quick-menu-panel .hd-btn{ width:100% !important; justify-content:flex-start !important; }
+
+  /* ---------- Left navigation rail (existing tab buttons, moved by CSS only) ---------- */
+  html body.ui2 .bottom-tab-bar{
+    position:fixed !important; top:0 !important; bottom:0 !important; left:0 !important; right:auto !important;
+    width:var(--u-rail) !important; height:100vh !important; max-width:none !important; margin:0 !important;
+    transform:none !important; border-radius:0 !important;
+    display:flex !important; flex-direction:column !important; justify-content:flex-start !important; align-items:stretch !important;
+    gap:4px !important; padding:12px 8px !important; overflow-y:auto !important;
+    background:var(--u-panel) !important; border:0 !important; border-right:1px solid var(--u-border) !important;
+    box-shadow:none !important; backdrop-filter:none !important; z-index:960 !important;
+    transition:transform .18s ease, box-shadow .18s ease;
+  }
+  html body.ui2 .bottom-tab-bar::before{ content:"HGU-3" !important; display:block !important; position:static !important; text-align:center;
+    width:auto !important; height:auto !important; background:none !important; inset:auto !important; transform:none !important; opacity:1 !important;
+    font:700 11px/1 var(--u-font) !important; letter-spacing:.08em; color:var(--u-accent-text); padding:6px 0 12px;
+    border-bottom:1px solid var(--u-border); margin-bottom:6px; }
+  html body.ui2 .bottom-tab-bar .btab{
+    position:relative !important; flex:0 0 auto !important; width:100% !important; min-width:0 !important; max-width:none !important;
+    height:auto !important; min-height:62px !important; margin:0 !important; padding:8px 4px !important;
+    display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; gap:5px !important;
+    background:transparent !important; border:0 !important; border-radius:10px !important; box-shadow:none !important;
+    color:var(--u-muted) !important; transform:none !important; cursor:pointer;
+  }
+  html body.ui2 .bottom-tab-bar .btab::before,
+  html body.ui2 .bottom-tab-bar .btab::after{ display:none !important; }
+  html body.ui2 .bottom-tab-bar .btab:hover{ background:var(--u-panel2) !important; color:var(--u-text) !important; }
+  html body.ui2 .bottom-tab-bar .btab.btab-active{ background:var(--u-accent-soft) !important; color:var(--u-accent-text) !important; }
+  html body.ui2 .bottom-tab-bar .btab.btab-active .ui2-bar{ display:block; }
+  html body.ui2 .bottom-tab-bar .ui2-bar{ display:none; position:absolute; left:-8px; top:12px; bottom:12px; width:3px;
+    border-radius:0 3px 3px 0; background:var(--u-accent); }
+  html body.ui2 .bottom-tab-bar .btab-icon{ width:24px !important; height:24px !important; color:inherit !important;
+    background:none !important; border:0 !important; box-shadow:none !important; }
+  html body.ui2 .bottom-tab-bar .btab-icon svg{ width:22px !important; height:22px !important; }
+  html body.ui2 .bottom-tab-bar .btab-label-top,
+  html body.ui2 .bottom-tab-bar .btab-label-sub{ font:600 11px/1.15 var(--u-font) !important; color:inherit !important;
+    white-space:normal !important; text-align:center !important; letter-spacing:0 !important; text-transform:none !important; }
+  html body.ui2 .bottom-tab-bar .btab-label-sub:empty{ display:none !important; }
+  /* Order: Dashboard, Burners, Cleaning, TST, Performance, Jobs, Alarms */
+  html body.ui2 #btab-cuboidstack{ order:1 } html body.ui2 #btab-burner{ order:2 }
+  html body.ui2 #btab-cleaning{ order:3 } html body.ui2 #btab-tempdata{ order:4 }
+  html body.ui2 #btab-reformerdash{ order:5 } html body.ui2 #btab-jobsreformer{ order:6 }
+  html body.ui2 #btab-alarms{ order:7 }
+  html body.ui2 .bottom-tab-bar .btab-alarm-count{ position:absolute !important; top:6px !important; right:14px !important; }
+  /* On the Shift Dashboard the rail is hidden until opened with the ☰ button */
+  html body.ui2[data-ui2-tab="cuboidstack"] .bottom-tab-bar{ transform:translateX(-100%) !important; }
+  html body.ui2[data-ui2-tab="cuboidstack"].ui2-rail-open .bottom-tab-bar{ transform:none !important;
+    box-shadow:8px 0 32px rgba(0,0,0,.35) !important; }
+
+  /* Shift Dashboard tile had its own decorative style; align it with the rest of the rail */
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack{ background:transparent !important; box-shadow:none !important; border:0 !important;
+    transform:none !important; margin:0 !important; min-height:62px !important; height:auto !important; color:var(--u-muted) !important; }
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack:hover{ background:var(--u-panel2) !important; color:var(--u-text) !important; }
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack.btab-active{ background:var(--u-accent-soft) !important; color:var(--u-accent-text) !important; }
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack .btab-icon,
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack.btab-active .btab-icon,
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack:hover .btab-icon{ background:none !important; border:0 !important; box-shadow:none !important; color:inherit !important; }
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack .btab-icon::before{ display:none !important; }
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack .btab-label-top,
+  html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack .btab-label-sub{ color:inherit !important; text-shadow:none !important;
+    font:600 11px/1.15 var(--u-font) !important; letter-spacing:0 !important; -webkit-text-fill-color:currentColor !important; }
+  html body.ui2 .bottom-tab-bar .btab .btab-icon{ color:inherit !important; }
+  html body.ui2.light-theme .bottom-tab-bar .btab .btab-icon,
+  html body.ui2.light-theme .bottom-tab-bar .btab.btab-active .btab-icon{ color:inherit !important; }
+
+  /* TST tab: one font for everything in the tab */
+  html body.ui2 #tab-tempdata *:not(svg):not(path):not(circle):not(rect){ font-family:var(--u-font) !important; }
+  html body.ui2 #tab-tempdata .td-toolbar-pill select,
+  html body.ui2 #tab-tempdata .td-toolbar-pill input{ background:transparent !important; color:var(--u-text) !important; border:0 !important; }
+  html body.ui2 #tab-tempdata .hm-saved-title{ background:none !important; border:0 !important; box-shadow:none !important; padding:0 !important;
+    font-size:14px !important; font-weight:650 !important; }
+  html body.ui2 #tab-tempdata .hm-saved-title::after, html body.ui2 #tab-tempdata .hm-saved-title::before{ display:none !important; }
+
+  html body.ui2 .app-header #refreshDataBtn{ background:var(--u-panel2) !important; color:var(--u-text) !important; border:1px solid var(--u-border) !important; }
+  /* One font for the sections below the cuboids and the footer (cuboid shells excluded) */
+  html body.ui2 .cuboid-followup-stack *:not(svg):not(path):not(circle):not(rect):not(text):not(tspan),
+  html body.ui2 .scada-app-footer *{ font-family:var(--u-font) !important; }
+  html body.ui2 .cuboid-followup-stack{ font-variant-numeric:tabular-nums; }
+  html body.ui2.light-theme #tab-tempdata .td-ocr-quota-hint{ color:var(--u-muted) !important; background:var(--u-panel) !important; border-color:var(--u-border) !important; }
+
+  /* ---------- Footer: nav links duplicated the rail ---------- */
+  html body.ui2 .scada-footer-link-row{ display:none !important; }
+  html body.ui2 .scada-app-footer{ background:transparent !important; border-top:1px solid var(--u-border) !important;
+    margin-bottom:0 !important; padding-bottom:16px !important; font-family:var(--u-font) !important; }
+  html body.ui2 .tab-panels{ padding-bottom:24px !important; }
+
+  /* ---------- TST Data ---------- */
+  html body.ui2 #tab-tempdata{ font-family:var(--u-font); font-variant-numeric:tabular-nums; }
+  html body.ui2 #tab-tempdata > div:first-child{ padding:20px 24px !important; }
+  html body.ui2 #tab-tempdata h2{ font-family:var(--u-font) !important; color:var(--u-text) !important; font-size:20px !important; font-weight:650 !important; }
+  html body.ui2 #tab-tempdata .td-entry-card{
+    background:var(--u-panel) !important; border:1px solid var(--u-border) !important; border-radius:12px !important;
+    box-shadow:var(--u-shadow) !important; padding:18px 20px !important; margin-bottom:16px !important;
+  }
+  html body.ui2 #tab-tempdata .td-entry-card > div:first-child,
+  html body.ui2 #tab-tempdata .td-plant-heading-title,
+  html body.ui2 #tab-tempdata .hm-saved-title{ font-family:var(--u-font) !important; color:var(--u-text) !important;
+    letter-spacing:.02em !important; }
+  html body.ui2 #tab-tempdata .td-toolbar-row{ gap:8px !important; align-items:center !important; overflow:visible !important; flex-wrap:wrap !important; }
+  html body.ui2 #tab-tempdata .td-toolbar-pill,
+  html body.ui2 #tab-tempdata .td-toolbar-btn{
+    font-family:var(--u-font) !important; letter-spacing:0 !important; text-transform:none !important;
+    height:38px !important; border-radius:8px !important; background:var(--u-panel2) !important;
+    border:1px solid var(--u-border) !important; color:var(--u-text) !important; box-shadow:none !important;
+  }
+  html body.ui2 #tab-tempdata #td-save-btn{ background:var(--u-accent) !important; border-color:var(--u-accent) !important; color:#fff !important; font-weight:700 !important; }
+  html body.ui2 #tab-tempdata #td-ocr-operator-btn{ border-color:var(--u-accent) !important; color:var(--u-accent-text) !important; }
+  html body.ui2 #tab-tempdata .td-ph-grid-row input{ background:var(--u-panel2) !important; border:1px solid var(--u-border) !important;
+    color:var(--u-text) !important; border-radius:6px !important; font-variant-numeric:tabular-nums; }
+  html body.ui2 #tab-tempdata .td-ph-grid-row input:focus{ border-color:var(--u-accent) !important; outline:2px solid var(--u-accent-soft) !important; }
+  html body.ui2 #tab-tempdata .td-manual-grid input{ background:var(--u-panel2) !important; border:1px solid var(--u-border) !important;
+    color:var(--u-text) !important; border-radius:8px !important; }
+  html body.ui2 #tab-tempdata .td-field-group label,
+  html body.ui2 #tab-tempdata .td-field-group .td-field-label{ font-family:var(--u-font) !important; letter-spacing:0 !important; color:var(--u-muted) !important; }
+  html body.ui2 #tab-tempdata .td-tst-trend-panel,
+  html body.ui2 #tab-tempdata .td-saved-filter-bar{ background:var(--u-panel2) !important; border:1px solid var(--u-border) !important; border-radius:10px !important; }
+  html body.ui2 #tab-tempdata table th{ position:sticky; top:0; background:var(--u-panel2) !important; color:var(--u-muted) !important;
+    font-family:var(--u-font) !important; letter-spacing:0 !important; }
+  /* File actions menu */
+  html body.ui2 .ui2-menu{ position:relative; display:inline-flex; }
+  html body.ui2 .ui2-menu > summary{ list-style:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+    height:38px; padding:0 12px; border-radius:8px; background:var(--u-panel2); border:1px solid var(--u-border);
+    color:var(--u-text); font:600 13px/1 var(--u-font); }
+  html body.ui2 .ui2-menu > summary::-webkit-details-marker{ display:none; }
+  html body.ui2 .ui2-menu[open] > summary{ border-color:var(--u-accent); }
+  html body.ui2 .ui2-menu-pop{ position:absolute; top:calc(100% + 6px); right:0; z-index:40; min-width:240px;
+    display:flex; flex-direction:column; gap:4px; padding:6px; background:var(--u-panel); border:1px solid var(--u-border);
+    border-radius:10px; box-shadow:0 12px 28px rgba(0,0,0,.28); }
+  html body.ui2 .ui2-menu-pop .td-toolbar-btn{ width:100% !important; justify-content:flex-start !important; background:transparent !important; border-color:transparent !important; }
+  html body.ui2 .ui2-menu-pop .td-toolbar-btn:hover{ background:var(--u-panel2) !important; }
+
+  /* ---------- Shift Dashboard: sections below the cuboids (cuboid shells untouched) ---------- */
+  html body.ui2 .ui2-sec-head{ display:flex; align-items:center; gap:10px; margin:22px 0 10px; padding:10px 14px;
+    background:var(--u-panel); border:1px solid var(--u-border); border-radius:10px; font-family:var(--u-font); }
+  html body.ui2 .ui2-sec-head .ui2-sec-title{ font-weight:650; font-size:14px; color:var(--u-text); }
+  html body.ui2 .ui2-sec-head .ui2-sec-note{ font-size:12px; color:var(--u-muted); flex:1; }
+  html body.ui2 .ui2-sec-head button{ font:600 12px/1 var(--u-font); height:30px; padding:0 12px; border-radius:7px; cursor:pointer;
+    background:var(--u-panel2); color:var(--u-text); border:1px solid var(--u-border); }
+  html body.ui2 .ui2-sec-head button.ui2-open{ color:var(--u-accent-text); border-color:var(--u-accent); }
+  html body.ui2 .ui2-collapsed{ display:none !important; }
+}
+</style>
+<script id="ui2-shell-js-20261203">
+(function(){
+  try{
+    if(/[?&]ui=classic\b/.test(location.search)) return;
+    var mq = window.matchMedia("(min-width:901px)");
+    var body = document.body;
+    function apply(){ body.classList.toggle("ui2", mq.matches); }
+    apply(); if(mq.addEventListener) mq.addEventListener("change", apply);
+
+    /* Active tab -> body[data-ui2-tab] (drives rail collapse on Shift Dashboard) */
+    function syncTab(){
+      var p = document.querySelector(".tab-panels > .tab-panel.tab-active, .tab-panel.tab-active");
+      var t = p && p.id ? p.id.replace(/^tab-/,"") : "";
+      if(body.getAttribute("data-ui2-tab") !== t) body.setAttribute("data-ui2-tab", t);
+      if(t !== "cuboidstack") body.classList.remove("ui2-rail-open");
+    }
+    syncTab();
+    var panels = document.querySelector(".tab-panels");
+    if(panels && window.MutationObserver){
+      new MutationObserver(syncTab).observe(panels, {subtree:true, attributes:true, attributeFilter:["class"]});
+    }
+
+    var header = document.querySelector(".app-header");
+    }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+    try{
+    /* ☰ toggle for the rail (only shown on Shift Dashboard) */
+    if(header && !document.getElementById("ui2-rail-toggle")){
+      var tg = document.createElement("button");
+      tg.type = "button"; tg.id = "ui2-rail-toggle"; tg.title = "Show tabs"; tg.setAttribute("aria-label","Show tabs");
+      tg.textContent = "☰";
+      tg.onclick = function(e){ e.stopPropagation(); body.classList.toggle("ui2-rail-open"); };
+      header.insertBefore(tg, header.firstChild);
+      document.addEventListener("click", function(e){
+        if(!body.classList.contains("ui2-rail-open")) return;
+        var rail = document.querySelector(".bottom-tab-bar");
+        if(rail && rail.contains(e.target) && !e.target.closest(".btab")) return;
+        if(e.target === tg) return;
+        body.classList.remove("ui2-rail-open");
+      });
+    }
+    }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+    try{
+    /* Active indicator bar on rail buttons */
+    Array.prototype.forEach.call(document.querySelectorAll(".bottom-tab-bar .btab"), function(b){
+      if(!b.querySelector(".ui2-bar")){ var s=document.createElement("span"); s.className="ui2-bar"; b.appendChild(s); }
+    });
+    /* Shorter rail labels (text only) */
+    var labels = {cuboidstack:["Shift","Dashboard"], burner:["Burners",""], cleaning:["Cleaning",""], tempdata:["TST Data",""],
+                  reformerdash:["Performance",""], jobsreformer:["Jobs",""], alarms:["Alarms",""]};
+    Object.keys(labels).forEach(function(k){
+      var b = document.getElementById("btab-"+k); if(!b) return;
+      var top = b.querySelector(".btab-label-top"), sub = b.querySelector(".btab-label-sub");
+      if(top){ b.setAttribute("data-ui2-orig", top.textContent); top.textContent = labels[k][0]; }
+      if(sub) sub.textContent = labels[k][1];
+      b.title = labels[k].join(" ").trim();
+    });
+
+    }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+    try{
+    /* Contextual "Save changes": shown only while burner/cleaning edits are pending; calls the existing save */
+    var meta = document.getElementById("appMetaRight");
+    if(header && meta && !document.getElementById("ui2-save-ctx")){
+      var sv = document.createElement("button");
+      sv.type = "button"; sv.id = "ui2-save-ctx"; sv.hidden = true;
+      sv.onclick = function(){ if(typeof exportToExcel === "function") exportToExcel(); };
+      meta.parentNode.insertBefore(sv, meta);
+      function countPending(obj){
+        var n = 0; if(!obj) return 0;
+        Object.keys(obj).forEach(function(k){ var v = obj[k]; n += (v && typeof v === "object") ? Object.keys(v).length : 1; });
+        return n;
+      }
+      setInterval(function(){
+        var b = 0, c = 0;
+        try{ b = countPending(window.burnerPending); }catch(e){}
+        try{ c = countPending(window.cleaningPending); }catch(e){}
+        var parts = [];
+        if(b) parts.push("Burners " + b);
+        if(c) parts.push("Cleaning " + c);
+        var show = parts.length > 0;
+        if(sv.hidden === show) sv.hidden = !show;
+        if(show){
+          var html = "💾 Save changes <span class=\"ui2-scope\">· " + parts.join(" · ") + "</span>";
+          if(sv.innerHTML !== html){ sv.innerHTML = html; sv.title = "Saves pending edits: " + parts.join(", "); }
+        }
+      }, 800);
+    }
+
+    }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+    try{
+    /* TST Data: group template + admin OCR tools under a File actions menu (buttons are moved, not copied) */
+    var save = document.getElementById("td-save-btn");
+    var row = save && save.closest(".td-toolbar-row");
+    if(row && !document.getElementById("ui2-td-file")){
+      var d = document.createElement("details");
+      d.className = "ui2-menu"; d.id = "ui2-td-file";
+      d.innerHTML = "<summary>File actions ▾</summary><div class=\"ui2-menu-pop\"></div>";
+      var pop = d.querySelector(".ui2-menu-pop");
+      var anchor = document.getElementById("td-tst-template-btn");
+      if(anchor){
+        anchor.parentNode.insertBefore(d, anchor);
+        ["td-tst-template-btn","td-ocr-claude-btn","td-ocr-pdf-btn"].forEach(function(id){
+          var el = document.getElementById(id); if(el) pop.appendChild(el);
+        });
+        pop.addEventListener("click", function(){ setTimeout(function(){ d.open = false; }, 0); });
+        document.addEventListener("click", function(e){ if(d.open && !d.contains(e.target)) d.open = false; });
+      }
+    }
+
+    }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+    try{
+    /* Shift Dashboard: repeated sections become compact, with a link to the full tab */
+    var secs = [
+      ["stack-burner-analytics-panel","Burner distribution analytics","Full view with wall grid on Burners","burner"],
+      ["stack-saved-entries-panel","Past TST data","Entry, trends and bulk delete on TST Data","tempdata"],
+      ["stack-burner-history-panel","Historical burner data","Snapshots and filters on Burners","burner"],
+      ["stack-cleaning-summary-panel","Burner cleaning log","Cleaning grid and history on Cleaning","cleaning"]
+    ];
+    var store = {}; try{ store = JSON.parse(localStorage.getItem("ui2-dash-open") || "{}") || {}; }catch(e){}
+    secs.forEach(function(s){
+      var el = document.getElementById(s[0]); if(!el || document.getElementById("ui2h-"+s[0])) return;
+      var h = document.createElement("div");
+      h.className = "ui2-sec-head"; h.id = "ui2h-"+s[0];
+      h.innerHTML = "<span class=\"ui2-sec-title\"></span><span class=\"ui2-sec-note\"></span>"
+        + "<button type=\"button\" class=\"ui2-toggle\"></button><button type=\"button\" class=\"ui2-open\"></button>";
+      h.querySelector(".ui2-sec-title").textContent = s[1];
+      h.querySelector(".ui2-sec-note").textContent = s[2];
+      var tbtn = h.querySelector(".ui2-toggle"), obtn = h.querySelector(".ui2-open");
+      obtn.textContent = "Open full view →";
+      obtn.onclick = function(){ if(typeof switchTab === "function"){ switchTab(s[3]); window.scrollTo({top:0, behavior:"smooth"}); } };
+      function setOpen(o){
+        el.classList.toggle("ui2-collapsed", !o);
+        tbtn.textContent = o ? "Hide" : "Show here";
+        store[s[0]] = o; try{ localStorage.setItem("ui2-dash-open", JSON.stringify(store)); }catch(e){}
+        if(o) try{ window.dispatchEvent(new Event("resize")); }catch(e){}
+      }
+      tbtn.onclick = function(){ setOpen(el.classList.contains("ui2-collapsed")); };
+      el.parentNode.insertBefore(h, el);
+      setOpen(!!store[s[0]]);
+    });
+  }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+})();
+</script>
 </body>
 </html>
