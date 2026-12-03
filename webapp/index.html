@@ -47030,6 +47030,17 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   html body.ui2 .cuboid-followup-stack{ font-variant-numeric:tabular-nums; }
   html body.ui2.light-theme #tab-tempdata .td-ocr-quota-hint{ color:var(--u-muted) !important; background:var(--u-panel) !important; border-color:var(--u-border) !important; }
 
+  /* Operator / Last sync inside the Menu */
+  html body.ui2 #ui2-menu-info{ display:flex; flex-direction:column; gap:4px; padding:4px 4px 10px; margin-bottom:6px; border-bottom:1px solid var(--u-border); }
+  html body.ui2 #ui2-menu-info .app-meta-item{ background:none !important; border:0 !important; padding:2px 4px !important; font-size:12.5px !important;
+    color:var(--u-muted) !important; white-space:nowrap; font-family:var(--u-font) !important; }
+  html body.ui2 #ui2-menu-info .app-meta-item b{ color:var(--u-text) !important; font-weight:600 !important; }
+  /* Shift Dashboard filter: pinned under the top bar for the whole dashboard */
+  html body.ui2 #tab-cuboidstack > .ui2-dash-filter{ position:sticky !important; top:calc(var(--u-top) + 2px) !important; z-index:40 !important;
+    margin:14px 18px 10px !important; background:var(--u-panel) !important; border:1px solid var(--u-border) !important; border-radius:12px !important;
+    box-shadow:0 4px 14px rgba(0,0,0,.22) !important; }
+  html body.ui2.light-theme #tab-cuboidstack > .ui2-dash-filter{ box-shadow:0 4px 14px rgba(16,24,40,.08) !important; }
+
   /* ---------- Footer: nav links duplicated the rail ---------- */
   html body.ui2 .scada-footer-link-row{ display:none !important; }
   html body.ui2 .scada-app-footer{ background:transparent !important; border-top:1px solid var(--u-border) !important;
@@ -47393,6 +47404,29 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     }
     }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
     try{
+    /* Operator + Last sync live in the Menu dropdown (elements moved, IDs unchanged) */
+    if(mq.matches){
+      var qp = document.getElementById("quickMenuPanel");
+      var op = document.getElementById("operatorDisplay");
+      var ls = document.getElementById("lastSync");
+      var lsItem = ls && ls.closest(".app-meta-item");
+      if(qp && !document.getElementById("ui2-menu-info")){
+        var info = document.createElement("div"); info.id = "ui2-menu-info";
+        if(op) info.appendChild(op);
+        if(lsItem) info.appendChild(lsItem);
+        qp.insertBefore(info, qp.firstChild);
+      }
+    }
+    /* Shift Dashboard: the shift/date filter is pinned at the top of the dashboard while scrolling
+       (element moved out of the AB shell, same controls and handlers) */
+    if(mq.matches){
+      var flt = document.querySelector("#tab-cuboidstack .csr5-filter-in-canvas");
+      var dash = document.getElementById("tab-cuboidstack");
+      if(flt && dash && !flt.classList.contains("ui2-dash-filter")){
+        flt.classList.add("ui2-dash-filter");
+        dash.insertBefore(flt, dash.firstChild);
+      }
+    }
     /* Active indicator bar on rail buttons */
     Array.prototype.forEach.call(document.querySelectorAll(".bottom-tab-bar .btab"), function(b){
       if(!b.querySelector(".ui2-bar")){ var s=document.createElement("span"); s.className="ui2-bar"; b.appendChild(s); }
