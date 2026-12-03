@@ -47078,15 +47078,12 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   html body.ui2 .ui2-menu-pop .td-toolbar-btn{ width:100% !important; justify-content:flex-start !important; background:transparent !important; border-color:transparent !important; }
   html body.ui2 .ui2-menu-pop .td-toolbar-btn:hover{ background:var(--u-panel2) !important; }
 
-  /* ---------- Shift Dashboard: sections below the cuboids (cuboid shells untouched) ---------- */
-  html body.ui2 .ui2-sec-head{ display:flex; align-items:center; gap:10px; margin:22px 0 10px; padding:10px 14px;
-    background:var(--u-panel); border:1px solid var(--u-border); border-radius:10px; font-family:var(--u-font); }
-  html body.ui2 .ui2-sec-head .ui2-sec-title{ font-weight:650; font-size:14px; color:var(--u-text); }
-  html body.ui2 .ui2-sec-head .ui2-sec-note{ font-size:12px; color:var(--u-muted); flex:1; }
-  html body.ui2 .ui2-sec-head button{ font:600 12px/1 var(--u-font); height:30px; padding:0 12px; border-radius:7px; cursor:pointer;
-    background:var(--u-panel2); color:var(--u-text); border:1px solid var(--u-border); }
-  html body.ui2 .ui2-sec-head button.ui2-open{ color:var(--u-accent-text); border-color:var(--u-accent); }
-  html body.ui2 .ui2-collapsed{ display:none !important; }
+  /* ---------- Shift Dashboard: "Open full view" link on repeated sections (cuboid shells untouched) ---------- */
+  html body.ui2 .ui2-has-open-link{ position:relative !important; }
+  html body.ui2 .ui2-open-link{ position:absolute; top:14px; right:16px; z-index:5; cursor:pointer;
+    font:600 12px/1 var(--u-font); height:30px; padding:0 12px; border-radius:7px;
+    background:var(--u-panel2); color:var(--u-accent-text); border:1px solid var(--u-accent); }
+  html body.ui2 .ui2-open-link:hover{ background:var(--u-accent-soft); }
 }
 </style>
 <script id="ui2-shell-js-20261203">
@@ -47199,34 +47196,21 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
 
     }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
     try{
-    /* Shift Dashboard: repeated sections become compact, with a link to the full tab */
+    /* Shift Dashboard: repeated sections stay open; each gets a small "Open full view" link to its own tab */
     var secs = [
-      ["stack-burner-analytics-panel","Burner distribution analytics","Full view with wall grid on Burners","burner"],
-      ["stack-saved-entries-panel","Past TST data","Entry, trends and bulk delete on TST Data","tempdata"],
-      ["stack-burner-history-panel","Historical burner data","Snapshots and filters on Burners","burner"],
-      ["stack-cleaning-summary-panel","Burner cleaning log","Cleaning grid and history on Cleaning","cleaning"]
+      ["stack-burner-analytics-panel","burner","Open Burners"],
+      ["stack-saved-entries-panel","tempdata","Open TST Data"],
+      ["stack-burner-history-panel","burner","Open Burners"],
+      ["stack-cleaning-summary-panel","cleaning","Open Cleaning"]
     ];
-    var store = {}; try{ store = JSON.parse(localStorage.getItem("ui2-dash-open") || "{}") || {}; }catch(e){}
     secs.forEach(function(s){
-      var el = document.getElementById(s[0]); if(!el || document.getElementById("ui2h-"+s[0])) return;
-      var h = document.createElement("div");
-      h.className = "ui2-sec-head"; h.id = "ui2h-"+s[0];
-      h.innerHTML = "<span class=\"ui2-sec-title\"></span><span class=\"ui2-sec-note\"></span>"
-        + "<button type=\"button\" class=\"ui2-toggle\"></button><button type=\"button\" class=\"ui2-open\"></button>";
-      h.querySelector(".ui2-sec-title").textContent = s[1];
-      h.querySelector(".ui2-sec-note").textContent = s[2];
-      var tbtn = h.querySelector(".ui2-toggle"), obtn = h.querySelector(".ui2-open");
-      obtn.textContent = "Open full view →";
-      obtn.onclick = function(){ if(typeof switchTab === "function"){ switchTab(s[3]); window.scrollTo({top:0, behavior:"smooth"}); } };
-      function setOpen(o){
-        el.classList.toggle("ui2-collapsed", !o);
-        tbtn.textContent = o ? "Hide" : "Show here";
-        store[s[0]] = o; try{ localStorage.setItem("ui2-dash-open", JSON.stringify(store)); }catch(e){}
-        if(o) try{ window.dispatchEvent(new Event("resize")); }catch(e){}
-      }
-      tbtn.onclick = function(){ setOpen(el.classList.contains("ui2-collapsed")); };
-      el.parentNode.insertBefore(h, el);
-      setOpen(!!store[s[0]]);
+      var el = document.getElementById(s[0]); if(!el || el.querySelector(".ui2-open-link")) return;
+      var a = document.createElement("button");
+      a.type = "button"; a.className = "ui2-open-link"; a.textContent = s[2] + " →";
+      a.title = "Open the full view on its own tab";
+      a.onclick = function(){ if(typeof switchTab === "function"){ switchTab(s[1]); window.scrollTo({top:0, behavior:"smooth"}); } };
+      el.classList.add("ui2-has-open-link");
+      el.appendChild(a);
     });
   }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
 })();
