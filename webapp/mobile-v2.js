@@ -2719,31 +2719,6 @@
   setTimeout(auto, 7000); setInterval(auto, 15 * 60000);
 })();
 
-/* ---------- Demo seed (27 Nov 2026): startup 19 Nov, 23 shift surveys 20 Nov Morning to 27 Nov Evening, loaded once per browser ---------- */
-(function(){
-  var KEY = "auraDemoSeed", VER = "demo-20261128a";
-  function seed(){
-    /* seed when the demo set is not present and no newer real survey exists (cloud pull may have brought the old set back) */
-    try{ var have = JSON.parse(localStorage.getItem("tempDataEntries") || "[]") || [];
-      if(have.some(function(e){ return String(e && e.dt || "").slice(0, 16) >= "2026-11-28"; })) return; /* a newer real survey exists */
-      if(localStorage.getItem(KEY) === VER && have.some(function(e){ return String(e && e.dt || "").slice(0, 16) === "2026-11-27T14:00"; })) return; }catch(e){ return; }
-    Promise.all([fetch("./demo/demo-tst.json", { cache:"no-store" }).then(function(r){ return r.ok ? r.json() : null; }),
-      fetch("/api/sb/rest/v1/app_settings?key=eq.kv:auraDemoExport&select=value", { cache:"no-store" }).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; })]).then(function(res){ var j = res[0], ex = res[1] && res[1][0] && res[1][0].value;
-      if(!j || !j.entries || !j.entries.length) return;
-      if(Array.isArray(ex)){ var bx = {}; ex.forEach(function(x){ bx[x.dt] = x; }); j.entries.forEach(function(e){ var x = bx[e.dt]; if(x){ e.burnerSnapshot = x.b; e.openingSnapshot = x.o; } delete e.issuedPlan; }); } /* shared demo week: burner settings that follow the advisor plans (28 Nov replay) */
-      try{ ["tempDataEntriesBeforeDemo","auraLedgerV1","auraPlanLogV1","auraTicksV1","auraPredV1"].forEach(function(k){ localStorage.removeItem(k); }); var ti = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}") || {}; ti.serviceStart = "2026-11-19"; localStorage.setItem("tubeLifeInputsV1", JSON.stringify(ti)); }catch(e){} /* fresh demo week: startup 19 Nov, old ledger/plan log cleared */
-      try{ window.tempDataEntries = j.entries; if(typeof tempDataEntries !== "undefined") tempDataEntries = j.entries; }catch(e){}
-      try{ localStorage.setItem("tempDataEntries", JSON.stringify(j.entries)); localStorage.setItem(KEY, VER); }catch(e){}
-      try{ if(typeof invalidateCuboidRefreshCaches === "function") invalidateCuboidRefreshCaches(); }catch(e){}
-      try{ if(typeof renderTempDataTable === "function") renderTempDataTable(); }catch(e){}
-      try{ if(typeof scheduleCuboidPanelRefresh === "function") scheduleCuboidPanelRefresh(70, true); }catch(e){}
-      try{ if(typeof autoSaveToServerIfNeeded === "function") autoSaveToServerIfNeeded("demo-seed", true); }catch(e){}
-      setTimeout(function(){ try{ window.triggerAuraOptimizer(); }catch(e){} }, 3000);
-    }).catch(function(){});
-  }
-  setTimeout(seed, 5000);
-})();
-
 /* ---------- Tube life usage (27 Nov 2026): life used per peep hole (8 tubes each) since startup 19 Nov 2026, survey by survey.
    Each survey's TST (pyrometer) holds until the next survey. API 530 Larson-Miller: 950 °C = 100,000 h, C = 20. ---------- */
 (function(){
