@@ -3,7 +3,7 @@
 const { getPlantSupabaseUrl, getPlantSupabaseAnonKey } = require("../../../scada/_shared");
 
 const ALLOWED_TABLES = new Set([
-  "plant_data", "plant_data_history", "h2_material_balance", "app_settings",
+  "plant_data", "plant_data_history", "h2_material_balance", "app_settings", "h2_balance",
   // Browser reads also come here when the office proxy blocks *.supabase.co.
   "scada_reports", "dcs_configs"
 ]);
