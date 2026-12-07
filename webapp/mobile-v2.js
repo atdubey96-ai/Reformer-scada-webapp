@@ -2436,7 +2436,7 @@
   }
 })();
 
-/* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 950 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
+/* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
   var PK = "auraPricesV1";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
@@ -2475,7 +2475,7 @@
     var btn = document.getElementById("btnRunAuraOptimization");
     var snap = typeof window.auraReformerSnapshot === "function" ? window.auraReformerSnapshot() : Promise.resolve(null);
     Promise.resolve(snap).catch(function(){ return null; }).then(function(m){
-      var p = loadP(), LIM = 950, COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, K = 0.017, O2_TST = 3; /* +3 °C TST per -1% O2 (flame hotter), prior */
+      var p = loadP(), LIM = 970, COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, K = 0.017, O2_TST = 3; /* +3 °C TST per -1% O2 (flame hotter), prior */
       var d = (m && m.data) || {}, live = m && m.totalHeat > 0, fo = window.__furnaceOptLast, notes = [], miss = [];
       var pl = fo && fo.plans ? fo.plans[fo.bestIdx || 0] : null, kp = (fo && fo.kpis) || {};
       if(!fo || !pl){ set("auraPrescriptionSummary", '<div class="au-notes">No saved TST survey could be read. Save a TST survey, then press Run.</div>'); if(btn) btn.disabled = false; status("No TST survey"); if(window.__auraRunDone) window.__auraRunDone(null); return; }
@@ -2485,7 +2485,7 @@
       var T0 = clean(fo.cur.T), T1 = clean(pl.p.T), peakNow = mx(T0);
       var pk = { AB:mx(T1.slice(0, 30)), CD:mx(T1.slice(30, 60)) }, cap = Math.max(Math.min(LIM, peakNow), LIM - 5); /* tube life: hottest tube kept at least 5 °C under the limit (life well above the 100,000 h design); below that, spare TST room may be used for COT */
       var cot = { AB:kp.cotAB ? kp.cotAB.cur : d.abCot, CD:kp.cotCD ? kp.cotCD.cur : d.cdCot }, dc = { AB:0, CD:0 }, why = {}, burn = { AB:0, CD:0 }; /* burn = COT shift from the burner moves themselves (fired heat moved between chambers) */
-      /* 0. TST hard limit: if burner moves alone cannot bring a chamber under 950, lower that chamber's COT */
+      /* 0. TST hard limit: if burner moves alone cannot bring a chamber under 970, lower that chamber's COT */
       /* one common fuel flow controller feeds both chambers, so COT moves together on AB and CD */
       /* a common fuel change moves each chamber's COT by its NG-firing share (burner pattern), R = 1 means average */
       var R = pl.p.fuelSplit || { AB:1, CD:1 }; R.AB = R.AB > 0.2 ? R.AB : 0.2; R.CD = R.CD > 0.2 ? R.CD : 0.2;
@@ -2720,9 +2720,9 @@
 })();
 
 /* ---------- Tube life usage (27 Nov 2026): life used per peep hole (8 tubes each) since startup 19 Nov 2026, survey by survey.
-   Each survey's TST (pyrometer) holds until the next survey. API 530 Larson-Miller: 950 °C = 100,000 h, C = 20. ---------- */
+   Each survey's TST (pyrometer) holds until the next survey. API 530 Larson-Miller: 970 °C = 100,000 h, C = 20. ---------- */
 (function(){
-  var START = Date.parse("2026-11-19T00:00:00+05:30"), LIM = 950, LIFE = 100000, C = 20, TUBE_RS = 1800000, PER_PH = 8;
+  var START = Date.parse("2026-11-19T00:00:00+05:30"), LIM = 970, LIFE = 100000, C = 20, TUBE_RS = 1800000, PER_PH = 8;
   var P = (LIM + 273.15) * (C + Math.log(LIFE) / Math.LN10);
   function tr(T){ return Math.pow(10, Math.min(12, P / (T + 273.15) - C)); } /* rupture hours at T */
   var Z = [["abBot","AB Bottom"],["abTop","AB Top"],["cdBot","CD Bottom"],["cdTop","CD Top"]];
@@ -2806,7 +2806,7 @@
       return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td>' + f(u[k] * 100, 3) + ' %</td><td>' + (isFinite(yrs(k)) ? f(Math.min(99, yrs(k)), 1) : "—") + '</td><td>' + money(x[0] * 24 * PER_PH * TUBE_RS) + '</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>'; }).join("") + '</table><div class="tlu-n">Cut firing on these burners first: the AI-Assisted Advanced Process Control Advisor\'s Cut list targets the same tubes.</div>';
     var tbl = '<details><summary>Per survey (life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Hours</th><th>Peak TST</th><th>Avg life used</th><th>Worst peep hole</th><th>₹ of tube life</th></tr>' + R.rows.slice().reverse().map(function(r){ return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + '</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.avg * 100, 4) + ' %</td><td>' + esc(lbl(r.worst)) + ' ' + f(r.worstD * 100, 4) + ' %</td><td>' + money(r.rs) + '</td></tr>'; }).join("") + '</table></div></details>';
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
-    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage &amp; design basis <small>since startup 19 Nov 2026 · API 530 (950 °C = 100,000 h) · TST pyrometer held until the next survey</small></div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Now: where life is being used fastest (at the latest survey TST)</div>' + focus + tbl + '</div>'; drawPair(); }
+    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage &amp; design basis <small>since startup 19 Nov 2026 · API 530 (970 °C = 100,000 h) · TST pyrometer held until the next survey</small></div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Now: where life is being used fastest (at the latest survey TST)</div>' + focus + tbl + '</div>'; drawPair(); }
   var css = '#tubeLifeUsage .tlu{margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid rgba(248,113,113,.3);background:rgba(15,23,42,.55);color:#e2e8f0;font-size:13px}'
     + 'body.light-theme #tubeLifeUsage .tlu{background:#fff;color:#0f172a;border-color:rgba(220,38,38,.25)}'
     + '#tubeLifeUsage .tlu-h{font-weight:800;font-size:15px;margin-bottom:8px}#tubeLifeUsage .tlu-h small{font-weight:500;opacity:.7;font-size:11px;margin-left:6px}'

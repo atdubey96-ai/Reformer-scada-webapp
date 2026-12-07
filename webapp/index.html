@@ -11686,7 +11686,7 @@ function hmAverageTempInfo(valsA, valsB){
   if(avg < 910){
     return { text:"❄ PH Avg " + avg + "°C", chipClass:"cb-kpi-temp-cool", sceneClass:"cb-scene-cool" };
   }
-  if(avg > 950){
+  if(avg > 970){
     return { text:"🔥 PH Avg " + avg + "°C", chipClass:"cb-kpi-temp-hot", sceneClass:"cb-scene-hot" };
   }
   return { text:"✅ PH Avg " + avg + "°C", chipClass:"cb-kpi-temp-ok", sceneClass:"cb-scene-ok" };
@@ -12012,14 +12012,14 @@ function hmGetOpeningAdjustmentPlan(temp){
   if(n < 910){
     return { mode:"take", actionWord:"Take", targetOpening:50, stepOpening:50, bandLabel:"900°C-910°C" };
   }
-  if(n > 965){
-    return { mode:"cut", actionWord:"Cut", targetOpening:0, stepOpening:100, bandLabel:"> 965°C" };
+  if(n > 980){
+    return { mode:"cut", actionWord:"Cut", targetOpening:0, stepOpening:100, bandLabel:"> 980°C" };
   }
-  if(n >= 955){
-    return { mode:"cut", actionWord:"Cut", targetOpening:25, stepOpening:75, bandLabel:"955°C-965°C" };
+  if(n >= 975){
+    return { mode:"cut", actionWord:"Cut", targetOpening:25, stepOpening:75, bandLabel:"975°C-980°C" };
   }
-  if(n > 950){
-    return { mode:"cut", actionWord:"Cut", targetOpening:50, stepOpening:50, bandLabel:"950°C-955°C" };
+  if(n > 970){
+    return { mode:"cut", actionWord:"Cut", targetOpening:50, stepOpening:50, bandLabel:"970°C-975°C" };
   }
   return null;
 }
@@ -12130,7 +12130,7 @@ function hmBuildAdjustmentForZone(zoneLabel, vals, hmData, priorityRows, log, hi
       className:"hm-adjust-item hm-adjust-item-normal",
       zone:zoneLabel,
       meta:meta,
-      rule:"TST is within 910°C–950°C target band.",
+      rule:"TST is within 910°C–970°C target band.",
       suggestions:[]
     };
   }
@@ -12160,7 +12160,7 @@ function renderAdjustmentFromOptimiser(){
   }
   var pl = fo.plans[fo.bestIdx || 0], mv = (pl && pl.p && pl.p.moves) || [];
   var log = {}, hist = {}; try{ if(typeof loadCleaningLog === "function") log = loadCleaningLog() || {}; }catch(e){} try{ if(typeof loadCleaningHistory === "function") hist = loadCleaningHistory() || {}; }catch(e){}
-  var fuel = { B:"Both", N:"NG", O:"Off-gas" }, lim = fo.limit || 950, ticks = auraLoadTicks(), sv = String(fo.surveyDt || "");
+  var fuel = { B:"Both", N:"NG", O:"Off-gas" }, lim = fo.limit || 970, ticks = auraLoadTicks(), sv = String(fo.surveyDt || "");
   /* one row per burner, split into two tables: where to cut fuel (hot tubes) and where to take it (cool tubes) */
   var by = {}, ord = [];
   function ent(q){ var k = q.w + q.r + "-" + q.b; if(!by[k]){ by[k] = { k:k, w:q.w, r:q.r, b:q.b, s:q.s, sTo:null, from:null, to:null, cat:null }; ord.push(k); } return by[k]; }
@@ -12419,12 +12419,12 @@ function cuboidAiBuildZoneProfile(values){
     if(!isFinite(out.coldest.temp) || temp < out.coldest.temp){
       out.coldest = { ph:i + 1, temp:temp };
     }
-    if(temp > 950){
+    if(temp > 970){
       out.highCount++;
-      out.highSeverity += (temp - 950);
-      if(temp > 965){
+      out.highSeverity += (temp - 970);
+      if(temp > 980){
         out.criticalHighCount++;
-        out.highSeverity += (temp - 965) * 1.8;
+        out.highSeverity += (temp - 980) * 1.8;
       }
     }
     if(temp < 910){
@@ -12740,7 +12740,7 @@ function cuboidAiBuildFocusedActions(snapshot, focus, log, hist){
       fuel = "ng";
     }
     var severity = focus.type === "high"
-      ? (temp - 950 + (temp > 965 ? ((temp - 965) * 1.8) : 0))
+      ? (temp - 970 + (temp > 980 ? ((temp - 980) * 1.8) : 0))
       : (910 - temp + (temp < 890 ? ((890 - temp) * 1.8) : 0));
     if(chosen){
       var fuelLabel = fuel === "offgas" ? "Off-gas" : "NG";
@@ -13095,9 +13095,9 @@ function runCuboidAiPrediction(){
       ? ("Peak issue at " + focus.zoneLabel + " around PH" + focus.zone.hottest.ph + " @ " + cuboidAiFormatValue(focus.zone.hottest.temp, 1) + "°C.")
       : (focus.type === "low"
           ? ("Lowest issue at " + focus.zoneLabel + " around PH" + focus.zone.coldest.ph + " @ " + cuboidAiFormatValue(focus.zone.coldest.temp, 1) + "°C.")
-          : "All four zones are inside the preferred 910°C–950°C band.");
+          : "All four zones are inside the preferred 910°C–970°C band.");
     var bandLabel = currentProfile.overall.highCount > 0
-      ? (currentProfile.overall.highCount + " high PH readings above 950°C")
+      ? (currentProfile.overall.highCount + " high PH readings above 970°C")
       : (currentProfile.overall.lowCount > 0 ? (currentProfile.overall.lowCount + " low PH readings below 910°C") : "All PH readings inside target band");
     var result = {
       confidence: confidence,
@@ -23610,8 +23610,8 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
             stamp = snapshot.selectedShift + " · " + stamp;
           }
 
-          hmUploadedSetInfo("hm-uploaded-ab-temp", abAvg !== null ? (abAvg + " °C") : "-- °C", abAvg === null ? "" : (abAvg > 950 ? "hot" : (abAvg < 910 ? "warn" : "ok")));
-          hmUploadedSetInfo("hm-uploaded-cd-temp", cdAvg !== null ? (cdAvg + " °C") : "-- °C", cdAvg === null ? "" : (cdAvg > 950 ? "hot" : (cdAvg < 910 ? "warn" : "ok")));
+          hmUploadedSetInfo("hm-uploaded-ab-temp", abAvg !== null ? (abAvg + " °C") : "-- °C", abAvg === null ? "" : (abAvg > 970 ? "hot" : (abAvg < 910 ? "warn" : "ok")));
+          hmUploadedSetInfo("hm-uploaded-cd-temp", cdAvg !== null ? (cdAvg + " °C") : "-- °C", cdAvg === null ? "" : (cdAvg > 970 ? "hot" : (cdAvg < 910 ? "warn" : "ok")));
           hmUploadedSetInfo("hm-uploaded-ab-flame", abActive > 0 ? (abActive + " active burners") : "No active burners", abActive > 0 ? "ok" : "warn");
           hmUploadedSetInfo("hm-uploaded-cd-flame", cdActive > 0 ? (cdActive + " active burners") : "No active burners", cdActive > 0 ? "ok" : "warn");
           hmUploadedSetInfo("hm-uploaded-ab-stamp", stamp, "ok");
@@ -26635,8 +26635,8 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
   function sd(a){ a = a.filter(isFinite); if(a.length < 2) return 0; var m = mean(a); return Math.sqrt(a.reduce(function(s, x){ return s + (x - m) * (x - m); }, 0) / a.length); }
 
   function tubeLimit(){
-    try{ var t = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}"); var n = Number(t && t.tmtLimit); if(n > 600) return { lim:n, life:Number(t.designLife) > 0 ? Number(t.designLife) : 100000 }; }catch(e){}
-    return { lim:950, life:100000 };
+    try{ var t = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}"); var n = Number(t && t.tmtLimit); if(n > 600) return { lim:n === 950 ? 970 : n, life:Number(t.designLife) > 0 ? Number(t.designLife) : 100000 }; }catch(e){}
+    return { lim:970, life:100000 };
   }
   function makeRupture(){ var tl = tubeLimit(), C = 20, P = (tl.lim + 273.15) * (C + Math.log(tl.life) / Math.LN10);
     return function(T){ var e = P / (T + 273.15) - C; return Math.pow(10, Math.min(9, e)); }; }
@@ -27059,7 +27059,7 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
   <div class="au-hero" id="auraHero">
     <div class="au-tile is-money"><span>Saving</span><b>—</b><i>₹ / year</i></div>
     <div class="au-tile"><span>Efficiency</span><b>—</b><i>now → after</i></div>
-    <div class="au-tile"><span>Peak TST</span><b>—</b><i>limit 950 °C</i></div>
+    <div class="au-tile"><span>Peak TST</span><b>—</b><i>limit 970 °C</i></div>
     <div class="au-tile"><span>Tube life</span><b>—</b><i>hottest tube</i></div>
   </div>
   <div class="au-sec"><div class="au-sec-t">Goals, most important first</div>
@@ -27333,7 +27333,7 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
           <div class="lx-spec" aria-label="Model specification" style="display:none">
             <div class="lx-spec-cell"><span>Standard</span><b>API 530 · API 579-1 Part 10 screening</b></div>
             <div class="lx-spec-cell"><span>Model</span><b>Larson–Miller rupture + Robinson life fraction</b></div>
-            <div class="lx-spec-cell"><span>Design basis</span><b>TST limit <i id="tl-spec-limit">950</i> °C = <i id="tl-spec-life">100,000</i> h</b></div>
+            <div class="lx-spec-cell"><span>Design basis</span><b>TST limit <i id="tl-spec-limit">970</i> °C = <i id="tl-spec-life">100,000</i> h</b></div>
             <div class="lx-spec-cell"><span>Data</span><b>Hourly COT TI-2503B/C + peep-hole TST since <i id="tl-spec-start">05 Sep 2026</i></b></div>
           </div>
           <details class="lx-how" style="display:none">
@@ -27403,7 +27403,7 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
             };
             var TL_DEFAULTS = {
               material:"hpmicro", s900:25, s950:16, s1000:9.8, s1050:5.8, basis:"min", lmpC:20,
-              od:125, wall:11, corr:0, pDesign:32, pOper:27, designLife:100000, tmtLimit:950,
+              od:125, wall:11, corr:0, pDesign:32, pOper:27, designLife:100000, tmtLimit:970,
               serviceStart:"2026-11-19", priorTmt:"", availability:96,
               pyroCorr:0, cotOffset:60, offlineCot:600, alarmUsed:80
             };
@@ -27448,6 +27448,7 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
               var out = {}; var k;
               for(k in TL_DEFAULTS) out[k] = TL_DEFAULTS[k];
               try{ var saved = JSON.parse(localStorage.getItem(TL_KEY) || "null"); if(saved && typeof saved === "object"){ for(k in TL_DEFAULTS){ if(saved[k] !== undefined && !((k === "serviceStart" || k === "tmtLimit") && (saved[k] === "" || saved[k] == null))) out[k] = saved[k]; } } }catch(e){}
+              if(Number(out.tmtLimit) === 950) out.tmtLimit = TL_DEFAULTS.tmtLimit;
               return out;
             }
             function saveInputs(obj, stampMs){ try{ localStorage.setItem(TL_KEY, JSON.stringify(obj)); localStorage.setItem(TL_KEY + "_at", String(stampMs || Date.now())); }catch(e){} }
