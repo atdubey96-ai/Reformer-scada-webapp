@@ -24666,6 +24666,32 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         </button>
       </div>
     </div>
+    <style>
+      #burner-backdate-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;margin:0 0 12px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);font-size:12px;color:#e2e8f0;}
+      #burner-backdate-bar.is-backdate-active{background:rgba(120,53,15,0.34);border-color:rgba(245,158,11,0.65);}
+      #burner-backdate-bar select{background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.35);border-radius:7px;padding:5px 10px;font-size:12px;min-width:220px;}
+      #burner-backdate-bar .bbd-btn{background:rgba(30,41,59,0.9);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;}
+      #burner-backdate-bar .bbd-btn:hover{border-color:#f59e0b;color:#fff;}
+      #burner-backdate-bar .bbd-btn-save{background:#d97706;border-color:#f59e0b;color:#fff;}
+      #burner-backdate-bar .bbd-btn-save:hover{background:#b45309;}
+      #burner-backdate-status{font-size:12px;font-weight:600;color:#fbbf24;}
+      body.light-theme #burner-backdate-bar{background:#f8fafc;color:#0f172a;border-color:#cbd5e1;}
+      body.light-theme #burner-backdate-bar.is-backdate-active{background:#fffbeb;border-color:#f59e0b;}
+      body.light-theme #burner-backdate-bar select{background:#fff;color:#0f172a;border-color:#cbd5e1;}
+      body.light-theme #burner-backdate-bar .bbd-btn{background:#fff;color:#0f172a;border-color:#cbd5e1;}
+      body.light-theme #burner-backdate-status{color:#b45309;}
+      @media (max-width:900px){#burner-backdate-bar,#td-backdate-pill{display:none !important;}}
+    </style>
+    <div id="burner-backdate-bar" data-admin-only="true">
+      <span style="font-weight:700;letter-spacing:0.3px;color:#38bdf8;">🕒 Admin Shift Snapshot:</span>
+      <select id="burner-backdate-select" onchange="handleBurnerBackdateSelect(this.value)" aria-label="Select live walls or historical shift snapshot">
+        <option value="__LIVE__">Live (Current Walls)</option>
+      </select>
+      <button type="button" id="burner-backdate-copy-btn" class="bbd-btn" style="display:none;" onclick="copyPreviousShiftToBackdateBurners()" title="Copy 360-burner layout from the chronologically previous shift">📋 Copy Previous Shift</button>
+      <button type="button" id="burner-backdate-save-btn" class="bbd-btn bbd-btn-save" style="display:none;" onclick="saveBackdateBurnerSnapshot()" title="Save edited 360-burner snapshot to this shift only (live walls stay untouched)">💾 Save Snapshot to Shift</button>
+      <button type="button" id="burner-backdate-cancel-btn" class="bbd-btn" style="display:none;" onclick="exitBurnerBackdateMode()">✖ Back to Live</button>
+      <span id="burner-backdate-status" style="display:none;"></span>
+    </div>
     <div id="burner-mobile-wall-switch" class="burner-mobile-wall-switch" aria-label="Burner wall switch">
       <span class="burner-mobile-wall-label">Wall View</span>
       <button type="button" class="burner-mobile-wall-btn" data-wall="A" onclick="setBurnerMobileWall('A')">Wall A</button>
@@ -24920,6 +24946,14 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
           <div class="td-toolbar-pill">
             <input type="datetime-local" id="td-datetime"
               class="td-toolbar-datetime">
+          </div>
+          <!-- Admin Quick Back-Date Shift Picker -->
+          <div id="td-backdate-pill" class="td-toolbar-pill" data-admin-only="true" title="Admin back-date: pick a past date and click M / E / N to stamp canonical shift time (06:00 / 14:00 / 22:00)">
+            <span class="td-toolbar-label">Back-Date:</span>
+            <input type="date" id="td-backdate-date" class="td-toolbar-select" style="width:128px;padding:3px 6px;">
+            <button type="button" class="td-toolbar-btn td-toolbar-btn-soft" style="padding:3px 7px;font-size:11px;min-width:0;" onclick="applyAdminTstBackdate('Morning')" title="Morning (06:00)">M</button>
+            <button type="button" class="td-toolbar-btn td-toolbar-btn-soft" style="padding:3px 7px;font-size:11px;min-width:0;" onclick="applyAdminTstBackdate('Evening')" title="Evening (14:00)">E</button>
+            <button type="button" class="td-toolbar-btn td-toolbar-btn-soft" style="padding:3px 7px;font-size:11px;min-width:0;" onclick="applyAdminTstBackdate('Night')" title="Night (22:00)">N</button>
           </div>
           <input type="file" id="td-ocr-operator-file" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif" style="display:none;" onchange="handleTstOperatorOcrSelect(event)">
           <button type="button" id="td-ocr-operator-btn" data-operator-only="true" onclick="openTstOperatorOcrPicker()" class="td-toolbar-btn td-toolbar-btn-soft" title="Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed.">
@@ -31531,6 +31565,9 @@ function importReformerSettingsFromWorkbook(wb){
 }
 
 async function exportToExcel(options){
+  if(window.__burnerBackdateActive && !(options && options.allowFromBackdate)){
+    return await saveBackdateBurnerSnapshot();
+  }
   options = options || {};
   var silent = !!options.silent;
   /* Commit pending burner changes */
@@ -41469,12 +41506,19 @@ async function saveTempData(){
   if(!dt){ alert("Please select a date and time."); return; }
   if(!shift){ alert("Please select a shift (Morning / Evening / Night)."); return; }
 
-  var burnerSnapshot = captureCurrentBurnerSnapshot();
+  var wasEdit = tdEditingIndex >= 0;
+  var prevEditEntry = wasEdit ? tempDataEntries[tdEditingIndex] : null;
+  var burnerSnapshot = (prevEditEntry && typeof getEntryBurnerSnapshot === "function" && getEntryBurnerSnapshot(prevEditEntry))
+    ? getEntryBurnerSnapshot(prevEditEntry)
+    : captureCurrentBurnerSnapshot();
+  var openingSnapshot = (prevEditEntry && typeof getEntryBurnerOpeningSnapshot === "function" && getEntryBurnerOpeningSnapshot(prevEditEntry, burnerSnapshot))
+    ? getEntryBurnerOpeningSnapshot(prevEditEntry, burnerSnapshot)
+    : captureCurrentBurnerOpeningSnapshot(burnerSnapshot);
   var entry = Object.assign({
     dt: dt,
     shift: shift,
     burnerSnapshot: burnerSnapshot,
-    openingSnapshot: captureCurrentBurnerOpeningSnapshot(burnerSnapshot),
+    openingSnapshot: openingSnapshot,
     peepHoles: {}
   }, readTdProcessFieldInputs());
 
@@ -41487,7 +41531,6 @@ async function saveTempData(){
   });
   sanitizeTempEntryRecord(entry);
 
-  var wasEdit = tdEditingIndex >= 0;
   if(wasEdit){
     tempDataEntries[tdEditingIndex] = entry;
   }else{
@@ -42771,6 +42814,7 @@ function renderTempDataTable(){
   renderTempDataTableInto("stack-td-saved-tbody", display, tempDataEntries.length);
   renderSavedTempTrendPanel();
   renderBurnerHistoryTable();
+  if(typeof refreshBurnerBackdateShiftOptions === "function") refreshBurnerBackdateShiftOptions();
 }
 
 
@@ -47583,6 +47627,235 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
       el.appendChild(a);
     });
   }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
+})();
+</script>
+<script>
+/* ==================================================
+   ADMIN BACK-DATE BURNER SNAPSHOT & TST HELPER
+================================================== */
+(function(){
+  window.__burnerBackdateActive = false;
+  var stashedLiveData = null;
+  var stashedLiveOpenings = null;
+  var activeBackdateDt = null;
+
+  function cloneJson(obj){
+    try{ return JSON.parse(JSON.stringify(obj)); }catch(e){ return null; }
+  }
+
+  function isAdminAuthorized(){
+    if(typeof window.isAdminModeActive === "function" && window.isAdminModeActive()) return true;
+    if(typeof isAdminPortalSessionActive === "function" && isAdminPortalSessionActive()) return true;
+    return false;
+  }
+
+  function sortedEntriesDesc(){
+    if(!Array.isArray(tempDataEntries)) return [];
+    return tempDataEntries.slice().sort(function(a, b){
+      var ta = Date.parse(String((a && a.dt) || "").replace(" ", "T"));
+      var tb = Date.parse(String((b && b.dt) || "").replace(" ", "T"));
+      if(!isFinite(ta)) ta = -Infinity;
+      if(!isFinite(tb)) tb = -Infinity;
+      return tb - ta;
+    });
+  }
+
+  function findEntryByDt(dtKey){
+    if(!Array.isArray(tempDataEntries)) return null;
+    for(var i = 0; i < tempDataEntries.length; i++){
+      if(tempDataEntries[i] && String(tempDataEntries[i].dt || "") === String(dtKey || "")){
+        return tempDataEntries[i];
+      }
+    }
+    return null;
+  }
+
+  function updateBackdateBarUi(entry){
+    var bar = document.getElementById("burner-backdate-bar");
+    var copyBtn = document.getElementById("burner-backdate-copy-btn");
+    var saveBtn = document.getElementById("burner-backdate-save-btn");
+    var cancelBtn = document.getElementById("burner-backdate-cancel-btn");
+    var statusEl = document.getElementById("burner-backdate-status");
+    var active = !!window.__burnerBackdateActive && !!entry;
+    if(bar) bar.classList.toggle("is-backdate-active", active);
+    if(copyBtn) copyBtn.style.display = active ? "inline-flex" : "none";
+    if(saveBtn) saveBtn.style.display = active ? "inline-flex" : "none";
+    if(cancelBtn) cancelBtn.style.display = active ? "inline-flex" : "none";
+    if(statusEl){
+      if(active){
+        statusEl.textContent = "Editing " + String(entry.dt || "").slice(0, 10) + " · " + (entry.shift || "") + " (live walls untouched)";
+        statusEl.style.display = "inline";
+      }else{
+        statusEl.textContent = "";
+        statusEl.style.display = "none";
+      }
+    }
+  }
+
+  window.refreshBurnerBackdateShiftOptions = function(){
+    var sel = document.getElementById("burner-backdate-select");
+    if(!sel) return;
+    var curVal = window.__burnerBackdateActive && activeBackdateDt ? activeBackdateDt : "__LIVE__";
+    var list = sortedEntriesDesc();
+    var html = '<option value="__LIVE__">Live (Current Walls)</option>';
+    list.forEach(function(e){
+      if(!e || !e.dt) return;
+      var datePart = String(e.dt).slice(0, 10);
+      var hasSnap = !!(typeof getEntryBurnerSnapshot === "function" && getEntryBurnerSnapshot(e));
+      var label = datePart + " · " + (e.shift || "Shift") + (hasSnap ? " ✓" : " (Not entered)");
+      html += '<option value="' + String(e.dt).replace(/"/g, "&quot;") + '">' + label + "</option>";
+    });
+    sel.innerHTML = html;
+    sel.value = curVal;
+    if(sel.value !== curVal) sel.value = "__LIVE__";
+  };
+
+  window.handleBurnerBackdateSelect = function(dtKey){
+    if(!dtKey || dtKey === "__LIVE__"){
+      window.exitBurnerBackdateMode();
+      return;
+    }
+    if(!isAdminAuthorized()){
+      if(typeof showToast === "function") showToast("🔒 Admin login (15112019) required for back-date editing.");
+      var sel = document.getElementById("burner-backdate-select");
+      if(sel) sel.value = "__LIVE__";
+      return;
+    }
+    var entry = findEntryByDt(dtKey);
+    if(!entry){
+      if(typeof showToast === "function") showToast("⚠ Shift not found.");
+      return;
+    }
+    if(!window.__burnerBackdateActive){
+      if(typeof hasBurnerPendingChanges === "function" && hasBurnerPendingChanges()){
+        if(!confirm("You have unsaved live burner changes. Discard them to edit a historical shift?")){
+          var s0 = document.getElementById("burner-backdate-select");
+          if(s0) s0.value = "__LIVE__";
+          return;
+        }
+      }
+      stashedLiveData = cloneJson(data);
+      stashedLiveOpenings = cloneJson(burnerOpeningData);
+    }
+    var snap = (typeof getEntryBurnerSnapshot === "function" && getEntryBurnerSnapshot(entry))
+      ? cloneJson(getEntryBurnerSnapshot(entry))
+      : cloneJson(stashedLiveData);
+    var openSnap = (typeof getEntryBurnerOpeningSnapshot === "function" && getEntryBurnerOpeningSnapshot(entry, snap))
+      ? cloneJson(getEntryBurnerOpeningSnapshot(entry, snap))
+      : cloneJson(stashedLiveOpenings);
+
+    window.__burnerBackdateActive = true;
+    activeBackdateDt = entry.dt;
+    data = sanitizeBurnerSnapshotShape(snap);
+    burnerOpeningData = sanitizeBurnerOpeningShape(openSnap, data);
+    if(typeof clearBurnerUnsaved === "function") clearBurnerUnsaved();
+    if(typeof render === "function") render();
+    updateBackdateBarUi(entry);
+  };
+
+  window.copyPreviousShiftToBackdateBurners = function(){
+    if(!window.__burnerBackdateActive || !activeBackdateDt) return;
+    var list = sortedEntriesDesc();
+    var idx = -1;
+    for(var i = 0; i < list.length; i++){
+      if(String(list[i].dt) === String(activeBackdateDt)){ idx = i; break; }
+    }
+    var prev = (idx >= 0 && idx + 1 < list.length) ? list[idx + 1] : null;
+    if(!prev){
+      if(typeof showToast === "function") showToast("ℹ No earlier shift found to copy from.");
+      return;
+    }
+    var prevSnap = (typeof getEntryBurnerSnapshot === "function") ? getEntryBurnerSnapshot(prev) : null;
+    if(!prevSnap){
+      if(typeof showToast === "function") showToast("ℹ Previous shift has no burner snapshot yet.");
+      return;
+    }
+    var prevOpen = (typeof getEntryBurnerOpeningSnapshot === "function") ? getEntryBurnerOpeningSnapshot(prev, prevSnap) : null;
+    data = sanitizeBurnerSnapshotShape(cloneJson(prevSnap));
+    burnerOpeningData = sanitizeBurnerOpeningShape(cloneJson(prevOpen), data);
+    if(typeof render === "function") render();
+    if(typeof showToast === "function") showToast("📋 Copied burners from " + String(prev.dt).slice(0, 10) + " · " + (prev.shift || ""));
+  };
+
+  window.saveBackdateBurnerSnapshot = async function(){
+    if(!window.__burnerBackdateActive || !activeBackdateDt) return false;
+    var entry = findEntryByDt(activeBackdateDt);
+    if(!entry) return false;
+    if(typeof closeBurnerCellEditor === "function") closeBurnerCellEditor();
+
+    var editedSnap = sanitizeBurnerSnapshotShape(cloneJson(data));
+    var editedOpen = sanitizeBurnerOpeningShape(cloneJson(burnerOpeningData), editedSnap);
+    entry.burnerSnapshot = editedSnap;
+    entry.openingSnapshot = editedOpen;
+
+    /* Restore live walls BEFORE exporting so Sheet 1 ("Burner Data") stays untouched */
+    if(stashedLiveData) data = stashedLiveData;
+    if(stashedLiveOpenings) burnerOpeningData = stashedLiveOpenings;
+    stashedLiveData = null;
+    stashedLiveOpenings = null;
+    window.__burnerBackdateActive = false;
+    var savedLabel = String(entry.dt || "").slice(0, 10) + " · " + (entry.shift || "");
+    activeBackdateDt = null;
+    if(typeof clearBurnerUnsaved === "function") clearBurnerUnsaved();
+
+    try{ localStorage.setItem("tempDataEntries", JSON.stringify(tempDataEntries)); }catch(e){}
+    if(typeof invalidateCuboidRefreshCaches === "function") invalidateCuboidRefreshCaches();
+    if(typeof render === "function") render();
+    if(typeof renderTempDataTable === "function") renderTempDataTable();
+    if(typeof scheduleCuboidPanelRefresh === "function") scheduleCuboidPanelRefresh(50, false);
+    if(typeof scheduleCuboidFrameDataPush === "function") scheduleCuboidFrameDataPush(20, false);
+
+    var sel = document.getElementById("burner-backdate-select");
+    if(sel) sel.value = "__LIVE__";
+    updateBackdateBarUi(null);
+
+    if(typeof showSaveActionToast === "function") showSaveActionToast("✅ Saved burner snapshot for " + savedLabel + " (live walls untouched)");
+    try{
+      return await exportToExcel({ allowFromBackdate: true });
+    }catch(err){
+      console.warn("Back-date snapshot sync failed:", err);
+      return false;
+    }
+  };
+
+  window.exitBurnerBackdateMode = function(){
+    if(!window.__burnerBackdateActive) return;
+    if(stashedLiveData) data = stashedLiveData;
+    if(stashedLiveOpenings) burnerOpeningData = stashedLiveOpenings;
+    stashedLiveData = null;
+    stashedLiveOpenings = null;
+    window.__burnerBackdateActive = false;
+    activeBackdateDt = null;
+    if(typeof clearBurnerUnsaved === "function") clearBurnerUnsaved();
+    if(typeof render === "function") render();
+    var sel = document.getElementById("burner-backdate-select");
+    if(sel) sel.value = "__LIVE__";
+    updateBackdateBarUi(null);
+  };
+
+  window.applyAdminTstBackdate = function(shiftName){
+    var dateEl = document.getElementById("td-backdate-date");
+    var dtEl = document.getElementById("td-datetime");
+    var shEl = document.getElementById("td-shift");
+    if(!dateEl || !dtEl || !shEl) return;
+    var dVal = String(dateEl.value || "").trim();
+    if(!dVal){
+      if(typeof showToast === "function") showToast("📅 Pick a date first in Back-Date.");
+      dateEl.focus();
+      return;
+    }
+    var times = { Morning: "06:00", Evening: "14:00", Night: "22:00" };
+    var tStr = times[shiftName] || "06:00";
+    dtEl.value = dVal + "T" + tStr;
+    shEl.value = shiftName;
+    if(typeof showToast === "function") showToast("🕒 TST stamped to " + dVal + " · " + shiftName + " (" + tStr + ")");
+  };
+
+  setTimeout(function(){
+    if(typeof window.refreshBurnerBackdateShiftOptions === "function"){
+      window.refreshBurnerBackdateShiftOptions();
+    }
+  }, 1200);
 })();
 </script>
 </body>
