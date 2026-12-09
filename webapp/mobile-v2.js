@@ -2845,3 +2845,29 @@
     }
   }, true);
 })();
+
+/* ---------- One-time purge of legacy localStorage demo entries (2026-12-09) ---------- */
+(function(){
+  var FLAG = "auraDemoPurgedV1", VER = "20261209";
+  try{
+    if(localStorage.getItem(FLAG) === VER) return;
+    var hadDemoSeed = !!localStorage.getItem("auraDemoSeed");
+    ["auraDemoSeed", "auraLedgerV1", "auraPredV1", "auraPlanLogV1", "auraTicksV1"].forEach(function(k){
+      try{ localStorage.removeItem(k); }catch(e){}
+    });
+    if(hadDemoSeed){
+      var raw = localStorage.getItem("tempDataEntries");
+      if(raw){
+        var arr = JSON.parse(raw);
+        if(Array.isArray(arr)){
+          var kept = arr.filter(function(e){
+            var dt = String((e && e.dt) || "");
+            return !(dt >= "2026-11-20" && dt <= "2026-11-28");
+          });
+          localStorage.setItem("tempDataEntries", JSON.stringify(kept));
+        }
+      }
+    }
+    localStorage.setItem(FLAG, VER);
+  }catch(e){}
+})();
