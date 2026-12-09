@@ -14256,13 +14256,14 @@ body.light-theme #tab-reformerdash{
   background:radial-gradient(circle, rgba(245,158,11,0.18) 0%, rgba(245,158,11,0) 72%);
   pointer-events:none;
 }
-#tab-reformerdash .refdash-hero-copy{display:flex;min-width:0;flex:1 1 auto;}
-#tab-reformerdash .refdash-title-row{display:flex;align-items:center;gap:12px;min-width:0;width:100%;}
-#tab-reformerdash .refdash-title{margin:0;font-size:21px;line-height:1;color:var(--refdash-text);white-space:nowrap;flex:0 0 auto;}
+#tab-reformerdash .refdash-hero-copy{display:flex;min-width:0;flex:1 1 520px;}
+#tab-reformerdash .refdash-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;min-width:0;width:100%;}
+#tab-reformerdash .refdash-title{margin:0;font-size:21px;line-height:1.15;color:var(--refdash-text);white-space:nowrap;flex:0 0 auto;}
 #tab-reformerdash .refdash-hero-nav{
   display:flex;
   align-items:center;
-  min-width:0;
+  flex:0 0 auto;
+  min-width:auto;
   max-width:100%;
   padding:3px;
   border-radius:999px;
@@ -26554,9 +26555,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
               </div>
               <div class="csr5-tst-labels">
                 <span data-legend-value="tst-min">--</span>
-                <span>250°C</span>
-                <span>500°C</span>
-                <span>750°C</span>
+                <span>Dynamic TST Scale</span>
                 <span data-legend-value="tst-max">--</span>
               </div>
             </section>
@@ -42700,7 +42699,7 @@ function renderBurnerHistoryTable(){
     var shiftChipClass = getSavedEntryShiftChipClass(shiftLabel);
     var dtView = formatTempEntryDateTime(ent.dt);
     var dtHtml = '<div class="td-dt-wrap"><span class="td-dt-date">' + dtView.date + '</span>'
-      + (dtView.time ? ('<span class="td-dt-time">' + dtView.time + '</span>') : '')
+      + (dtView.time ? (' <span class="td-dt-time">' + dtView.time + '</span>') : '')
       + '</div>';
     rowsHtml += '<tr onclick="openBurnerHistorySnapshot(' + originalIndex + ')" title="Open burner snapshot history" style="cursor:pointer;">'
       + '<td>' + dtHtml + '</td>'
@@ -42766,7 +42765,7 @@ function renderTempDataTableInto(tbodyId, display, totalCount){
     var shiftChipClass = getSavedEntryShiftChipClass(shiftLabel);
     var dtView = formatTempEntryDateTime(ent.dt);
     var dtHtml = '<div class="td-dt-wrap"><span class="td-dt-date">' + dtView.date + '</span>'
-      + (dtView.time ? ('<span class="td-dt-time">' + dtView.time + '</span>') : '')
+      + (dtView.time ? (' <span class="td-dt-time">' + dtView.time + '</span>') : '')
       + '</div>';
     rows += '<tr onclick="openAllPHModal(' + originalIndex + ')" title="Open peep-hole details" style="border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;">'
       + (showSelection ? '<td class="td-history-select" onclick="event.stopPropagation();"><input type="checkbox" data-tst-selection="' + i + '" aria-label="Select TST entry ' + (i + 1) + '" onchange="selectTempEntry(this)"></td>' : '')
@@ -42815,6 +42814,14 @@ function renderTempDataTable(){
   renderSavedTempTrendPanel();
   renderBurnerHistoryTable();
   if(typeof refreshBurnerBackdateShiftOptions === "function") refreshBurnerBackdateShiftOptions();
+  if(Array.isArray(tempDataEntries) && tempDataEntries.length && typeof window.triggerAuraOptimizer === "function" && !window.__auraLedgerMode && !window.__furnaceOptLast){
+    clearTimeout(window.__auraRetryAfterTst);
+    window.__auraRetryAfterTst = setTimeout(function(){
+      if(!window.__auraLedgerMode && !window.__furnaceOptLast){
+        try{ window.triggerAuraOptimizer(); }catch(e){}
+      }
+    }, 600);
+  }
 }
 
 
@@ -44255,11 +44262,21 @@ body.light-theme .btab-alarm-count{
       ? normalizeTdHguLoadPercent(directRaw)
       : parseNumberOrNull(directRaw);
     if(isFiniteNumber(direct)) return direct;
-    var latestEntry = getLatestSavedEntry();
-    if(!latestEntry) return null;
-    return entryKey === "hguLoad"
-      ? normalizeTdHguLoadPercent(latestEntry[entryKey])
-      : parseNumberOrNull(latestEntry[entryKey]);
+    var list = Array.isArray(tempDataEntries) ? tempDataEntries.slice() : [];
+    list.sort(function(a, b){
+      var ta = Date.parse(String((a && a.dt) || "").replace(" ", "T"));
+      var tb = Date.parse(String((b && b.dt) || "").replace(" ", "T"));
+      return (isFinite(tb) ? tb : -Infinity) - (isFinite(ta) ? ta : -Infinity);
+    });
+    for(var fi = 0; fi < list.length; fi++){
+      var cand = list[fi];
+      if(!cand) continue;
+      var parsed = entryKey === "hguLoad"
+        ? normalizeTdHguLoadPercent(cand[entryKey])
+        : parseNumberOrNull(cand[entryKey]);
+      if(isFiniteNumber(parsed)) return parsed;
+    }
+    return null;
   }
 
   function collectLatestRowsSafe(rows){
@@ -44311,6 +44328,7 @@ body.light-theme .btab-alarm-count{
       };
     }
     data.preBedMin = readFallbackValue("preRefMin", "td-prereformer-min");
+    if(!isFiniteNumber(data.preBedMin) && isFiniteNumber(data.preOutlet)) data.preBedMin = data.preOutlet;
     data.h2Production = data.hguLoad;
     reformerDashState.mappedCount = Object.keys(rowMeta).length;
     deriveDashTimeline(latestMap);
@@ -45059,12 +45077,13 @@ body.light-theme .btab-alarm-count{
       REFORMER_DASH_PROCESS_ROWS.forEach(function(item){
         var val = reformerDashState.data[item.key];
         var statusClass = getStatusClass(val, item.min, item.max);
+        var statusText = !isFiniteNumber(val) ? "—" : (val > item.max ? "HIGH" : (val < item.min ? "LOW" : "OK"));
         html += ''
           + '<tr>'
           + '<td class="refdash-text">' + item.label + '</td>'
           + '<td class="refdash-right refdash-text refdash-strong">' + (isFiniteNumber(val) ? formatValue(val, 2) : "—") + '</td>'
           + '<td class="refdash-center refdash-dim refdash-sm">' + item.unit + '</td>'
-          + '<td class="refdash-center">' + getStatusDot(statusClass) + '</td>'
+          + '<td class="refdash-center" style="white-space:nowrap;">' + getStatusDot(statusClass) + ' <span class="refdash-sm refdash-mono" style="margin-left:4px;">' + statusText + '</span></td>'
           + '<td class="refdash-right refdash-muted refdash-sm">' + item.min + '</td>'
           + '<td class="refdash-right refdash-muted refdash-sm">' + item.max + '</td>'
           + '</tr>';
@@ -47262,7 +47281,7 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   html body.ui2 #tab-reformerdash{ font-variant-numeric:tabular-nums; }
   html body.ui2 #tab-reformerdash .refdash-shell{ padding:20px 24px !important; }
   html body.ui2 #tab-reformerdash .refdash-title-row{ background:none !important; border:0 !important; box-shadow:none !important; padding-left:0 !important; }
-  html body.ui2 #tab-reformerdash .refdash-hero{ background:var(--u-panel) !important; background-image:none !important; border:1px solid var(--u-border) !important;
+  html body.ui2 #tab-reformerdash .refdash-hero{ display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:10px 16px !important; background:var(--u-panel) !important; background-image:none !important; border:1px solid var(--u-border) !important;
     border-radius:12px !important; box-shadow:var(--u-shadow) !important; }
   html body.ui2 #tab-reformerdash .refdash-title{ color:var(--u-text) !important; font-size:18px !important; font-weight:650 !important; letter-spacing:0 !important;
     text-transform:none !important; background:none !important; -webkit-text-fill-color:currentColor !important; text-shadow:none !important; }
