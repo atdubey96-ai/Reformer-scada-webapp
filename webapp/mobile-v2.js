@@ -2780,7 +2780,7 @@
     if(!document.getElementById("tluMain")){ host0.innerHTML = '<div class="tlu"><div id="tluMain"></div><details id="tluDesign"><summary>Tube design basis (creep) · TMT limit, hoop stress, design inputs</summary></details></div>'; }
     var dz = document.getElementById("tluDesign"), tcard = document.getElementById("tube-life-card"); if(dz && tcard && tcard.parentNode !== dz) dz.appendChild(tcard);
     var host = { set innerHTML(h){ document.getElementById("tluMain").innerHTML = h.replace(/^<div class="tlu">/, "").replace(/<\/div>$/, ""); } };
-    var R = compute(); LAST = R; if(!R){ host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage</div><div class="tlu-n">No TST survey since startup (9 Nov 2026) yet.</div></div>'; return; }
+    var R = compute(); LAST = R; if(!R){ host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage</div><div class="tlu-n">No TST survey since startup (19 Nov 2026) yet.</div></div>'; return; }
     var u = R.used, avg = u.reduce(function(a, b){ return a + b; }, 0) / 60, wk = 0; u.forEach(function(v, k){ if(v > u[wk]) wk = k; });
     var yrs = function(k){ return R.rate[k] > 0 ? (1 - u[k]) / R.rate[k] / 8760 : Infinity; };
     var rsDay = R.rate.reduce(function(a, b){ return a + b; }, 0) * 24 * PER_PH * TUBE_RS, lastRow = R.rows[R.rows.length - 1];
@@ -2789,7 +2789,7 @@
       + '<div><span>Cumulative · furnace average</span><b>' + f(avg * 100, 3) + ' % used</b><i>since 19 Nov</i></div>'
       + '<div><span>Now · years left, worst</span><b>' + (isFinite(yrs(wk)) ? f(Math.min(99, yrs(wk)), 1) + ' yrs' : '—') + '</b><i>' + esc(lbl(wk)) + ' if today\'s TST continues</i></div>'
       + '<div><span>Now · tube life cost per day</span><b style="color:#f87171">' + money(rsDay) + '</b><i>240 tubes × ₹18 L, at today\'s TST</i></div></div>';
-    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since 9 Nov · TST now ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since 9 Nov: colour and number = % of life used (green least, red most). Hover for TST now.</div></div>';
+    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since 19 Nov · TST now ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since 19 Nov: colour and number = % of life used (green least, red most). Hover for TST now.</div></div>';
     /* chart: cumulative % used, top 5 + average */
     var top = u.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 5).map(function(x){ return x[1]; });
     var H = R.hist, W = 640, Hh = 170, t0 = START, t1 = H[H.length - 1].t, ymax = Math.max.apply(null, H.map(function(p){ return Math.max.apply(null, top.map(function(k){ return p.u[k]; })); }).concat([1e-9]));
