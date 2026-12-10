@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v110";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v111", LIVE_ISSUE_START = "2026-12-10T00:00";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2479,7 +2479,7 @@
     var isHistPre = !!(foPre && foPre.isHistorical);
     var snap = (!isHistPre && typeof window.auraReformerSnapshot === "function") ? window.auraReformerSnapshot() : Promise.resolve(null);
     Promise.resolve(snap).catch(function(){ return null; }).then(function(liveM){
-      var p = loadP(), LIM = (typeof window.tstLimit === "function" ? window.tstLimit() : 970), COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, O2_TST = 3; /* +3 °C TST per -1% O2 (flame hotter), prior */
+      var p = loadP(), LIM = (typeof window.tstLimit === "function" ? window.tstLimit() : 970), COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, O2_TST = 4.5; /* +4.5 °C TST per -1% O2 (calibrated from HGU-3 chamber dTST/dO2) */
       var fo = window.__furnaceOptLast, isHist = !!(fo && fo.isHistorical), noDcs = !!(fo && fo.noDcs);
       var m = isHist ? (fo && fo.surveyHeat ? fo.surveyHeat : null) : liveM;
       var d = (!isHist && m && m.data) || {}, live = !!(m && m.totalHeat > 0), notes = [], miss = [];
@@ -2497,7 +2497,7 @@
       var sus = {}; (fo.suspects || []).forEach(function(x){ if(isFinite(x.idx)) sus[x.idx] = 1; }); /* readings to recheck do not drive COT */
       var clean = function(a){ return (a || []).map(function(t, i){ return sus[i] ? NaN : t; }); };
       var T0 = clean(fo.cur.T), T1 = clean(pl.p.T), peakNow = mx(T0);
-      var pk = { AB:mx(T1.slice(0, 30)), CD:mx(T1.slice(30, 60)) }, cap = Math.max(Math.min(LIM, peakNow), LIM - 5); /* tube life: hottest tube kept at least 5 °C under the limit (life well above the 100,000 h design); below that, spare TST room may be used for COT */
+      var pk = { AB:mx(T1.slice(0, 30)), CD:mx(T1.slice(30, 60)) }, cap = isFinite(peakNow) ? Math.max(Math.min(LIM, peakNow), Math.min(LIM - 5, peakNow + (peakNow >= 955 ? 4 : 8))) : (LIM - 5); /* tube life first: keep hottest tube >=5 °C under limit and cap single-shift TST rise (+4 °C when >=955 °C, +8 °C below) */
       var cot = { AB:kp.cotAB ? kp.cotAB.cur : (isHist ? NaN : d.abCot), CD:kp.cotCD ? kp.cotCD.cur : (isHist ? NaN : d.cdCot) }, dc = { AB:0, CD:0 }, why = {}, burn = { AB:0, CD:0 }; /* burn = COT shift from the burner moves themselves (fired heat moved between chambers) */
       var scAssumed = !!(fo.scAssumed || (!(m && isFinite(m.scRatio)) && !(kp.sc && isFinite(kp.sc.cur))));
       var scLive = (!isHist && m && isFinite(m.scRatio)) ? m.scRatio : ((kp.sc && isFinite(kp.sc.cur)) ? kp.sc.cur : 3.0);
@@ -2596,8 +2596,7 @@
         saved = isFinite(eff0) ? stoichAirKg * (eaC - eaT) * cpStk * (m.stackTemp - 25) / 1e6 / eff0 : 0; }
       var trim = !noDcs && live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
       if(trim > 0 && isFinite(pNg) && isFinite(pNap)) rsFuel = saved * (m.ngHeat / trim) * 1e6 / m.ngNCV * pNg + saved * (m.napHeat / trim) * 1e6 / m.naphthaNCV * pNap; /* ₹/h, PSA off-gas always burned */
-      var ecF = noDcs ? {} : econ(dc.AB, dc.CD), ec = noDcs ? { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN } : econ(burn.AB + dc.AB, burn.CD + dc.CD);
-      if(!noDcs){ ec.fuelGcal = ecF.fuelGcal; ec.fuelRs = ecF.fuelRs; ec.net = ec.feedRs - ec.fuelRs; } /* feed follows the final COT; extra fuel only for the set point change */
+      var ec = noDcs ? { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN } : econ(dc.AB, dc.CD); /* conservation-strict: burner redistribution keeps total fired duty constant; feed & fuel economics follow fuel-controller setpoint change (dc) */
       var rsCot = (!noDcs && isFinite(ec.net)) ? ec.net : 0;
       var techNotes = [];
       if(isFinite(smrKin.dTeq)) techNotes.push("SMR kinetics (22 kg/cm²g, S/C " + f(smrKin.scUsed, 2) + (scAssumed ? " assumed" : "") + "): equilibrium CH₄ " + f(smrKin.ch4Eq, 2) + "%, actual " + f(slipNowInit, 2) + "% → approach ΔT_eq ≈ <b>" + f(smrKin.dTeq, 1) + " °C</b> (slope " + f(smrKin.slope * 100, 2) + "%/°C).");
@@ -2679,16 +2678,13 @@
         ["6", "Uniform heating (TST σ)", sd0, "lowest", sd1, "°C", 1, null, null, null, "in tube life"]
       ];
       (function(){ try{
-        var PK = "auraPredV1", P = JSON.parse(localStorage.getItem(PK) || "{}") || {}, dt = String(fo.surveyDt || ""); if(!dt) return;
-        var aft = { a:cot.AB + burn.AB + dc.AB, c:cot.CD + burn.CD + dc.CD, s:slipAfter, fd:isFinite(feedNow) ? (feedNow - (ec.feedKg || 0)) : NaN, pk:peakF };
+        var dt = String(fo.surveyDt || ""); if(!dt) return;
         var L0 = []; try{ L0 = cuboidGetSortedTempEntries() || []; }catch(e){} var prev = L0.map(function(e){ return String(e && e.dt || ""); }).filter(function(d){ return d && d < dt; }).sort().pop();
-        var q = prev && P[prev];
-        if(q && isFinite(q.s) && isFinite(slipNow)){ var s0 = q.s0, gain = s0 - q.s, got = s0 - slipNow, pc = gain > 0.01 ? Math.max(0, Math.min(150, got / gain * 100)) : NaN;
-          techNotes.unshift("<b>Plan vs achieved</b> (prev survey " + esc(prev.replace("T", " ")) + "): COT " + f(q.a, 0) + "/" + f(q.c, 0) + " planned vs " + f(cot.AB, 0) + "/" + f(cot.CD, 0) + " actual; slip " + f(q.s, 2) + " vs " + f(slipNow, 2) + " %" + (isFinite(pc) ? " (" + f(pc, 0) + "% of planned gain)" : "") + "."); }
-        /* Never write DB when passively viewing an old survey — write ONLY on live run (latest) or explicit Rebuild */
-        if((!isHist && !window.__auraLedgerMode) || window.__auraLedgerRebuilding){
-          P[dt] = { a:aft.a, c:aft.c, s:aft.s, s0:slipNow, fd:aft.fd, pk:aft.pk };
-          localStorage.setItem(PK, JSON.stringify(P));
+        var prevRow = prev ? (ld2Load().rows || {})[prev] : null;
+        if(prevRow && isFinite(prevRow.slip1) && isFinite(prevRow.slip0) && isFinite(slipNow)){
+          var s0 = prevRow.slip0, gain = s0 - prevRow.slip1, got = s0 - slipNow, pc = gain > 0.01 ? Math.max(0, Math.min(150, got / gain * 100)) : NaN;
+          var qa = prevRow.cot ? prevRow.cot.a1 : NaN, qc = prevRow.cot ? prevRow.cot.c1 : NaN;
+          techNotes.unshift("<b>Plan vs achieved</b> (prev survey " + esc(prev.replace("T", " ")) + "): COT " + f(qa, 0) + "/" + f(qc, 0) + " planned vs " + f(cot.AB, 0) + "/" + f(cot.CD, 0) + " actual; slip " + f(prevRow.slip1, 2) + " vs " + f(slipNow, 2) + " %" + (isFinite(pc) ? " (" + f(pc, 0) + "% of planned gain)" : "") + ".");
         }
       }catch(e){} })();
       var tbl = noDcs && !isFinite(peakNow) ? '<div class="au-notes">No DCS &amp; no TST at survey time.</div>' : ('<table class="au-goals"><tr><th class="pr">#</th><th>Goal</th><th>Now</th><th>Limit / target</th><th>After plan</th><th class="rs">₹/h cash</th><th></th></tr>'
@@ -2761,8 +2757,9 @@
         /* Only a live run (latest survey) writes to Ledger V2; passively viewing past surveys NEVER writes to DB */
         if(!isHist && v2Rec && window.__auraLastRun.dt){
           try{
-            var lv2 = ld2Load(), prevRow = lv2.rows[window.__auraLastRun.dt] || {};
-            lv2.rows[window.__auraLastRun.dt] = Object.assign({}, v2Rec, { issued: true, issuedAt: prevRow.issuedAt || Date.now() });
+            var lv2 = ld2Load(), dtNow = String(window.__auraLastRun.dt), prevRow = lv2.rows[dtNow] || {};
+            var isLiveIssued = dtNow >= LIVE_ISSUE_START;
+            lv2.rows[dtNow] = Object.assign({}, v2Rec, { issued: isLiveIssued, issuedAt: isLiveIssued ? (prevRow.issuedAt || Date.now()) : null });
             ld2Save(lv2);
           }catch(e){}
         }
@@ -2958,12 +2955,53 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = prevRows[e.dt] || {};
-          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
+          var old = prevRows[e.dt] || {}, keepIssued = !!old.issued && String(e.dt) >= LIVE_ISSUE_START;
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? old.issuedAt : null });
         }
         if(curIdx % 40 === 0){
           ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         }
+        setTimeout(next, 0);
+      });
+    })();
+  };
+  /* Automatic incremental catch-up: computes ONLY missing or older-model shifts in background so Ledger V2 stays synced without manual Admin Rebuild */
+  window.auraAutoSyncLedger = function(){
+    if(building || window.__auraSurveyDt) return;
+    var L = surveyList().slice().reverse(); if(!L.length) return;
+    var db = ld2Load(), curRows = db.rows || {}, validSet = {};
+    L.forEach(function(e){ validSet[e.dt] = 1; });
+    var dirty = L.filter(function(e){ var r = curRows[e.dt]; return !r || r.model !== MODEL_VER || (r.issued && String(e.dt) < LIVE_ISSUE_START); });
+    var hasOrphans = Object.keys(curRows).some(function(k){ return !validSet[k]; });
+    if(!dirty.length && !hasOrphans) return;
+    if(!dirty.length && hasOrphans){
+      var pruned = {}; L.forEach(function(e){ if(curRows[e.dt]) pruned[e.dt] = curRows[e.dt]; });
+      ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:pruned });
+      window.auraRenderLedger(); return;
+    }
+    building = true; window.__auraLedgerAbort = false;
+    var keep = window.__auraSurveyDt || null, i = 0, nextRows = {};
+    L.forEach(function(e){ if(curRows[e.dt]) nextRows[e.dt] = curRows[e.dt]; });
+    window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true;
+    (function next(){
+      if(window.__auraLedgerAbort){
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        window.auraRenderLedger(); return;
+      }
+      if(i >= dirty.length){
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
+        window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
+        return;
+      }
+      var curIdx = ++i, e = dirty[curIdx - 1];
+      if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger("auto " + curIdx + "/" + dirty.length);
+      runOne(e.dt).then(function(x){
+        if(x && x.dt === String(e.dt) && x.v2){
+          var old = curRows[e.dt] || {}, keepIssued = !!old.issued && String(e.dt) >= LIVE_ISSUE_START;
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? old.issuedAt : null });
+        }
+        if(curIdx % 40 === 0) ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         setTimeout(next, 0);
       });
     })();
@@ -2973,7 +3011,10 @@
     if(!(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt)) return;
     var ready = window.__sharedKvReadyPromise ? Promise.race([window.__sharedKvReadyPromise, new Promise(function(r){ setTimeout(r, 8000); })]) : Promise.resolve();
     Promise.resolve(ready).then(function(){
-      if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt) try{ window.triggerAuraOptimizer(); }catch(e){}
+      if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt){
+        try{ window.auraAutoSyncLedger(); }catch(e){}
+        if(!building) try{ window.triggerAuraOptimizer(); }catch(e){}
+      }
     });
   }
   setTimeout(auto, 7000); setInterval(auto, 15 * 60000);
