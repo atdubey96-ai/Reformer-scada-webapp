@@ -2475,7 +2475,7 @@
     var btn = document.getElementById("btnRunAuraOptimization");
     var snap = typeof window.auraReformerSnapshot === "function" ? window.auraReformerSnapshot() : Promise.resolve(null);
     Promise.resolve(snap).catch(function(){ return null; }).then(function(m){
-      var p = loadP(), LIM = 970, COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, K = 0.017, O2_TST = 3; /* +3 °C TST per -1% O2 (flame hotter), prior */
+      var p = loadP(), LIM = 970, COTLIM = 900, BEDMIN = pos(p.bedMin) > 400 ? Number(p.bedMin) : 485, O2_TST = 3; /* +3 °C TST per -1% O2 (flame hotter), prior */
       var d = (m && m.data) || {}, live = m && m.totalHeat > 0, fo = window.__furnaceOptLast, notes = [], miss = [];
       var pl = fo && fo.plans ? fo.plans[fo.bestIdx || 0] : null, kp = (fo && fo.kpis) || {};
       if(!fo || !pl){ set("auraPrescriptionSummary", '<div class="au-notes">No saved TST survey could be read. Save a TST survey, then press Run.</div>'); if(btn) btn.disabled = false; status("No TST survey"); if(window.__auraRunDone) window.__auraRunDone(null); return; }
@@ -2485,6 +2485,12 @@
       var T0 = clean(fo.cur.T), T1 = clean(pl.p.T), peakNow = mx(T0);
       var pk = { AB:mx(T1.slice(0, 30)), CD:mx(T1.slice(30, 60)) }, cap = Math.max(Math.min(LIM, peakNow), LIM - 5); /* tube life: hottest tube kept at least 5 °C under the limit (life well above the 100,000 h design); below that, spare TST room may be used for COT */
       var cot = { AB:kp.cotAB ? kp.cotAB.cur : d.abCot, CD:kp.cotCD ? kp.cotCD.cur : d.cdCot }, dc = { AB:0, CD:0 }, why = {}, burn = { AB:0, CD:0 }; /* burn = COT shift from the burner moves themselves (fired heat moved between chambers) */
+      var scLive = (m && isFinite(m.scRatio)) ? m.scRatio : ((kp.sc && isFinite(kp.sc.cur)) ? kp.sc.cur : 3.0);
+      var slipNowInit = kp.ch4 ? kp.ch4.cur : d.methaneSlip;
+      var smrKin = typeof window.__foSmrKinetics === "function"
+        ? window.__foSmrKinetics((cot.AB + cot.CD) / 2, 22, scLive, slipNowInit)
+        : { slope: -0.022, ch4Eq: NaN, dTeq: NaN, scUsed: scLive, pUsed: 22 };
+      var K = Math.abs(smrKin.slope || 0.022);
       /* 0. TST hard limit: if burner moves alone cannot bring a chamber under 970, lower that chamber's COT */
       /* one common fuel flow controller feeds both chambers, so COT moves together on AB and CD */
       /* a common fuel change moves each chamber's COT by its NG-firing share (burner pattern), R = 1 means average */
@@ -2495,20 +2501,28 @@
       if(need > 0){ addF(-Math.min(25, Math.ceil(need))); /* TST is the hard limit: up to 25 °C, still moved 2 °C at a time */ why.AB = why.CD = "TST"; }
       /* 3a. CH4 slip: close the AB/CD COT gap at the same total fuel (colder chamber dominates the mixed slip) */
       var shift = 0;
-      /* COT economics: lower CH4 slip = more H2 per kg naphtha feed (CH4 -> CO2 + 4 H2 via reforming + shift), against more fired fuel.
-         Design basis: 26,000 kg/h naphtha -> 100 kNm3/h H2 at 2.3% slip. H2+CO in dry reformer outlet taken as 84%. */
-      var FEED_DES = 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, MASS_PER_FEED = 4, DH_REF = 49000, ETA_RAD = 0.59;
+      /* COT economics: lower CH4 slip = more H2 per kg naphtha feed (CH4 -> CO2 + 4 H2 via reforming + shift, x 89% PSA H2 recovery),
+         minus extra reforming/sensible heat (at live radiant efficiency) AND minus lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
+      var FEED_DES = 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
+      var PSA_REC = (m && m.psaH2Recovery > 0.5) ? m.psaH2Recovery : 0.89;
+      var ETA_RAD = (live && m.efficiency > 25 && m.efficiency < 85) ? (m.efficiency / 100) : 0.55;
       var feedNow = kp.feed && kp.feed.cur > 1000 ? kp.feed.cur : NaN, slip0 = kp.ch4 ? kp.ch4.cur : d.methaneSlip;
+      var procMassKgh = (m && isFinite(m.procSteam) && m.procSteam > 0 && isFinite(feedNow)) ? (feedNow + m.procSteam) : (feedNow * 4);
       var shareNg = live && (m.ngHeat + m.napHeat) > 0 ? m.ngHeat / (m.ngHeat + m.napHeat) : 0.5;
       var rsPerGcal = live ? ((shareNg * pos(p.ng) / 1000 * m.ngDensity / m.ngNCV) + ((1 - shareNg) * pos(p.nap) / 1000 / m.naphthaNCV)) * 1e6 : NaN; /* ₹ per Gcal fired */
       var mixF = function(a, b){ return (Math.exp(-K * a) + Math.exp(-K * b)) / 2; };
-      function econ(dA, dC){ /* ₹/h effect of a COT change, at the same H2 make */
-        var o = { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, net:NaN };
+      function econ(dA, dC){ /* ₹/h net plant-wide effect of a COT change, at the same product H2 make */
+        var o = { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN };
         if(!(slip0 > 0) || !isFinite(feedNow) || !isFinite(cot.AB) || !isFinite(cot.CD)) return o;
         var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC) / mixF(cot.AB, cot.CD); o.dSlip = s1 - slip0;
-        var h2frac = 4 * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * pos(p.nap) / 1000;
-        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4 = h2Nm3 / 4 / 22.414;
-        o.fuelGcal = (feedNow * MASS_PER_FEED * CP_PROC * dT + dCH4 * DH_REF) / 1e6 / ETA_RAD; o.fuelRs = o.fuelGcal * rsPerGcal;
+        var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * pos(p.nap) / 1000;
+        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), dCH4Kmol = dCH4Nm3 / 22.414;
+        var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_RAD;
+        /* Lost PSA off-gas NCV: CH4 converted (8570 kcal/Nm3) minus unrecovered H2 (4*(1-PSA_REC)*2580 kcal/Nm3) must be replaced by paid fuel */
+        var netOgLossPerNm3 = 8570 - 4 * (1 - PSA_REC) * 2580;
+        o.ogLostGcal = (dCH4Nm3 * netOgLossPerNm3) / 1e6;
+        o.fuelGcal = radFuelGcal + o.ogLostGcal;
+        o.fuelRs = o.fuelGcal * rsPerGcal;
         o.net = o.feedRs - o.fuelRs; return o; }
       var per1 = econ(1, 1), cotPays = per1.net > 0; /* COT shift from the burner plan: each chamber's change in fired heat (cuts, takes, fuel swaps, NG make-up and off-gas
          redistribution over the common headers) at the furnace's fired heat, divided by the fuel needed per °C COT in one chamber */
@@ -2524,7 +2538,7 @@
       }
       window.__auraEcon = { per1:per1, rsPerGcal:rsPerGcal, feedNow:feedNow, slip0:slip0 };
       /* 3b. CH4 slip: raise COT inside tube-life room (also pays when feed saved > extra fuel); lower it only if that saves money */
-      var cb = fo.cotBox, bedPlan = isFinite(pl.p.bed) ? pl.p.bed : (kp.bed ? kp.bed.cur : NaN), BEDF = 0.16 * 0.48;
+      var cb = fo.cotBox, bedPlan = isFinite(pl.p.bed) ? pl.p.bed : (kp.bed ? kp.bed.cur : NaN), BEDF = (window.__foBedFit && isFinite(window.__foBedFit.bedf)) ? window.__foBedFit.bedf : 0.051;
       if(cb && isFinite(cb.dCot) && !why.AB && !why.CD && (cb.dCot >= 1 || cotPays)){
         var room0 = roomF();
         var up0 = Math.floor(Math.min(cotPays ? 6 : cb.dCot, room0)); /* one step per shift: next survey confirms TST before the next step */
@@ -2556,12 +2570,15 @@
         peakF += O2_TST * (o2 - o2To);
       }
       if(live && o2To < o2){ var eaC = o2 / (21 - o2), eaT = o2To / (21 - o2To), eff0 = m.overallEff > 0 ? m.overallEff / 100 : NaN;
-        saved = isFinite(eff0) ? m.fuelKgh * 16.25 * (eaC - eaT) * 0.3059 * (m.stackTemp - 25) / 1e6 / eff0 : 0; }
+        var stoichAirKg = (m.stoichAirNm3 > 0) ? (m.stoichAirNm3 * 1.293) : (m.fuelKgh * 16.25);
+        var cpStk = (m.cpFlueStack > 0.15) ? m.cpFlueStack : 0.247;
+        saved = isFinite(eff0) ? stoichAirKg * (eaC - eaT) * cpStk * (m.stackTemp - 25) / 1e6 / eff0 : 0; }
       var trim = live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
       if(trim > 0 && isFinite(pNg) && isFinite(pNap)) rsFuel = saved * (m.ngHeat / trim) * 1e6 / m.ngNCV * pNg + saved * (m.napHeat / trim) * 1e6 / m.naphthaNCV * pNap; /* ₹/h, PSA off-gas always burned */
       var ecF = econ(dc.AB, dc.CD), ec = econ(burn.AB + dc.AB, burn.CD + dc.CD); ec.fuelGcal = ecF.fuelGcal; ec.fuelRs = ecF.fuelRs; ec.net = ec.feedRs - ec.fuelRs; /* feed follows the final COT; extra fuel only for the set point change (burner moves keep total fuel) */
       var rsCot = isFinite(ec.net) ? ec.net : 0;
-      if(isFinite(per1.net)) notes.push("COT economics, each +1 °C: CH₄ slip " + f(per1.dSlip, 3) + " pt, naphtha feed −" + f(per1.feedKg, 0) + " kg/h (₹ " + f(per1.feedRs, 0) + "/h), fuel +" + f(per1.fuelGcal, 2) + " Gcal/h (₹ " + f(per1.fuelRs, 0) + "/h), <b>net " + (per1.net >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(per1.net), 0) + "/h</b>. Design: 26,000 kg/h naphtha → 100 kNm³/h H₂ at 2.3% slip.");
+      if(isFinite(smrKin.dTeq)) notes.push("SMR kinetics (22 kg/cm²g, S/C " + f(smrKin.scUsed, 2) + "): equilibrium CH₄ " + f(smrKin.ch4Eq, 2) + "%, actual " + f(slipNowInit, 2) + "% → approach ΔT_eq ≈ <b>" + f(smrKin.dTeq, 1) + " °C</b> (slope " + f(smrKin.slope * 100, 2) + "%/°C).");
+      if(isFinite(per1.net)) notes.push("COT net economics (+1 °C, 89% PSA rec., PSA off-gas NCV deducted): CH₄ slip " + f(per1.dSlip, 3) + " pt, naphtha feed −" + f(per1.feedKg, 0) + " kg/h (₹ " + f(per1.feedRs, 0) + "/h), fuel +" + f(per1.fuelGcal, 2) + " Gcal/h (incl. " + f(per1.ogLostGcal, 2) + " Gcal/h lost PSA off-gas, ₹ " + f(per1.fuelRs, 0) + "/h), <b>net " + (per1.net >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(per1.net), 0) + "/h</b>.");
       if(Math.abs(rsCot) >= 1) notes.push("This plan's COT change: feed " + (ec.feedKg >= 0 ? "−" : "+") + f(Math.abs(ec.feedKg), 0) + " kg/h, fuel " + (ec.fuelGcal >= 0 ? "+" : "−") + f(Math.abs(ec.fuelGcal), 2) + " Gcal/h, net " + (rsCot >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(rsCot), 0) + "/h.");
       var effNow = live ? m.overallEff : NaN, effAfter = live && saved > 0 ? effNow * m.totalHeat / (m.totalHeat - saved) : effNow;
       /* life */
@@ -2719,10 +2736,51 @@
   setTimeout(auto, 7000); setInterval(auto, 15 * 60000);
 })();
 
-/* ---------- Tube life usage (27 Nov 2026): life used per peep hole (8 tubes each) since startup 19 Nov 2026, survey by survey.
-   Each survey's TST (pyrometer) holds until the next survey. API 530 Larson-Miller: 970 °C = 100,000 h, C = 20. ---------- */
+/* ---------- Tube life usage: life used per peep hole (8 tubes each) since dynamic Tube Replacement Date (default 4 Sep 2026), survey by survey.
+   Paralloy H39 WM (14.35 mm, 22 kg/cm2g) · Licensor API 530 Larson-Miller basis: 970 °C = 100,000 h, C = 20. ---------- */
 (function(){
-  var START = Date.parse("2026-11-19T00:00:00+05:30"), LIM = 970, LIFE = 100000, C = 20, TUBE_RS = 1800000, PER_PH = 8;
+  var DEFAULT_START_DATE = "2026-09-04", LIM = 970, LIFE = 100000, C = 20, PER_PH = 8;
+  function getTubeStartStr(){
+    try{
+      var saved = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "null");
+      if(saved && saved.serviceStart && /^\d{4}-\d{2}-\d{2}$/.test(saved.serviceStart) && saved.serviceStart !== "2026-11-19"){
+        return saved.serviceStart;
+      }
+    }catch(e){}
+    return DEFAULT_START_DATE;
+  }
+  function getStartMs(){ return Date.parse(getTubeStartStr() + "T00:00:00+05:30") || Date.parse(DEFAULT_START_DATE + "T00:00:00+05:30"); }
+  function getStartShortLabel(){
+    var d = new Date(getStartMs());
+    return d.toLocaleDateString("en-GB", { day:"numeric", month:"short" });
+  }
+  function getStartFullLabel(){
+    var d = new Date(getStartMs());
+    return d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+  }
+  function getTubeRs(){
+    try{
+      var p = JSON.parse(localStorage.getItem("auraPricesV1") || "{}");
+      if(p && Number(p.retube) > 0) return Number(p.retube) * 1e7 / 240;
+    }catch(e){}
+    return 1800000;
+  }
+  window.tluSetReplacementDate = function(dateStr){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ""))) return;
+    try{
+      var saved = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}") || {};
+      saved.serviceStart = dateStr;
+      localStorage.setItem("tubeLifeInputsV1", JSON.stringify(saved));
+      localStorage.setItem("tubeLifeInputsV1_at", String(Date.now()));
+      fetch("/api/sb/rest/v1/app_settings?on_conflict=key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify([{ key: "tube_life_inputs", value: saved, updated_at: new Date().toISOString() }])
+      }).catch(function(){});
+    }catch(e){}
+    try{ if(typeof window.tubeLifeUsageRender === "function") window.tubeLifeUsageRender(); }catch(e){}
+    try{ if(typeof window.tubeLifeRun === "function") window.tubeLifeRun(true); }catch(e){}
+  };
   var P = (LIM + 273.15) * (C + Math.log(LIFE) / Math.LN10);
   function tr(T){ return Math.pow(10, Math.min(12, P / (T + 273.15) - C)); } /* rupture hours at T */
   var Z = [["abBot","AB Bottom"],["abTop","AB Top"],["cdBot","CD Bottom"],["cdTop","CD Top"]];
@@ -2736,7 +2794,7 @@
       for(var i = 0; i < 15; i++){ var nb = []; for(var q = i - 2; q <= i + 2; q++) if(q !== i && isFinite(v[q])) nb.push(v[q]); var nm = med(nb), t = v[i];
         if(!isFinite(t)) t = isFinite(nm) ? nm : zm; else if(isFinite(nm) && t - nm > 40) t = nm; /* pyrometer spike: use neighbours */ out.push(t); } });
     return out.some(isFinite) ? out : null; }
-  function compute(){ var L = []; try{ L = cuboidGetSortedTempEntries() || []; }catch(e){}
+  function compute(){ var START = getStartMs(), TUBE_RS = getTubeRs(); var L = []; try{ L = cuboidGetSortedTempEntries() || []; }catch(e){}
     var nowT = Date.now() + 10 * 60000; L = L.filter(function(e){ var t = e && e.dt ? tms(e.dt) : NaN; return isFinite(t) && t <= nowT; /* a survey stamped later than now has not happened yet */ }).sort(function(a, b){ return tms(a.dt) - tms(b.dt); });
     var S = L.map(function(e){ return { e:e, t:tms(e.dt), T:temps(e) }; }).filter(function(x){ return x.T; });
     var first = S.filter(function(x){ return x.t >= START; })[0]; if(!first) return null;
@@ -2759,6 +2817,7 @@
     var zis = (FIL.ch === "AB" ? [0, 1] : [2, 3]).filter(function(zi){ return FIL.lv === "both" || (FIL.lv === "bot" ? zi % 2 === 0 : zi % 2 === 1); });
     var ks = []; zis.forEach(function(zi){ for(var i = 0; i < 15; i++) if(!FIL.ph || FIL.ph === i + 1) ks.push(zi * 15 + i); });
     var hot = ks.slice().sort(function(a, b){ return u[b] - u[a]; }).slice(0, 3), cols = ["#f87171","#fb923c","#a78bfa"];
+    var START = getStartMs(), startShort = getStartShortLabel();
     var W = 520, Hh = 220, t0 = START, t1 = H[H.length - 1].t, X = function(t){ return 44 + (t - t0) / Math.max(1, t1 - t0) * (W - 54); };
     function svg(isT){ var vals = []; ks.forEach(function(k){ H.forEach(function(p){ vals.push(isT ? p.T[k] : p.u[k] * 100); }); }); vals = vals.filter(isFinite);
       var lo = isT ? Math.min(Math.min.apply(null, vals), 940) - 5 : 0, hi = isT ? Math.max(Math.max.apply(null, vals), LIM) + 5 : Math.max(Math.max.apply(null, vals), 1e-6);
@@ -2771,7 +2830,7 @@
         if(isT) H.forEach(function(p){ if(isFinite(p.T[k])){ pts.push(X(p.t0).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); pts.push(X(p.t).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); } });
         else { pts.push(X(t0).toFixed(1) + "," + Y(0).toFixed(1)); H.forEach(function(p){ pts.push(X(p.t).toFixed(1) + "," + Y(p.u[k] * 100).toFixed(1)); }); }
         out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"><title>' + esc(lbl(k)) + ' · used ' + f(u[k] * 100, 3) + ' % · TST now ' + f(R.Tl[k], 0) + ' °C</title></polyline>'; });
-      out += '<text x="44" y="' + (Hh - 5) + '" class="tlu-ax">19 Nov</text><text x="' + (W - 54) + '" y="' + (Hh - 5) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text></svg>';
+      out += '<text x="44" y="' + (Hh - 5) + '" class="tlu-ax">' + esc(startShort) + '</text><text x="' + (W - 54) + '" y="' + (Hh - 5) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text></svg>';
       return out; }
     var leg = hot.map(function(k, j){ return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' ' + f(u[k] * 100, 2) + '%</span>'; }).join("") + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover a line)</span>' : '');
     box.innerHTML = '<div class="tlu-g"><div><div class="tlu-s">Cumulative life used (%)</div>' + svg(false) + '</div><div><div class="tlu-s">TST at each survey (°C)</div>' + svg(true) + '</div></div><div class="tlu-lg">' + leg + '</div>'; }
@@ -2780,16 +2839,18 @@
     if(!document.getElementById("tluMain")){ host0.innerHTML = '<div class="tlu"><div id="tluMain"></div><details id="tluDesign"><summary>Tube design basis (creep) · TMT limit, hoop stress, design inputs</summary></details></div>'; }
     var dz = document.getElementById("tluDesign"), tcard = document.getElementById("tube-life-card"); if(dz && tcard && tcard.parentNode !== dz) dz.appendChild(tcard);
     var host = { set innerHTML(h){ document.getElementById("tluMain").innerHTML = h.replace(/^<div class="tlu">/, "").replace(/<\/div>$/, ""); } };
-    var R = compute(); LAST = R; if(!R){ host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage</div><div class="tlu-n">No TST survey since startup (19 Nov 2026) yet.</div></div>'; return; }
+    var START = getStartMs(), TUBE_RS = getTubeRs(), startShort = getStartShortLabel(), startFull = getStartFullLabel(), startVal = getTubeStartStr();
+    var datePickerHtml = '<label style="display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-size:11.5px;font-weight:600;">Tube Replaced: <input type="date" id="tluStartDate" value="' + esc(startVal) + '" onchange="window.tluSetReplacementDate(this.value)" style="background:rgba(15,23,42,.65);color:inherit;border:1px solid rgba(148,163,184,.4);border-radius:6px;padding:2px 6px;font-size:11.5px;"></label>';
+    var R = compute(); LAST = R; if(!R){ host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage ' + datePickerHtml + '</div><div class="tlu-n">No TST survey since tube replacement (' + esc(startFull) + ') yet.</div></div>'; return; }
     var u = R.used, avg = u.reduce(function(a, b){ return a + b; }, 0) / 60, wk = 0; u.forEach(function(v, k){ if(v > u[wk]) wk = k; });
     var yrs = function(k){ return R.rate[k] > 0 ? (1 - u[k]) / R.rate[k] / 8760 : Infinity; };
     var rsDay = R.rate.reduce(function(a, b){ return a + b; }, 0) * 24 * PER_PH * TUBE_RS, lastRow = R.rows[R.rows.length - 1];
     var maxU = Math.max.apply(null, u.concat([1e-9]));
-    var tiles = '<div class="tlu-t"><div><span>Cumulative · worst peep hole</span><b>' + f(u[wk] * 100, 3) + ' % used</b><i>' + esc(lbl(wk)) + ' · since 19 Nov</i></div>'
-      + '<div><span>Cumulative · furnace average</span><b>' + f(avg * 100, 3) + ' % used</b><i>since 19 Nov</i></div>'
+    var tiles = '<div class="tlu-t"><div><span>Cumulative · worst peep hole</span><b>' + f(u[wk] * 100, 3) + ' % used</b><i>' + esc(lbl(wk)) + ' · since ' + esc(startShort) + '</i></div>'
+      + '<div><span>Cumulative · furnace average</span><b>' + f(avg * 100, 3) + ' % used</b><i>since ' + esc(startShort) + '</i></div>'
       + '<div><span>Now · years left, worst</span><b>' + (isFinite(yrs(wk)) ? f(Math.min(99, yrs(wk)), 1) + ' yrs' : '—') + '</b><i>' + esc(lbl(wk)) + ' if today\'s TST continues</i></div>'
-      + '<div><span>Now · tube life cost per day</span><b style="color:#f87171">' + money(rsDay) + '</b><i>240 tubes × ₹18 L, at today\'s TST</i></div></div>';
-    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since 19 Nov · TST now ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since 19 Nov: colour and number = % of life used (green least, red most). Hover for TST now.</div></div>';
+      + '<div><span>Now · tube life cost per day</span><b style="color:#f87171">' + money(rsDay) + '</b><i>240 tubes × ₹' + f(TUBE_RS / 1e5, 1) + ' L, at today\'s TST</i></div></div>';
+    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since ' + esc(startShort) + ' · TST now ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since ' + esc(startShort) + ': colour and number = % of life used (green least, red most). Hover for TST now.</div></div>';
     /* chart: cumulative % used, top 5 + average */
     var top = u.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 5).map(function(x){ return x[1]; });
     var H = R.hist, W = 640, Hh = 170, t0 = START, t1 = H[H.length - 1].t, ymax = Math.max.apply(null, H.map(function(p){ return Math.max.apply(null, top.map(function(k){ return p.u[k]; })); }).concat([1e-9]));
@@ -2797,7 +2858,7 @@
     var cols = ["#f87171","#fb923c","#fbbf24","#a78bfa","#60a5fa"];
     var lines = top.map(function(k, j){ return '<polyline fill="none" stroke="' + cols[j] + '" stroke-width="2" points="' + [X(t0) + "," + Y(0)].concat(H.map(function(p){ return X(p.t).toFixed(1) + "," + Y(p.u[k]).toFixed(1); })).join(" ") + '"/>'; }).join("")
       + '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="4 3" stroke-width="2" points="' + [X(t0) + "," + Y(0)].concat(H.map(function(p){ return X(p.t).toFixed(1) + "," + Y(p.u.reduce(function(a, b){ return a + b; }, 0) / 60).toFixed(1); })).join(" ") + '"/>';
-    var ax = '<text x="4" y="14" class="tlu-ax">' + f(ymax * 100, 3) + ' %</text><text x="4" y="' + (Hh - 20) + '" class="tlu-ax">0</text><text x="40" y="' + (Hh - 4) + '" class="tlu-ax">19 Nov</text><text x="' + (W - 60) + '" y="' + (Hh - 4) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text>';
+    var ax = '<text x="4" y="14" class="tlu-ax">' + f(ymax * 100, 3) + ' %</text><text x="4" y="' + (Hh - 20) + '" class="tlu-ax">0</text><text x="40" y="' + (Hh - 4) + '" class="tlu-ax">' + esc(startShort) + '</text><text x="' + (W - 60) + '" y="' + (Hh - 4) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text>';
     var leg = top.map(function(k, j){ return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + '</span>'; }).join("") + '<span><i style="background:#94a3b8"></i>Furnace average</span>';
     var chart = '<div class="tlu-ch"><svg viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none" style="width:100%;height:' + Hh + 'px">' + ax + lines + '</svg><div class="tlu-lg">' + leg + '</div></div>';
     /* focus: fastest life use now */
@@ -2806,7 +2867,7 @@
       return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td>' + f(u[k] * 100, 3) + ' %</td><td>' + (isFinite(yrs(k)) ? f(Math.min(99, yrs(k)), 1) : "—") + '</td><td>' + money(x[0] * 24 * PER_PH * TUBE_RS) + '</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>'; }).join("") + '</table><div class="tlu-n">Cut firing on these burners first: the AI-Assisted Advanced Process Control Advisor\'s Cut list targets the same tubes.</div>';
     var tbl = '<details><summary>Per survey (life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Hours</th><th>Peak TST</th><th>Avg life used</th><th>Worst peep hole</th><th>₹ of tube life</th></tr>' + R.rows.slice().reverse().map(function(r){ return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + '</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.avg * 100, 4) + ' %</td><td>' + esc(lbl(r.worst)) + ' ' + f(r.worstD * 100, 4) + ' %</td><td>' + money(r.rs) + '</td></tr>'; }).join("") + '</table></div></details>';
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
-    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage &amp; design basis <small>since startup 19 Nov 2026 · API 530 (970 °C = 100,000 h) · TST pyrometer held until the next survey</small></div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Now: where life is being used fastest (at the latest survey TST)</div>' + focus + tbl + '</div>'; drawPair(); }
+    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage &amp; design basis <small>Paralloy H39 WM (14.35 mm, 22 kg/cm²g) · Licensor API 530 (970 °C = 100,000 h)</small>' + datePickerHtml + '</div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Now: where life is being used fastest (at the latest survey TST)</div>' + focus + tbl + '</div>'; drawPair(); }
   var css = '#tubeLifeUsage .tlu{margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid rgba(248,113,113,.3);background:rgba(15,23,42,.55);color:#e2e8f0;font-size:13px}'
     + 'body.light-theme #tubeLifeUsage .tlu{background:#fff;color:#0f172a;border-color:rgba(220,38,38,.25)}'
     + '#tubeLifeUsage .tlu-h{font-weight:800;font-size:15px;margin-bottom:8px}#tubeLifeUsage .tlu-h small{font-weight:500;opacity:.7;font-size:11px;margin-left:6px}'
