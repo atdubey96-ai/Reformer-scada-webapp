@@ -3,6 +3,7 @@ const { app } = require("@azure/functions");
 
 const ROUTES = [
   ["admin-login", "admin-login"],
+  ["scada/admin-login", "scada/admin-login"],
   ["scada/auth", "scada/auth"],
   ["scada/device-logins", "scada/device-logins"],
   ["scada/password", "scada/password"],

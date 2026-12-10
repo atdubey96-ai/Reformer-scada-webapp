@@ -2452,7 +2452,8 @@
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
 
   function esc(v){ return String(v).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
-  function f(v, d){ return isFinite(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 }) : "—"; }
+  function isNum(v){ return v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && isFinite(Number(v)); }
+  function f(v, d){ return isNum(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 }) : "—"; }
   function set(id, html){ if(window.__auraLedgerMode) return; var el = document.getElementById(id); if(el) el.innerHTML = html; }
   function mx(a){ a = (a || []).filter(isFinite); return a.length ? Math.max.apply(null, a) : NaN; }
   function sdv(a){ a = (a || []).filter(isFinite); if(a.length < 2) return NaN; var m = a.reduce(function(s, x){ return s + x; }, 0) / a.length; return Math.sqrt(a.reduce(function(s, x){ return s + (x - m) * (x - m); }, 0) / a.length); }
@@ -2792,22 +2793,23 @@
   }
   function setpointCompliance(row, t0, tNext){
     var afterFn = window.__foKpiAfter, by = typeof window.__foDcs === "function" ? window.__foDcs() : null;
-    if(!afterFn || !by || !row) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:NaN };
+    if(!afterFn || !by || !row || !isNum(tNext)) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:NaN };
     var cA1 = afterFn(by, "cotAB", t0, tNext), cC1 = afterFn(by, "cotCD", t0, tNext), o21 = afterFn(by, "o2", t0, tNext);
-    var cot0 = (isFinite(row.cot && row.cot.a0) && isFinite(row.cot && row.cot.c0)) ? (row.cot.a0 + row.cot.c0) / 2 : NaN;
-    var cotPl = (isFinite(row.cot && row.cot.a1) && isFinite(row.cot && row.cot.c1)) ? (row.cot.a1 + row.cot.c1) / 2 : NaN;
-    var cotAct = (isFinite(cA1) && isFinite(cC1)) ? (cA1 + cC1) / 2 : (isFinite(cA1) ? cA1 : cC1);
-    if(!isFinite(cotAct)) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:o21 };
+    var cot0 = (isNum(row.cot && row.cot.a0) && isNum(row.cot && row.cot.c0)) ? (Number(row.cot.a0) + Number(row.cot.c0)) / 2 : NaN;
+    var cotPl = (isNum(row.cot && row.cot.a1) && isNum(row.cot && row.cot.c1)) ? (Number(row.cot.a1) + Number(row.cot.c1)) / 2 : NaN;
+    var cotAct = (isNum(cA1) && isNum(cC1)) ? (Number(cA1) + Number(cC1)) / 2 : (isNum(cA1) ? Number(cA1) : (isNum(cC1) ? Number(cC1) : NaN));
+    var o2Act = isNum(o21) ? Number(o21) : NaN;
+    if(!isNum(cotAct)) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:o2Act };
     var checks = [];
-    if(isFinite(cot0) && isFinite(cotPl) && Math.abs(cotPl - cot0) >= 2){
+    if(isNum(cot0) && isNum(cotPl) && Math.abs(cotPl - cot0) >= 2){
       var dPl = cotPl - cot0, dAct = cotAct - cot0;
       checks.push(Math.max(0, Math.min(1, dAct / dPl)) >= 0.5 ? 1 : 0);
     }
-    if(row.o2 && isFinite(row.o2.from) && isFinite(row.o2.to) && row.o2.from - row.o2.to >= 0.2 && isFinite(o21)){
-      checks.push((row.o2.from - o21) / (row.o2.from - row.o2.to) >= 0.5 ? 1 : 0);
+    if(row.o2 && isNum(row.o2.from) && isNum(row.o2.to) && row.o2.from - row.o2.to >= 0.2 && isNum(o2Act)){
+      checks.push((row.o2.from - o2Act) / (row.o2.from - row.o2.to) >= 0.5 ? 1 : 0);
     }
-    if(!checks.length) return { kind:"rec", pct:1, cotAct:cotAct, o2Act:o21 };
-    return { kind:"rec", pct:checks.reduce(function(a, b){ return a + b; }, 0) / checks.length, cotAct:cotAct, o2Act:o21 };
+    if(!checks.length) return { kind:"rec", pct:1, cotAct:cotAct, o2Act:o2Act };
+    return { kind:"rec", pct:checks.reduce(function(a, b){ return a + b; }, 0) / checks.length, cotAct:cotAct, o2Act:o2Act };
   }
   /* Step 5: Real (indicative) — full interval [prev, survey) vs [survey, next), COT >= 800 & load >= 50%, supports 8h shift averages pre-Dec 3 + >=2h Dec 3+ */
   function dcsIntervalCost(tPrev, t0, tNext, div){
@@ -2842,10 +2844,12 @@
     var rows = [], issO = 0, issA = 0, issL = 0, issN = 0, issFs = 0, btO = 0, btN = 0, cM = 0, nM = 0, nrCount = 0, pts = [], selObj = null;
     var div = typeof window.getActiveReformerHguLoadDivisor === "function" ? window.getActiveReformerHguLoadDivisor() : 26636;
     L.forEach(function(e, i){
-      var x = c[e.dt]; if(!x) return;
       var pv = L[i - 1], nx = L[i + 1], tPrev = pv ? tms(pv.dt) : (tms(e.dt) - 8 * 3600000), t0 = tms(e.dt), t1 = nx ? tms(nx.dt) : Math.min(Date.now(), t0 + 8 * 3600000);
       var h = Math.max(0, Math.min(24, (t1 - t0) / 3600000)) || 0;
-      var rsCash = x.dcs === false ? 0 : (isFinite(x.rsCash) ? x.rsCash : 0), offCash = rsCash * h;
+      var dc = nx ? dcsIntervalCost(tPrev, t0, t1, div) : NaN, meas = isNum(dc) ? dc * h : NaN;
+      if(isNum(meas)){ cM += meas; nM++; }
+      var x = c[e.dt]; if(!x) return;
+      var rsCash = x.dcs === false ? 0 : (isNum(x.rsCash) ? x.rsCash : 0), offCash = rsCash * h;
       var hasBurn = Array.isArray(x.askMoves) && x.askMoves.length > 0;
       var bCmp = hasBurn ? burnerCompliance(x.askMoves, nx) : { kind:"none", pct:null };
       var sCmp = setpointCompliance(x, t0, nx ? t1 : null);
@@ -2863,32 +2867,40 @@
       } else {
         pct = sCmp.pct; ach = offCash * pct; lost = Math.max(0, offCash * (1 - pct)); verdict = f(pct * 100, 0) + " % (SP)";
       }
-      var dc = nx ? dcsIntervalCost(tPrev, t0, t1, div) : NaN, meas = isFinite(dc) ? dc * h : NaN;
-      if(isFinite(meas)){ cM += meas; nM++; }
       if(nx && x.issued){
         issO += offCash; issN++;
-        if(isFinite(ach)){ issA += ach; issL += (isFinite(lost) ? lost : 0); issFs += pct; }
+        if(isNum(ach)){ issA += ach; issL += (isNum(lost) ? lost : 0); issFs += pct; }
       } else if(nx){
         btO += offCash; btN++;
       }
       pts.push(issA + (x.issued ? 0 : btO));
       var isSel = String(e.dt) === selDt;
       if(isSel) selObj = { e:e, nx:nx, x:x, h:h, offCash:offCash, ach:ach, lost:lost, meas:meas, dc:dc, verdict:verdict, sCmp:sCmp };
-      rows.push('<tr' + (isSel ? ' class="is-selected"' : '') + '><td>' + esc(String(e.dt).replace("T", " ").slice(0, 16)) + (e.shift ? " · " + esc(e.shift) : "") + (x.issued ? ' <small title="Live-issued">●</small>' : '') + '</td><td>' + (x.dcs === false ? "no DCS" : f(rsCash, 0)) + '</td><td>' + f(h, 1) + '</td><td>' + esc(verdict) + '</td><td>' + (isFinite(ach) ? money(ach) : "—") + '</td><td>' + money(x.lifeValue || 0) + '</td><td>' + money(offCash) + '</td><td style="color:' + (meas < 0 ? "var(--au-bad,#f87171)" : "#34d399") + '">' + (isFinite(meas) ? money(meas) + ' <small style="opacity:.6">(' + (dc >= 0 ? "+" : "−") + f(Math.abs(dc), 0) + ')</small>' : "—") + '</td></tr>');
+      rows.push('<tr' + (isSel ? ' class="is-selected"' : '') + '><td>' + esc(String(e.dt).replace("T", " ").slice(0, 16)) + (e.shift ? " · " + esc(e.shift) : "") + (x.issued ? ' <small title="Live-issued">●</small>' : '') + '</td><td>' + (x.dcs === false ? "no DCS" : f(rsCash, 0)) + '</td><td>' + f(h, 1) + '</td><td>' + esc(verdict) + '</td><td>' + (isNum(ach) ? money(ach) : "—") + '</td><td>' + money(x.lifeValue || 0) + '</td><td>' + money(offCash) + '</td><td style="color:' + (meas < 0 ? "var(--au-bad,#f87171)" : "#34d399") + '">' + (isNum(meas) ? money(meas) + ' <small style="opacity:.6">(' + (dc >= 0 ? "+" : "−") + f(Math.abs(dc), 0) + ')</small>' : "—") + '</td></tr>');
     });
     var shiftCard = "";
     if(selObj){
-      var sx = selObj.x, askList = (sx.askMoves || []).slice(0, 3).map(function(m){ return esc(m.w + " R" + m.r + " B" + m.b + " " + m.from + "→" + m.to + "%"); });
-      var askLine = (askList.length ? askList.join(", ") + ((sx.askMoves || []).length > 3 ? " (+" + ((sx.askMoves.length) - 3) + " more)" : "") : "Hold burners") + (sx.askText ? " · " + esc(sx.askText.slice(0, 110)) : "");
-      var doneLine = (sx.burners === "nr" ? "Burners: not recorded" : ("Burners: " + esc(selObj.verdict)))
-        + (isFinite(selObj.sCmp.cotAct) ? (" · Next COT avg " + f(selObj.sCmp.cotAct, 0) + " °C") : "")
-        + (isFinite(selObj.sCmp.o2Act) ? (" · O₂ " + f(selObj.sCmp.o2Act, 1) + "%") : "");
-      var resLine = "TST peak " + f(sx.peak0, 0) + "→" + f(sx.peak1, 0) + " °C · CH₄ " + f(sx.slip0, 2) + "% · Feed " + f(sx.feed0, 0) + " kg/h · Plan cash " + money(selObj.offCash) + " · Tube life " + money(sx.lifeValue || 0) + " (non-cash)";
+      var sx = selObj.x, askList = (sx.askMoves || []).slice(0, 3).map(function(m){
+        var o0 = m.o0 != null ? m.o0 : m.from, o1 = m.open != null ? m.open : m.to;
+        var stChg = m.s && m.s0 && m.s !== m.s0 ? (m.s0 + "→" + m.s + " ") : "";
+        return esc(m.w + " R" + m.r + " B" + m.b + " " + stChg + (isNum(o0) && isNum(o1) ? (o0 + "→" + o1 + "%") : ""));
+      });
+      var askLine = (askList.length ? askList.join(", ") + ((sx.askMoves || []).length > 3 ? " (+" + ((sx.askMoves.length) - 3) + " more)" : "") : "Hold burners") + (sx.askText ? " · " + esc(sx.askText) : "");
+      var doneLine = !selObj.nx
+        ? "Pending next survey (burners & post-shift DCS verified once next survey arrives)"
+        : ((sx.burners === "nr" ? "Burners: not recorded" : ("Burners: " + esc(selObj.verdict)))
+          + (isNum(selObj.sCmp.cotAct) ? (" · Next COT avg " + f(selObj.sCmp.cotAct, 0) + " °C") : "")
+          + (isNum(selObj.sCmp.o2Act) ? (" · O₂ " + f(selObj.sCmp.o2Act, 1) + "%") : ""));
+      var resLine = "TST peak " + f(sx.peak0, 0) + "→" + f(sx.peak1, 0) + " °C"
+        + (isNum(sx.slip0) ? (" · CH₄ " + f(sx.slip0, 2) + "%") : "")
+        + (isNum(sx.feed0) ? (" · Feed " + f(sx.feed0, 0) + " kg/h") : "")
+        + " · Plan cash " + money(selObj.offCash)
+        + " · Tube life " + money(sx.lifeValue || 0) + " (non-cash)";
       shiftCard = '<div class="au-shift-card"><div style="font-weight:800;font-size:11.5px;margin-bottom:4px;">Selected Shift Story — ' + esc(String(selObj.e.dt).replace("T", " ").slice(0, 16)) + (selObj.e.shift ? " · " + esc(selObj.e.shift) : "") + '</div>'
         + '<div class="au-sc-row"><span class="au-sc-lbl">Asked</span><span>' + askLine + '</span></div>'
         + '<div class="au-sc-row"><span class="au-sc-lbl">Done</span><span>' + doneLine + '</span></div>'
         + '<div class="au-sc-row"><span class="au-sc-lbl">Result</span><span>' + resLine + '</span></div>'
-        + '<div class="au-sc-row"><span class="au-sc-lbl">Verdict</span><span><b>' + esc(selObj.verdict) + '</b>' + (isFinite(selObj.ach) ? (" · Achieved " + money(selObj.ach)) : "") + (isFinite(selObj.meas) ? (" · Real Δ " + money(selObj.meas)) : "") + '</span></div></div>';
+        + '<div class="au-sc-row"><span class="au-sc-lbl">Verdict</span><span><b>' + esc(selObj.verdict) + '</b>' + (isNum(selObj.ach) ? (" · Achieved " + money(selObj.ach)) : "") + (isNum(selObj.meas) ? (" · Real Δ " + money(selObj.meas)) : "") + '</span></div></div>';
     }
     var mx = Math.max.apply(null, pts.concat([1])), W = 260, H = 34, sp = pts.length > 1 ? '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="max-width:100%"><polyline fill="none" stroke="#34d399" stroke-width="2" points="' + pts.map(function(v, i){ return f(i * W / (pts.length - 1), 1).replace(/,/g, "") + "," + f(H - 2 - v / mx * (H - 4), 1).replace(/,/g, ""); }).join(" ") + '"/></svg>' : "";
     var first = L.filter(function(e){ return c[e.dt]; })[0];
@@ -2985,7 +2997,8 @@
   };
   function tr(T){ return Math.pow(10, Math.min(12, getP() / (T + 273.15) - C)); } /* rupture hours at T */
   var Z = [["abBot","AB Bottom"],["abTop","AB Top"],["cdBot","CD Bottom"],["cdTop","CD Top"]];
-  function f(v, d){ return isFinite(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 }) : "—"; }
+  function isNum(v){ return v !== null && v !== undefined && v !== "" && typeof v !== "boolean" && isFinite(Number(v)); }
+  function f(v, d){ return isNum(v) ? Number(v).toLocaleString("en-IN", { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 }) : "—"; }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]; }); }
   function money(v){ var a = Math.abs(v); return "₹ " + (a >= 1e7 ? f(a / 1e7, 2) + " Cr" : a >= 1e5 ? f(a / 1e5, 2) + " L" : f(a, 0)); }
   function med(a){ a = a.filter(isFinite).slice().sort(function(x, y){ return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : NaN; }
