@@ -3543,7 +3543,12 @@ body.light-theme .burner-cell-editor-state-btn{
   color:#94a3b8;
 }
 .td-tst-trend-layout{
-  display:block;
+  display:grid;
+  grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr);
+  gap:12px;
+}
+@media (max-width:1100px){
+  .td-tst-trend-layout{grid-template-columns:1fr;}
 }
 .td-tst-trend-card{
   min-width:0;
@@ -25286,10 +25291,19 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         <div class="td-tst-trend-panel" id="td-tst-trend-panel" data-tst-trend-panel>
           <div class="td-tst-trend-top">
             <div>
-              <div class="td-tst-trend-title">7-Day TST Trends</div>
-              <div id="td-tst-trend-subtitle" data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Simple 7-day line trend from saved TST history in date and shift order.</div>
+              <div class="td-tst-trend-title" data-tst-trend-role="main-title">TST Analytics &amp; Historical Trends</div>
+              <div id="td-tst-trend-subtitle" data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Peak / Avg / Min envelope, 970°C &amp; 950°C limits, HGU Load overlay &amp; PH 1–15 axial profile.</div>
             </div>
             <div class="td-tst-trend-controls">
+              <div class="td-tst-trend-control">
+                <label class="td-tst-trend-label" for="td-tst-trend-days">Window</label>
+                <select id="td-tst-trend-days" data-tst-trend-role="days" class="td-tst-trend-select" style="min-width:108px;" onchange="setSavedTempTrendFromControls(this)" aria-label="TST trend time window">
+                  <option value="7">7 Days</option>
+                  <option value="14">14 Days</option>
+                  <option value="30" selected>30 Days</option>
+                  <option value="90">90 Days (All)</option>
+                </select>
+              </div>
               <div class="td-tst-trend-control">
                 <label class="td-tst-trend-label" for="td-tst-trend-section">Section</label>
                 <select id="td-tst-trend-section" data-tst-trend-role="section" class="td-tst-trend-select" onchange="setSavedTempTrendFromControls(this)" aria-label="TST trend section filter">
@@ -25300,8 +25314,8 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
                 </select>
               </div>
               <div class="td-tst-trend-control">
-                <label class="td-tst-trend-label" for="td-tst-trend-hole">Peep Hole</label>
-                <select id="td-tst-trend-hole" data-tst-trend-role="hole" class="td-tst-trend-select" onchange="setSavedTempTrendFromControls(this)" aria-label="TST trend peep hole selector"></select>
+                <label class="td-tst-trend-label" for="td-tst-trend-hole">Analysis View</label>
+                <select id="td-tst-trend-hole" data-tst-trend-role="hole" class="td-tst-trend-select" style="min-width:185px;" onchange="setSavedTempTrendFromControls(this)" aria-label="TST trend analysis view"></select>
               </div>
               <div class="td-tst-trend-control">
                 <label class="td-tst-trend-label" for="td-tst-trend-end-date">Window End</label>
@@ -25309,21 +25323,33 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
               </div>
               <div class="td-tst-trend-button-row">
                 <button type="button" class="td-tst-trend-manual-btn" onclick="openSavedTempTrendDatePicker(this)">Change Date</button>
-                <button type="button" class="td-tst-trend-reset" onclick="resetSavedTempTrendState()">Use Today</button>
+                <button type="button" class="td-tst-trend-reset" onclick="resetSavedTempTrendState()">Latest</button>
               </div>
             </div>
           </div>
+          <div class="td-tst-trend-kpis" data-tst-trend-role="kpis"></div>
           <div class="td-tst-trend-layout">
             <div class="td-tst-trend-card">
               <div class="td-tst-trend-card-head">
                 <div>
-                  <div id="td-tst-trend-chart-title" data-tst-trend-role="chart-title" class="td-tst-trend-card-title">7-Day Line Trend</div>
-                  <div id="td-tst-trend-chart-sub" data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">Points are plotted in order: date Morning, date Evening, date Night.</div>
+                  <div id="td-tst-trend-chart-title" data-tst-trend-role="chart-title" class="td-tst-trend-card-title">TST Time Trend</div>
+                  <div id="td-tst-trend-chart-sub" data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">970°C licensor limit &amp; 950°C watch reference lines included.</div>
                 </div>
               </div>
               <div id="td-tst-trend-chart-empty" data-tst-trend-role="chart-empty" class="td-tst-trend-empty" style="display:none;"></div>
-              <div class="td-tst-trend-chart-wrap">
+              <div class="td-tst-trend-chart-wrap" style="height:320px;">
                 <canvas id="td-tst-trend-chart" data-tst-trend-role="chart-canvas"></canvas>
+              </div>
+            </div>
+            <div class="td-tst-trend-card">
+              <div class="td-tst-trend-card-head">
+                <div>
+                  <div data-tst-trend-role="profile-title" class="td-tst-trend-card-title">Axial Profile (PH 1 → 15)</div>
+                  <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs window average · click any bar to focus PH</div>
+                </div>
+              </div>
+              <div class="td-tst-trend-chart-wrap" style="height:320px;">
+                <canvas data-tst-trend-role="profile-canvas"></canvas>
               </div>
             </div>
           </div>
@@ -28033,10 +28059,19 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
             <div class="td-tst-trend-panel" data-tst-trend-panel>
               <div class="td-tst-trend-top">
                 <div>
-                  <div class="td-tst-trend-title">7-Day TST Trends</div>
-                  <div data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Simple 7-day line trend from saved TST history in date and shift order.</div>
+                  <div class="td-tst-trend-title" data-tst-trend-role="main-title">TST Analytics &amp; Historical Trends</div>
+                  <div data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Peak / Avg / Min envelope, 970°C &amp; 950°C limits, HGU Load overlay &amp; PH 1–15 axial profile.</div>
                 </div>
                 <div class="td-tst-trend-controls">
+                  <div class="td-tst-trend-control">
+                    <label class="td-tst-trend-label">Window</label>
+                    <select data-tst-trend-role="days" class="td-tst-trend-select" style="min-width:108px;" onchange="setSavedTempTrendFromControls(this)" aria-label="Twin view TST trend window">
+                      <option value="7">7 Days</option>
+                      <option value="14">14 Days</option>
+                      <option value="30" selected>30 Days</option>
+                      <option value="90">90 Days (All)</option>
+                    </select>
+                  </div>
                   <div class="td-tst-trend-control">
                     <label class="td-tst-trend-label">Section</label>
                     <select data-tst-trend-role="section" class="td-tst-trend-select" onchange="setSavedTempTrendFromControls(this)" aria-label="Twin view TST trend section filter">
@@ -28047,8 +28082,8 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
                     </select>
                   </div>
                   <div class="td-tst-trend-control">
-                    <label class="td-tst-trend-label">Peep Hole</label>
-                    <select data-tst-trend-role="hole" class="td-tst-trend-select" onchange="setSavedTempTrendFromControls(this)" aria-label="Twin view TST trend peep hole selector"></select>
+                    <label class="td-tst-trend-label">Analysis View</label>
+                    <select data-tst-trend-role="hole" class="td-tst-trend-select" style="min-width:185px;" onchange="setSavedTempTrendFromControls(this)" aria-label="Twin view TST trend analysis view"></select>
                   </div>
                   <div class="td-tst-trend-control">
                     <label class="td-tst-trend-label">Window End</label>
@@ -28056,21 +28091,33 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
                   </div>
                   <div class="td-tst-trend-button-row">
                     <button type="button" class="td-tst-trend-manual-btn" onclick="openSavedTempTrendDatePicker(this)">Change Date</button>
-                    <button type="button" class="td-tst-trend-reset" onclick="resetSavedTempTrendState()">Use Today</button>
+                    <button type="button" class="td-tst-trend-reset" onclick="resetSavedTempTrendState()">Latest</button>
                   </div>
                 </div>
               </div>
+              <div class="td-tst-trend-kpis" data-tst-trend-role="kpis"></div>
               <div class="td-tst-trend-layout">
                 <div class="td-tst-trend-card">
                   <div class="td-tst-trend-card-head">
                     <div>
-                      <div data-tst-trend-role="chart-title" class="td-tst-trend-card-title">7-Day Line Trend</div>
-                      <div data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">Points are plotted in order: date Morning, date Evening, date Night.</div>
+                      <div data-tst-trend-role="chart-title" class="td-tst-trend-card-title">TST Time Trend</div>
+                      <div data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">970°C licensor limit &amp; 950°C watch reference lines included.</div>
                     </div>
                   </div>
                   <div data-tst-trend-role="chart-empty" class="td-tst-trend-empty" style="display:none;"></div>
-                  <div class="td-tst-trend-chart-wrap">
+                  <div class="td-tst-trend-chart-wrap" style="height:320px;">
                     <canvas data-tst-trend-role="chart-canvas"></canvas>
+                  </div>
+                </div>
+                <div class="td-tst-trend-card">
+                  <div class="td-tst-trend-card-head">
+                    <div>
+                      <div data-tst-trend-role="profile-title" class="td-tst-trend-card-title">Axial Profile (PH 1 → 15)</div>
+                      <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs window average · click any bar to focus PH</div>
+                    </div>
+                  </div>
+                  <div class="td-tst-trend-chart-wrap" style="height:320px;">
+                    <canvas data-tst-trend-role="profile-canvas"></canvas>
                   </div>
                 </div>
               </div>
@@ -41915,7 +41962,7 @@ function getFilteredTempDataEntries(){
   });
 }
 
-var SAVED_TEMP_TREND_STORAGE_KEY = "scadaSavedTempTrendStateV1";
+var SAVED_TEMP_TREND_STORAGE_KEY = "scadaSavedTempTrendStateV2";
 var SAVED_TEMP_TREND_SHIFT_ORDER = ["Morning", "Evening", "Night"];
 var SAVED_TEMP_TREND_SECTION_META = {
   "ab-bot": { label:"AB Bottom", color:"#f97316" },
@@ -41936,22 +41983,29 @@ function normalizeSavedTempTrendSection(raw){
   return Object.prototype.hasOwnProperty.call(SAVED_TEMP_TREND_SECTION_META, s) ? s : "ab-top";
 }
 
+function normalizeSavedTempTrendDays(raw){
+  var n = parseInt(raw, 10);
+  if(n === 7 || n === 14 || n === 30 || n === 90) return n;
+  return 30;
+}
+
 function normalizeSavedTempTrendHole(raw){
   var value = String(raw == null ? "" : raw).trim().toLowerCase();
-  if(value === "all") return "all";
+  if(value === "summary" || value === "compare" || value === "all") return value;
   var num = parseInt(raw, 10);
   if(Number.isFinite(num) && num >= 1 && num <= 15) return num;
-  return 1;
+  return "summary";
 }
 
 function sanitizeSavedTempTrendState(raw){
   if(!raw || typeof raw !== "object"){
-    return { shift:"All", section:"ab-top", hole:1, endDate:"" };
+    return { shift:"All", section:"ab-top", hole:"summary", days:30, endDate:"" };
   }
   return {
     shift: normalizeSavedTempTrendShift(raw.shift),
     section: normalizeSavedTempTrendSection(raw.section),
     hole: normalizeSavedTempTrendHole(raw.hole),
+    days: normalizeSavedTempTrendDays(raw.days),
     endDate: normalizeImportedCleaningDate(raw.endDate || "")
   };
 }
@@ -41965,7 +42019,7 @@ function loadSavedTempTrendState(){
       return state;
     }
   }catch(e){}
-  return { shift:"All", section:"ab-top", hole:1, endDate:"" };
+  return { shift:"All", section:"ab-top", hole:"summary", days:30, endDate:"" };
 }
 
 var savedTempTrendState = loadSavedTempTrendState();
@@ -41987,13 +42041,16 @@ function getSavedTempTrendPanelEl(panel, role){
 function ensureSavedTempTrendHoleOptions(){
   getSavedTempTrendPanels().forEach(function(panel){
     var select = getSavedTempTrendPanelEl(panel, "hole");
-    if(!select || select.getAttribute("data-options-ready") === "1") return;
-    var options = '<option value="all">All 15</option>';
+    if(!select || select.getAttribute("data-options-ready") === "v2") return;
+    var options = ''
+      + '<option value="summary">Peak / Avg / Min + Load</option>'
+      + '<option value="compare">Compare AB vs CD</option>'
+      + '<option value="all">All 15 Peep Holes</option>';
     for(var i=1; i<=15; i++){
-      options += '<option value="' + i + '">PH ' + i + '</option>';
+      options += '<option value="' + i + '">PH ' + i + ' vs Avg</option>';
     }
     select.innerHTML = options;
-    select.setAttribute("data-options-ready", "1");
+    select.setAttribute("data-options-ready", "v2");
   });
 }
 
@@ -42166,14 +42223,36 @@ function destroySavedTempTrendChart(){
   });
 }
 
+function getSavedTempTrendSectionStats(entry, section){
+  var vals = [];
+  var maxVal = null, maxPh = null, minVal = null, sum = 0;
+  for(var i = 0; i < 15; i++){
+    var v = getSavedTempTrendPeepValue(entry, section, i);
+    if(!savedTempTrendIsFiniteNumber(v) || v < 600 || v > 1100) continue;
+    vals.push(v);
+    sum += v;
+    if(maxVal === null || v > maxVal){ maxVal = v; maxPh = i + 1; }
+    if(minVal === null || v < minVal){ minVal = v; }
+  }
+  return vals.length ? { max: maxVal, maxPh: maxPh, min: minVal, avg: sum / vals.length, spread: maxVal - minVal } : null;
+}
+
+function getSavedTempTrendLoad(entry){
+  if(!entry) return null;
+  var n = parseSavedEntryFilterNumber(entry.hguLoad);
+  return (savedTempTrendIsFiniteNumber(n) && n > 10 && n < 130) ? n : null;
+}
+
 function buildSavedTempTrendModel(){
   var entries = getSavedTempTrendEntries();
   var state = sanitizeSavedTempTrendState(savedTempTrendState);
   state.shift = "All";
   var bounds = getSavedTempTrendDateBounds(entries);
   var todayIso = getSavedTempTrendTodayIso();
-  var endDateResolved = state.endDate || todayIso;
-  var dates = endDateResolved ? buildSavedTempTrendDateWindow(endDateResolved, 7) : [];
+  /* Default window ends on the latest saved survey so zero blank future days waste slots */
+  var endDateResolved = state.endDate || bounds.latest || todayIso;
+  var windowDays = normalizeSavedTempTrendDays(state.days);
+  var dates = endDateResolved ? buildSavedTempTrendDateWindow(endDateResolved, windowDays) : [];
   var dateLookup = {};
   dates.forEach(function(dateIso){ dateLookup[dateIso] = true; });
   var shifts = SAVED_TEMP_TREND_SHIFT_ORDER.slice();
@@ -42200,106 +42279,160 @@ function buildSavedTempTrendModel(){
   var columns = [];
   dates.forEach(function(dateIso){
     shifts.forEach(function(shift){
-      columns.push({
-        dateIso: dateIso,
-        shift: shift,
-        bucket: bucketMap[dateIso + "|" + shift] || null
-      });
+      var b = bucketMap[dateIso + "|" + shift] || null;
+      if(windowDays >= 30 && !b) return; /* On 30d/90d plot actual shifts without empty spacing gaps */
+      columns.push({ dateIso: dateIso, shift: shift, bucket: b });
     });
   });
 
   var chartLabels = [];
   var chartTooltipLabels = [];
   columns.forEach(function(column){
-    chartLabels.push([formatSavedTempTrendShortDate(column.dateIso), getSavedTempTrendShiftShort(column.shift)]);
+    chartLabels.push(formatSavedTempTrendShortDate(column.dateIso) + " " + getSavedTempTrendShiftShort(column.shift)[0]);
     chartTooltipLabels.push(formatSavedTempTrendFullDate(column.dateIso) + " · " + column.shift);
   });
-  var isAllHoles = state.hole === "all";
-  var pointColors = columns.map(function(column){
-    return getSavedTempTrendShiftColor(column.shift);
-  });
+
+  var mode = state.hole; /* "summary" | "compare" | "all" | 1..15 */
+  var isAllHoles = mode === "all";
+  var sec = state.section;
+  var pairedSec = sec === "ab-top" ? "cd-top" : sec === "cd-top" ? "ab-top" : sec === "ab-bot" ? "cd-bot" : "ab-bot";
   var datasets = [];
   var selectedValues = [];
+  var peakInfoList = [];
+  var latestAvg = null, prevAvg = null, latestSpread = null, latestMax = null, latestMaxPh = null, latestLoad = null;
+  var windowPeak = null, windowPeakLabel = "—", nOver970 = 0, nWatch950 = 0;
 
-  if(isAllHoles){
+  var secPeakSeries = [], secAvgSeries = [], secMinSeries = [], loadSeries = [];
+  var pairPeakSeries = [], pairAvgSeries = [];
+
+  columns.forEach(function(column, idx){
+    var ent = column.bucket ? column.bucket.entry : null;
+    var st = ent ? getSavedTempTrendSectionStats(ent, sec) : null;
+    var stP = ent ? getSavedTempTrendSectionStats(ent, pairedSec) : null;
+    var ld = ent ? getSavedTempTrendLoad(ent) : null;
+    secPeakSeries.push(st ? st.max : null);
+    secAvgSeries.push(st ? Number(st.avg.toFixed(1)) : null);
+    secMinSeries.push(st ? st.min : null);
+    loadSeries.push(ld !== null ? Number(ld.toFixed(1)) : null);
+    pairPeakSeries.push(stP ? stP.max : null);
+    pairAvgSeries.push(stP ? Number(stP.avg.toFixed(1)) : null);
+    peakInfoList.push(st ? { ph: st.maxPh, spread: st.spread, load: ld } : { ph: null, spread: null, load: ld });
+    if(st){
+      selectedValues.push(st.avg, st.max, st.min);
+      if(windowPeak === null || st.max > windowPeak){
+        windowPeak = st.max;
+        windowPeakLabel = "PH " + st.maxPh + " · " + formatSavedTempTrendShortDate(column.dateIso) + " " + getSavedTempTrendShiftShort(column.shift);
+      }
+      if(st.max > 970) nOver970++;
+      else if(st.max >= 950) nWatch950++;
+      if(latestAvg !== null) prevAvg = latestAvg;
+      latestAvg = st.avg; latestSpread = st.spread; latestMax = st.max; latestMaxPh = st.maxPh; latestLoad = ld;
+    }
+  });
+
+  if(mode === "summary"){
+    datasets.push({ label:"Peak (Hottest PH)", data:secPeakSeries, borderColor:"#f43f5e", backgroundColor:"rgba(244,63,94,0.10)", borderWidth:2.4, pointRadius:windowDays <= 14 ? 3 : 1.5, fill:"+1", yAxisID:"y" });
+    datasets.push({ label:"Section Avg", data:secAvgSeries, borderColor:"#38bdf8", backgroundColor:"rgba(56,189,248,0.12)", borderWidth:2.5, pointRadius:windowDays <= 14 ? 3 : 1.5, fill:"+1", yAxisID:"y" });
+    datasets.push({ label:"Min (Coolest PH)", data:secMinSeries, borderColor:"#14b8a6", backgroundColor:"transparent", borderWidth:1.6, borderDash:[4,3], pointRadius:0, fill:false, yAxisID:"y" });
+    datasets.push({ label:"HGU Load (%)", data:loadSeries, borderColor:"#a855f7", backgroundColor:"transparent", borderWidth:1.8, borderDash:[6,3], pointRadius:0, fill:false, yAxisID:"yLoad" });
+  }else if(mode === "compare"){
+    var chA = getSavedTempTrendSectionLabel(sec), chB = getSavedTempTrendSectionLabel(pairedSec);
+    datasets.push({ label:chA + " Peak", data:secPeakSeries, borderColor:"#f43f5e", backgroundColor:"transparent", borderWidth:2.4, pointRadius:windowDays <= 14 ? 3 : 1.5, fill:false, yAxisID:"y" });
+    datasets.push({ label:chA + " Avg", data:secAvgSeries, borderColor:"#fb923c", backgroundColor:"transparent", borderWidth:2.0, borderDash:[4,3], pointRadius:0, fill:false, yAxisID:"y" });
+    datasets.push({ label:chB + " Peak", data:pairPeakSeries, borderColor:"#3b82f6", backgroundColor:"transparent", borderWidth:2.4, pointRadius:windowDays <= 14 ? 3 : 1.5, fill:false, yAxisID:"y" });
+    datasets.push({ label:chB + " Avg", data:pairAvgSeries, borderColor:"#22d3ee", backgroundColor:"transparent", borderWidth:2.0, borderDash:[4,3], pointRadius:0, fill:false, yAxisID:"y" });
+  }else if(isAllHoles){
+    selectedValues = [];
     for(var holeNumber = 1; holeNumber <= 15; holeNumber++){
       var holeData = columns.map(function(column){
-        return column.bucket ? getSavedTempTrendPeepValue(column.bucket.entry, state.section, holeNumber - 1) : null;
+        var v = column.bucket ? getSavedTempTrendPeepValue(column.bucket.entry, sec, holeNumber - 1) : null;
+        return (savedTempTrendIsFiniteNumber(v) && v >= 600 && v <= 1100) ? v : null;
       });
-      holeData.forEach(function(value){
-        if(savedTempTrendIsFiniteNumber(value)) selectedValues.push(value);
-      });
+      holeData.forEach(function(value){ if(savedTempTrendIsFiniteNumber(value)) selectedValues.push(value); });
       datasets.push({
         label: "PH " + holeNumber,
         data: holeData,
         borderColor: getSavedTempTrendHoleColor(holeNumber),
-        backgroundColor: getSavedTempTrendHoleColor(holeNumber),
-        pointBackgroundColor: getSavedTempTrendHoleColor(holeNumber),
-        pointBorderColor: getSavedTempTrendHoleColor(holeNumber)
+        backgroundColor: "transparent",
+        borderWidth: 1.7,
+        pointRadius: windowDays <= 7 ? 2 : 0,
+        fill: false,
+        yAxisID: "y"
       });
     }
   }else{
-    var selectedHoleIndex = state.hole - 1;
-    var dataPoints = columns.map(function(column){
-      return column.bucket ? getSavedTempTrendPeepValue(column.bucket.entry, state.section, selectedHoleIndex) : null;
+    selectedValues = [];
+    var selectedHoleIndex = Number(mode) - 1;
+    var singleSeries = columns.map(function(column){
+      var v = column.bucket ? getSavedTempTrendPeepValue(column.bucket.entry, sec, selectedHoleIndex) : null;
+      return (savedTempTrendIsFiniteNumber(v) && v >= 600 && v <= 1100) ? v : null;
     });
-    dataPoints.forEach(function(value){
-      if(savedTempTrendIsFiniteNumber(value)) selectedValues.push(value);
-    });
-    datasets.push({
-      label: "PH " + state.hole,
-      data: dataPoints,
-      borderColor: "#7ec8f0",
-      backgroundColor: "rgba(126,200,240,0.18)",
-      pointBackgroundColor: pointColors,
-      pointBorderColor: pointColors
-    });
+    singleSeries.forEach(function(v){ if(savedTempTrendIsFiniteNumber(v)) selectedValues.push(v); });
+    datasets.push({ label:"PH " + mode, data:singleSeries, borderColor:"#f59e0b", backgroundColor:"rgba(245,158,11,0.14)", borderWidth:2.8, pointRadius:windowDays <= 14 ? 3.5 : 1.8, fill:false, yAxisID:"y" });
+    datasets.push({ label:getSavedTempTrendSectionLabel(sec) + " Avg", data:secAvgSeries, borderColor:"#38bdf8", backgroundColor:"transparent", borderWidth:1.8, borderDash:[4,3], pointRadius:0, fill:false, yAxisID:"y" });
+    datasets.push({ label:"HGU Load (%)", data:loadSeries, borderColor:"#a855f7", backgroundColor:"transparent", borderWidth:1.5, borderDash:[6,3], pointRadius:0, fill:false, yAxisID:"yLoad" });
   }
 
-  var latestReading = null;
-  if(!isAllHoles){
-    var latestHoleIndex = state.hole - 1;
-    for(var index = columns.length - 1; index >= 0; index--){
-      var current = columns[index];
-      var currentValue = current && current.bucket ? getSavedTempTrendPeepValue(current.bucket.entry, state.section, latestHoleIndex) : null;
-      if(savedTempTrendIsFiniteNumber(currentValue)){
-        latestReading = {
-          value: currentValue,
-          label: formatSavedTempTrendFullDate(current.dateIso) + " · " + current.shift
-        };
-        break;
+  /* Add 970°C Hard Limit & 950°C Watch horizontal reference lines */
+  var ref970 = columns.map(function(){ return 970; });
+  var ref950 = columns.map(function(){ return 950; });
+  datasets.push({ label:"970°C Limit", data:ref970, borderColor:"rgba(239,68,68,0.85)", backgroundColor:"transparent", borderWidth:1.4, borderDash:[6,4], pointRadius:0, fill:false, yAxisID:"y" });
+  datasets.push({ label:"950°C Watch", data:ref950, borderColor:"rgba(245,158,11,0.70)", backgroundColor:"transparent", borderWidth:1.2, borderDash:[3,4], pointRadius:0, fill:false, yAxisID:"y" });
+
+  /* Build Axial Profile (PH 1..15): Latest Survey vs Window Average */
+  var axialLatest = new Array(15).fill(null);
+  var axialSums = new Array(15).fill(0), axialCounts = new Array(15).fill(0);
+  var latestAxialLabel = "—";
+  columns.forEach(function(col){
+    if(!col.bucket) return;
+    var anyOk = false;
+    for(var phi = 0; phi < 15; phi++){
+      var pv = getSavedTempTrendPeepValue(col.bucket.entry, sec, phi);
+      if(savedTempTrendIsFiniteNumber(pv) && pv >= 600 && pv <= 1100){
+        axialSums[phi] += pv; axialCounts[phi]++;
+        axialLatest[phi] = pv;
+        anyOk = true;
       }
     }
-  }
+    if(anyOk) latestAxialLabel = formatSavedTempTrendShortDate(col.dateIso) + " · " + col.shift;
+  });
+  var axialAvg = axialSums.map(function(s, i){ return axialCounts[i] ? Number((s / axialCounts[i]).toFixed(1)) : null; });
 
-  var expectedCount = isAllHoles ? (columns.length * 15) : columns.length;
-  var stats = computeSavedTempTrendStats(selectedValues);
   var emptyMessage = "";
-  if(!entries.length){
-    emptyMessage = "No saved TST entries are available yet.";
-  }else if(!selectedValues.length){
-    emptyMessage = "No saved " + getSavedTempTrendSectionLabel(state.section) + " readings were found in this 7-day window.";
-  }
+  if(!entries.length) emptyMessage = "No saved TST entries are available yet.";
+  else if(!selectedValues.length) emptyMessage = "No saved " + getSavedTempTrendSectionLabel(sec) + " readings in this " + windowDays + "-day window.";
 
   return {
     state: state,
+    windowDays: windowDays,
     earliestDate: bounds.earliest,
     latestDate: bounds.latest,
     todayIso: todayIso,
     endDateResolved: endDateResolved,
-    dates: dates,
-    shifts: shifts,
     columns: columns,
     chartLabels: chartLabels,
     chartTooltipLabels: chartTooltipLabels,
-    pointColors: pointColors,
+    peakInfoList: peakInfoList,
     datasets: datasets,
+    hasLoadAxis: (mode === "summary" || (!isAllHoles && mode !== "compare")),
     isAllHoles: isAllHoles,
-    stats: stats,
-    latestReading: latestReading,
-    selectedCount: selectedValues.length,
-    expectedCount: expectedCount,
-    sectionLabel: getSavedTempTrendSectionLabel(state.section),
+    mode: mode,
+    kpis: {
+      windowPeak: windowPeak,
+      windowPeakLabel: windowPeakLabel,
+      latestMax: latestMax,
+      latestMaxPh: latestMaxPh,
+      latestAvg: latestAvg,
+      deltaAvg: (latestAvg !== null && prevAvg !== null) ? (latestAvg - prevAvg) : null,
+      latestSpread: latestSpread,
+      latestLoad: latestLoad,
+      nOver970: nOver970,
+      nWatch950: nWatch950,
+      surveyCount: columns.filter(function(c){ return !!c.bucket; }).length
+    },
+    axial: { latest: axialLatest, avg: axialAvg, latestLabel: latestAxialLabel },
+    sectionLabel: getSavedTempTrendSectionLabel(sec),
+    pairedLabel: getSavedTempTrendSectionLabel(pairedSec),
     emptyMessage: emptyMessage
   };
 }
@@ -42308,16 +42441,18 @@ function syncSavedTempTrendControls(model){
   ensureSavedTempTrendHoleOptions();
   var state = model && model.state ? model.state : sanitizeSavedTempTrendState(savedTempTrendState);
   getSavedTempTrendPanels().forEach(function(panel){
+    var daysEl = getSavedTempTrendPanelEl(panel, "days");
     var sectionEl = getSavedTempTrendPanelEl(panel, "section");
     var holeEl = getSavedTempTrendPanelEl(panel, "hole");
     var endDateEl = getSavedTempTrendPanelEl(panel, "end-date");
+    if(daysEl) daysEl.value = String(state.days || 30);
     if(sectionEl) sectionEl.value = state.section;
     if(holeEl) holeEl.value = String(state.hole);
     if(endDateEl){
       var todayIso = (model && model.todayIso) || getSavedTempTrendTodayIso();
       endDateEl.max = todayIso;
       endDateEl.min = model && model.earliestDate ? model.earliestDate : "";
-      endDateEl.value = state.endDate || model.endDateResolved || "";
+      endDateEl.value = state.endDate || (model && model.endDateResolved) || "";
     }
   });
 }
@@ -42328,6 +42463,7 @@ function setSavedTempTrendFromControls(sourceEl){
     var panels = getSavedTempTrendPanels();
     panel = panels.length ? panels[0] : null;
   }
+  var daysEl = getSavedTempTrendPanelEl(panel, "days");
   var sectionEl = getSavedTempTrendPanelEl(panel, "section");
   var holeEl = getSavedTempTrendPanelEl(panel, "hole");
   var endDateEl = getSavedTempTrendPanelEl(panel, "end-date");
@@ -42336,8 +42472,9 @@ function setSavedTempTrendFromControls(sourceEl){
     nextEndDate = endDateEl ? endDateEl.value : "";
   }
   savedTempTrendState = sanitizeSavedTempTrendState({
+    days: daysEl ? daysEl.value : 30,
     section: sectionEl ? sectionEl.value : "ab-top",
-    hole: holeEl ? holeEl.value : 1,
+    hole: holeEl ? holeEl.value : "summary",
     endDate: nextEndDate
   });
   persistSavedTempTrendState();
@@ -42347,6 +42484,7 @@ function setSavedTempTrendFromControls(sourceEl){
 function resetSavedTempTrendState(){
   savedTempTrendState = sanitizeSavedTempTrendState({
     shift: "All",
+    days: savedTempTrendState.days || 30,
     section: savedTempTrendState.section,
     hole: savedTempTrendState.hole,
     endDate: ""
@@ -42376,6 +42514,7 @@ function openSavedTempTrendDatePicker(){
 function selectSavedTempTrendHoleFromHeatmap(hole){
   savedTempTrendState = sanitizeSavedTempTrendState({
     shift: "All",
+    days: savedTempTrendState.days || 30,
     section: savedTempTrendState.section,
     hole: hole,
     endDate: savedTempTrendState.endDate
@@ -42385,15 +42524,35 @@ function selectSavedTempTrendHoleFromHeatmap(hole){
 }
 
 function renderSavedTempTrendSummary(model){
-  var selectedLabel = model.isAllHoles
-    ? (model.sectionLabel + " · All 15 peep holes")
-    : (model.sectionLabel + " · PH " + model.state.hole);
+  var k = model.kpis || {};
+  var modeLabel = model.mode === "summary" ? "Peak / Avg / Min + HGU Load"
+    : model.mode === "compare" ? (model.sectionLabel + " vs " + model.pairedLabel)
+    : model.mode === "all" ? "All 15 Peep Holes"
+    : ("PH " + model.mode + " vs Section Avg");
+  var kpisHtml = ''
+    + '<div class="td-tst-trend-kpi"><div class="td-tst-trend-kpi-label">Window Peak (' + model.sectionLabel + ')</div>'
+    + '<div class="td-tst-trend-kpi-value" style="color:' + (k.windowPeak > 970 ? "#f43f5e" : k.windowPeak >= 950 ? "#f59e0b" : "#22c55e") + ';">' + (k.windowPeak !== null ? (Math.round(k.windowPeak) + "°C") : "—") + '</div>'
+    + '<div class="td-tst-trend-kpi-sub">' + k.windowPeakLabel + (k.windowPeak !== null ? (" · " + (k.windowPeak <= 970 ? (Math.round(970 - k.windowPeak) + "°C margin") : (Math.round(k.windowPeak - 970) + "°C OVER 970°"))) : "") + '</div></div>'
+
+    + '<div class="td-tst-trend-kpi"><div class="td-tst-trend-kpi-label">Latest Section Avg</div>'
+    + '<div class="td-tst-trend-kpi-value">' + (k.latestAvg !== null ? (k.latestAvg.toFixed(1) + "°C") : "—") + '</div>'
+    + '<div class="td-tst-trend-kpi-sub">' + (k.deltaAvg !== null ? ((k.deltaAvg >= 0 ? "+" : "") + k.deltaAvg.toFixed(1) + "°C vs prior shift") : "—") + (k.latestLoad !== null ? (" · Load " + k.latestLoad.toFixed(1) + "%") : "") + '</div></div>'
+
+    + '<div class="td-tst-trend-kpi"><div class="td-tst-trend-kpi-label">Uniformity Spread (Max−Min)</div>'
+    + '<div class="td-tst-trend-kpi-value" style="color:' + (k.latestSpread > 60 ? "#f59e0b" : "#38bdf8") + ';">' + (k.latestSpread !== null ? (Math.round(k.latestSpread) + "°C") : "—") + '</div>'
+    + '<div class="td-tst-trend-kpi-sub">Latest Max ' + (k.latestMax !== null ? (Math.round(k.latestMax) + "°C at PH " + k.latestMaxPh) : "—") + ' · Target ≤45°C</div></div>'
+
+    + '<div class="td-tst-trend-kpi"><div class="td-tst-trend-kpi-label">Limit Breaches (' + k.surveyCount + ' shifts)</div>'
+    + '<div class="td-tst-trend-kpi-value" style="color:' + (k.nOver970 > 0 ? "#ef4444" : k.nWatch950 > 0 ? "#f59e0b" : "#22c55e") + ';">' + k.nOver970 + ' <span style="font-size:13px;font-weight:600;opacity:.75;">&gt;970° · ' + k.nWatch950 + ' watch</span></div>'
+    + '<div class="td-tst-trend-kpi-sub">' + model.windowDays + '-day window ending ' + formatSavedTempTrendShortDate(model.endDateResolved) + '</div></div>';
 
   getSavedTempTrendPanels().forEach(function(panel){
     var subtitleEl = getSavedTempTrendPanelEl(panel, "subtitle");
     if(subtitleEl){
-      subtitleEl.textContent = selectedLabel + " · 7-day line trend in Morning → Evening → Night order";
+      subtitleEl.textContent = model.sectionLabel + " · " + modeLabel + " · " + k.surveyCount + " shifts (" + model.windowDays + "d)";
     }
+    var kpiEl = getSavedTempTrendPanelEl(panel, "kpis");
+    if(kpiEl) kpiEl.innerHTML = kpisHtml;
   });
 }
 
@@ -42454,75 +42613,90 @@ function renderSavedTempTrendHeatmap(model){
 function renderSavedTempTrendChart(model){
   var datasets = Array.isArray(model.datasets) ? model.datasets : [];
   var hasData = datasets.some(function(dataset){
-    return (Array.isArray(dataset.data) ? dataset.data : []).some(function(value){
-      return savedTempTrendIsFiniteNumber(value);
-    });
+    return dataset.yAxisID !== "yLoad" && String(dataset.label || "").indexOf("Limit") === -1 && String(dataset.label || "").indexOf("Watch") === -1
+      && (Array.isArray(dataset.data) ? dataset.data : []).some(function(value){
+        return savedTempTrendIsFiniteNumber(value);
+      });
   });
 
   var theme = getSavedTempTrendTheme();
   getSavedTempTrendPanels().forEach(function(panel){
     var canvas = getSavedTempTrendPanelEl(panel, "chart-canvas");
+    var profCanvas = getSavedTempTrendPanelEl(panel, "profile-canvas");
     var emptyEl = getSavedTempTrendPanelEl(panel, "chart-empty");
     var titleEl = getSavedTempTrendPanelEl(panel, "chart-title");
     var subEl = getSavedTempTrendPanelEl(panel, "chart-sub");
+    var profTitleEl = getSavedTempTrendPanelEl(panel, "profile-title");
+    var profSubEl = getSavedTempTrendPanelEl(panel, "profile-sub");
     if(titleEl){
-      titleEl.textContent = model.isAllHoles
-        ? (model.sectionLabel + " · All 15 Peep Holes · 7-Day Line Trend")
-        : (model.sectionLabel + " · PH " + model.state.hole + " · 7-Day Line Trend");
+      titleEl.textContent = model.mode === "summary" ? (model.sectionLabel + " · Peak / Avg / Min & HGU Load (" + model.windowDays + "d)")
+        : model.mode === "compare" ? (model.sectionLabel + " vs " + model.pairedLabel + " (" + model.windowDays + "d)")
+        : model.isAllHoles ? (model.sectionLabel + " · All 15 Peep Holes (" + model.windowDays + "d)")
+        : (model.sectionLabel + " · PH " + model.mode + " vs Section Avg (" + model.windowDays + "d)");
     }
     if(subEl){
-      subEl.textContent = model.isAllHoles
-        ? "All 15 peep-hole trends are plotted together across the 7-day Morning → Evening → Night sequence."
-        : "Sequence is continuous: date Morning, date Evening, date Night across all 7 days.";
+      subEl.textContent = "Shaded Peak–Min thermal spread with 970°C hard limit & 950°C watch reference.";
     }
+    if(profTitleEl) profTitleEl.textContent = model.sectionLabel + " · Axial Profile (PH 1 → 15)";
+    if(profSubEl) profSubEl.textContent = "Latest (" + (model.axial ? model.axial.latestLabel : "—") + ") vs " + model.windowDays + "d Avg · click a bar";
+
     if(!canvas || !emptyEl){
-      if(canvas && canvas.__savedTempTrendChart){
-        try{ canvas.__savedTempTrendChart.destroy(); }catch(e){}
-        canvas.__savedTempTrendChart = null;
-      }
+      if(canvas && canvas.__savedTempTrendChart){ try{ canvas.__savedTempTrendChart.destroy(); }catch(e){} canvas.__savedTempTrendChart = null; }
       return;
     }
 
     if(model.emptyMessage || !hasData || !window.Chart){
-      if(canvas.__savedTempTrendChart){
-        try{ canvas.__savedTempTrendChart.destroy(); }catch(e){}
-        canvas.__savedTempTrendChart = null;
-      }
+      if(canvas.__savedTempTrendChart){ try{ canvas.__savedTempTrendChart.destroy(); }catch(e){} canvas.__savedTempTrendChart = null; }
+      if(profCanvas && profCanvas.__savedAxialChart){ try{ profCanvas.__savedAxialChart.destroy(); }catch(e){} profCanvas.__savedAxialChart = null; }
       emptyEl.style.display = "block";
-      emptyEl.textContent = model.emptyMessage
-        || (!window.Chart ? "Chart library is not available right now." : "No saved peep-hole trend points are available for the selected window.");
+      emptyEl.textContent = model.emptyMessage || "No saved peep-hole trend points are available.";
       return;
     }
 
     emptyEl.style.display = "none";
-    if(canvas.__savedTempTrendChart){
-      try{ canvas.__savedTempTrendChart.destroy(); }catch(e){}
-      canvas.__savedTempTrendChart = null;
+    if(canvas.__savedTempTrendChart){ try{ canvas.__savedTempTrendChart.destroy(); }catch(e){} canvas.__savedTempTrendChart = null; }
+
+    var scalesCfg = {
+      x: {
+        ticks: { color: theme.axis, maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } },
+        grid: { color: theme.grid }
+      },
+      y: {
+        position: "left",
+        suggestedMin: 860,
+        suggestedMax: 980,
+        ticks: { color: theme.axis, callback: function(v){ return Math.round(v) + "°C"; }, font: { size: 10 } },
+        grid: { color: theme.grid }
+      }
+    };
+    if(model.hasLoadAxis){
+      scalesCfg.yLoad = {
+        position: "right",
+        min: 40,
+        max: 110,
+        ticks: { color: "#a855f7", callback: function(v){ return Math.round(v) + "%"; }, font: { size: 10 } },
+        grid: { drawOnChartArea: false }
+      };
     }
+
     canvas.__savedTempTrendChart = new Chart(canvas, {
       type: "line",
       data: {
         labels: model.chartLabels,
         datasets: datasets.map(function(dataset){
-          var lineColor = dataset.borderColor || "#7ec8f0";
-          var fillColor = dataset.backgroundColor || "rgba(126,200,240,0.18)";
-          var pointBg = dataset.pointBackgroundColor || lineColor;
-          var pointBorder = dataset.pointBorderColor || lineColor;
           return {
             label: dataset.label,
             data: dataset.data,
-            borderColor: lineColor,
-            backgroundColor: fillColor,
-            pointBackgroundColor: pointBg,
-            pointBorderColor: pointBorder,
-            pointHoverBackgroundColor: pointBg,
-            pointHoverBorderColor: pointBorder,
-            borderWidth: model.isAllHoles ? 2 : 3,
-            pointRadius: model.isAllHoles ? 2.2 : 4,
-            pointHoverRadius: model.isAllHoles ? 4 : 5.5,
-            tension: 0.22,
-            fill: false,
-            spanGaps: false
+            borderColor: dataset.borderColor || "#7ec8f0",
+            backgroundColor: dataset.backgroundColor || "transparent",
+            borderWidth: dataset.borderWidth || 2,
+            borderDash: dataset.borderDash || [],
+            pointRadius: dataset.pointRadius != null ? dataset.pointRadius : 2,
+            pointHoverRadius: 4.5,
+            tension: 0.25,
+            fill: dataset.fill != null ? dataset.fill : false,
+            spanGaps: true,
+            yAxisID: dataset.yAxisID || "y"
           };
         })
       },
@@ -42530,20 +42704,12 @@ function renderSavedTempTrendChart(model){
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode:"index", intersect:false },
-        layout: { padding:{ top:6, right:8, bottom:2, left:4 } },
+        layout: { padding:{ top:6, right:6, bottom:2, left:4 } },
         plugins: {
           legend: {
-            display: !!model.isAllHoles,
+            display: !model.isAllHoles,
             position: "bottom",
-            labels: {
-              color: theme.dim,
-              boxWidth: 10,
-              boxHeight: 10,
-              usePointStyle: true,
-              pointStyle: "circle",
-              padding: 12,
-              font: { size:10 }
-            }
+            labels: { color: theme.dim, boxWidth: 12, usePointStyle: true, padding: 10, font: { size: 10.5 } }
           },
           tooltip: {
             backgroundColor: theme.panel,
@@ -42554,40 +42720,74 @@ function renderSavedTempTrendChart(model){
             bodyColor: theme.dim,
             callbacks: {
               title: function(items){
-                var first = Array.isArray(items) && items.length ? items[0] : null;
-                var idx = first && typeof first.dataIndex === "number" ? first.dataIndex : -1;
-                return idx >= 0 && model.chartTooltipLabels[idx] ? model.chartTooltipLabels[idx] : "";
+                var idx = items && items[0] ? items[0].dataIndex : -1;
+                var base = idx >= 0 && model.chartTooltipLabels[idx] ? model.chartTooltipLabels[idx] : "";
+                var info = idx >= 0 && model.peakInfoList ? model.peakInfoList[idx] : null;
+                return info && info.ph ? (base + "  (Hottest: PH " + info.ph + " · Spread " + Math.round(info.spread) + "°C)") : base;
               },
               label: function(context){
-                var value = context && context.parsed ? context.parsed.y : null;
-                if(!savedTempTrendIsFiniteNumber(value)) return (context.dataset ? context.dataset.label + ": " : "") + "—";
-                return (model.isAllHoles && context.dataset ? (context.dataset.label + ": ") : "") + Math.round(value) + "°C";
+                var val = context && context.parsed ? context.parsed.y : null;
+                if(!savedTempTrendIsFiniteNumber(val)) return null;
+                if(context.dataset && context.dataset.yAxisID === "yLoad") return context.dataset.label + ": " + val.toFixed(1) + "%";
+                return (context.dataset ? context.dataset.label + ": " : "") + val.toFixed(1) + "°C";
               }
             }
           }
         },
-        scales: {
-          x: {
-            ticks: {
-              color: theme.axis,
-              maxRotation: 0,
-              autoSkip: false,
-              font: { size:9 }
-            },
-            grid: { color: theme.grid }
-          },
-          y: {
-            ticks: {
-              color: theme.axis,
-              callback: function(value){
-                return Math.round(value) + "°C";
-              }
-            },
-            grid: { color: theme.grid }
-          }
-        }
+        scales: scalesCfg
       }
     });
+
+    /* Render companion Axial Profile (PH 1 -> 15) chart */
+    if(profCanvas && model.axial){
+      if(profCanvas.__savedAxialChart){ try{ profCanvas.__savedAxialChart.destroy(); }catch(e){} profCanvas.__savedAxialChart = null; }
+      var axLabels = Array.from({ length: 15 }, function(_, i){ return "PH " + (i + 1); });
+      var barColors = model.axial.latest.map(function(v, idx){
+        var sel = !model.isAllHoles && Number(model.mode) === (idx + 1);
+        if(!savedTempTrendIsFiniteNumber(v)) return "rgba(148,163,184,0.2)";
+        if(v > 970) return sel ? "#dc2626" : "rgba(239,68,68,0.85)";
+        if(v >= 950) return sel ? "#d97706" : "rgba(245,158,11,0.82)";
+        return sel ? "#0284c7" : "rgba(56,189,248,0.75)";
+      });
+      var axLimit970 = axLabels.map(function(){ return 970; });
+      profCanvas.__savedAxialChart = new Chart(profCanvas, {
+        type: "bar",
+        data: {
+          labels: axLabels,
+          datasets: [
+            { type:"line", label:model.windowDays + "d Avg", data:model.axial.avg, borderColor:"#a855f7", borderWidth:2, borderDash:[4,3], pointRadius:2, tension:0.25 },
+            { type:"line", label:"970°C Limit", data:axLimit970, borderColor:"rgba(239,68,68,0.8)", borderWidth:1.3, borderDash:[5,4], pointRadius:0 },
+            { type:"bar", label:"Latest Shift", data:model.axial.latest, backgroundColor:barColors, borderRadius:4, barPercentage:0.72 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: function(evt, elements){
+            if(elements && elements.length){
+              var ph = elements[0].index + 1;
+              if(ph >= 1 && ph <= 15) selectSavedTempTrendHoleFromHeatmap(ph);
+            }
+          },
+          plugins: {
+            legend: { position:"bottom", labels:{ color:theme.dim, boxWidth:10, padding:8, font:{ size:10 } } },
+            tooltip: {
+              backgroundColor: theme.panel, borderColor: theme.border, borderWidth: 1, titleColor: theme.text, bodyColor: theme.dim,
+              callbacks: {
+                label: function(ctx){
+                  var y = ctx.parsed ? ctx.parsed.y : null;
+                  return savedTempTrendIsFiniteNumber(y) ? (ctx.dataset.label + ": " + y.toFixed(1) + "°C") : null;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { ticks:{ color:theme.axis, font:{ size:9.5 }, maxRotation:45 }, grid:{ display:false } },
+            y: { suggestedMin:860, suggestedMax:980, ticks:{ color:theme.axis, callback:function(v){ return Math.round(v) + "°C"; }, font:{ size:10 } }, grid:{ color:theme.grid } }
+          }
+        }
+      });
+    }
   });
 }
 
