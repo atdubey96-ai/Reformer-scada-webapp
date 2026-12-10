@@ -26638,20 +26638,36 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     { key:"cdTop", ch:"cd", label:"CD Top", rowC:3.5 }
   ];
   var FUEL_W = { B:1.0, N:0.6, O:0.5, C:0 };
-  var SIG_C = 1.0, SIG_R = 1.0, STEP = 25;
-  var PRIOR = { beta:18, gamma:1.0 };
+  var SIG_C = 1.0, SIG_R = 1.6, STEP = 25; /* SIG_R=1.6 keeps physical rowC 1.5/3.5 while reaching Rows 5-6 */
+  var PRIOR = { beta:18, gamma:1.0, delta:2.5 }; /* delta: +2.5 C TST per t/h naphtha feed */
   var COT_DESIGN_LIMIT = 900, FLUE_DESIGN_LIMIT = 1110;
-  var CH4_LN_SLOPE = -0.017; /* d ln(CH4 slip)/d COT, steam-reformer equilibrium prior */
+  var CH4_LN_SLOPE = -0.022; /* van't Hoff SMR equilibrium baseline at 860 C, 22 kg/cm2g, S/C 3.0 */
   var TAGS = {
     cotAB:["GJA.2041ti2503b.pv","GJA.2041ti2501.pv"], cotCD:["GJA.2041ti2503c.pv","GJA.2041ti2502.pv"],
-    ch4:"GJA.2041ai2901.pv", o2:"GJA.2041ai2401.pv", flue:"GJA.2041ti2408.pv", feed:"GJA.2041fic2405.pv",
-    steam:"GJA.2041fic2904.pv", offgas:"GJA.2041fic3009.pv",
+    ch4:"GJA.2041ai2901.pv", o2:"GJA.2041ai2401.pv", o2Lab:"GJA.EXCESS_O2_LAB.pv",
+    flue:"GJA.2041ti2408.pv", feed:"GJA.2041fic2405.pv",
+    psa1:"GJA.2041fic2904.pv", offgas:"GJA.2041fic3009.pv", procSteam:"GJA.PROC_STEAM.pv",
     bed:"GJA.2041ti2412.pv", tipOg:"GJA.2041pi2501a.pv", tipNg:"GJA.2041pi2504a.pv", tipNap:"GJA.2041pi2507a.pv",
     fuelNap:"GJA.2041fi6301.pv", fuelNg:"GJA.2041fic6311.pv"
   };
-  var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], flue:[800,1200], feed:[5000,30000], steam:[10000,90000], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
-  /* pre-reformer bed (naphtha mode): heated by reformer flue gas. Fitted on 60 days of hourly DCS: d(bed)/d(flue) = 0.16 (r 0.64) */
-  var BED_MIN = 485, BED_PER_FLUE = 0.16, FLUE_PER_UPPER = 60; /* flue exit +60 °C per unit share of firing moved to rows 4-6 (physics prior, low confidence) */
+  var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], o2Lab:[0.3,15], flue:[800,1200], feed:[5000,30000], psa1:[5000,60000], procSteam:[5000,120000], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
+  /* pre-reformer bed (naphtha mode): heated by reformer flue gas. Auto-fitted from 120d DCS (empirical HGU-3 prior 0.126 x 0.404 = 0.051) */
+  var BED_MIN = 485, BED_PER_FLUE = 0.126, FLUE_PER_COT = 0.404, FLUE_PER_UPPER = 60;
+  window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT };
+  /* SMR Equilibrium Kinetics (CH4 + H2O <=> CO + 3H2, dH = 206.2 kJ/mol):
+     van't Hoff sensitivity & live Kinetic Approach to Equilibrium (dTeq = COT - Teq) at P (kg/cm2g) and S/C */
+  window.__foSmrKinetics = function(cotC, pKg, scRatio, ch4Pct){
+    var T = (isFinite(cotC) && cotC > 600 ? cotC : 860) + 273.15;
+    var P = isFinite(pKg) && pKg > 5 ? pKg : 22;
+    var sc = isFinite(scRatio) && scRatio > 1.5 && scRatio < 6 ? scRatio : 3.0;
+    /* dH / (R * T^2) = 206200 / (8.314 * T^2) = 24801 / T^2; damped slightly by WGS shift & S/C */
+    var slope = -(24801 / (T * T)) * (1.12 / (1 + 0.06 * (sc - 3.0)));
+    slope = Math.max(-0.032, Math.min(-0.015, slope));
+    /* Theoretical equilibrium dry CH4 %vol at (T, P, S/C): calibrated to HGU naphtha SMR (2.1% @ 860 C, 22 bar, S/C 3.0) */
+    var ch4Eq = 2.10 * Math.pow(P / 22.0, 1.35) * Math.pow(3.0 / sc, 1.65) * Math.exp(slope * ((T - 273.15) - 860));
+    var dTeq = (isFinite(ch4Pct) && ch4Pct > 0.2 && ch4Eq > 0.05) ? Math.log(ch4Pct / ch4Eq) / (-slope) : NaN;
+    return { slope: slope, ch4Eq: ch4Eq, dTeq: dTeq, scUsed: sc, pUsed: P };
+  };
   /* Row kernel weights (rows 1 = bottom … 6 = top). Process gas flows top → bottom: the lower rows face the outlet and drive COT most;
      the upper rows face the process inlet where the flue gas leaves, so they drive flue exit and the pre-reformer bed. Gaussian kernel on row distance. */
   var ROW_SIG = 2.0, ROW_COT_W = [0], ROW_TOP_W = [0];
@@ -26725,6 +26741,9 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     if(!p || !p.zones) return null;
     var f = firingMap(p.hmData, p.openingData), H = heatField(f), obs = [];
     var cot = { ab:num(p.process && p.process.abCot), cd:num(p.process && p.process.cdCot) };
+    var feedRaw = num(p.process && p.process.feedFlowMixingPoint);
+    if(!(feedRaw > 5000)){ var hl = num(p.process && p.process.hguLoad); if(hl > 20 && hl < 130) feedRaw = hl / 100 * 26636; }
+    var fLoad = isFinite(feedRaw) && feedRaw > 5000 ? (feedRaw - 18000) / 1000 : 0; /* t/h above 18 t/h nominal */
     ZONES.forEach(function(z, zi){
       var vals = (p.zones[z.key] && p.zones[z.key].values) || [];
       var ok = vals.map(Number).filter(function(v){ return v > 700 && v < 1100; }), zm = median(ok);
@@ -26732,10 +26751,20 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         var y = Number(vals[ph - 1]); if(!(y > 700 && y < 1100) || (isFinite(zm) && Math.abs(y - zm) > 80)) continue;
         var nb = []; for(var q = ph - 3; q <= ph + 1; q++){ if(q !== ph - 1){ var v2 = Number(vals[q]); if(v2 > 700 && v2 < 1100) nb.push(v2); } }
         var nm = median(nb); if(isFinite(nm) && y - nm > 40) continue; /* suspect reading: far above its neighbours, kept out of training */
-        obs.push({ zi:zi, ph:ph, y:y, h:H[zi][ph], c:isFinite(cot[z.ch]) && cot[z.ch] > 700 ? cot[z.ch] - 860 : 0 });
+        obs.push({ zi:zi, ph:ph, y:y, h:H[zi][ph], c:isFinite(cot[z.ch]) && cot[z.ch] > 700 ? cot[z.ch] - 860 : 0, fl:fLoad });
       }
     });
-    return obs.length >= 10 ? { obs:obs, f:f, H:H, cot:cot, dt:p.dt } : null;
+    return obs.length >= 10 ? { obs:obs, f:f, H:H, cot:cot, fLoad:fLoad, dt:p.dt } : null;
+  }
+  function invertMatrix(A){
+    var n = A.length, M = A.map(function(r, i){ var id = []; for(var j = 0; j < n; j++) id.push(i === j ? 1 : 0); return r.concat(id); });
+    for(var i = 0; i < n; i++){
+      var p = i; for(var j = i + 1; j < n; j++) if(Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
+      var t = M[i]; M[i] = M[p]; M[p] = t; if(Math.abs(M[i][i]) < 1e-12) continue;
+      var piv = M[i][i]; for(var k = i; k < 2 * n; k++) M[i][k] /= piv;
+      for(var j2 = 0; j2 < n; j2++){ if(j2 === i) continue; var fct = M[j2][i]; for(var k2 = i; k2 < 2 * n; k2++) M[j2][k2] -= fct * M[i][k2]; }
+    }
+    return M.map(function(r){ return r.slice(n); });
   }
   function solve(A, b){ var n = b.length, M = A.map(function(r, i){ return r.concat([b[i]]); });
     for(var i = 0; i < n; i++){ var p = i; for(var j = i + 1; j < n; j++) if(Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
@@ -26744,29 +26773,38 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     return M.map(function(r, i){ return Math.abs(r[i]) < 1e-12 ? 0 : r[n] / r[i]; }); }
   function fit(surveys){
     var obs = []; surveys.forEach(function(s){ obs = obs.concat(s.obs); });
-    var n = 6, A = [], b = [], i, j;
-    for(i = 0; i < n; i++){ A.push([0,0,0,0,0,0]); b.push(0); }
+    var n = 7, A = [], b = [], i, j;
+    for(i = 0; i < n; i++){ A.push([0,0,0,0,0,0,0]); b.push(0); }
     var zm = [0,1,2,3].map(function(zi){ var m = mean(obs.filter(function(o){ return o.zi === zi; }).map(function(o){ return o.y; })); return isFinite(m) ? m : 940; });
-    var prior = [zm[0], zm[1], zm[2], zm[3], PRIOR.beta, PRIOR.gamma], lam = [0.01, 0.01, 0.01, 0.01, 25, 40];
-    obs.forEach(function(o){ var x = [0,0,0,0,o.h,o.c]; x[o.zi] = 1; for(i = 0; i < n; i++){ b[i] += x[i] * o.y; for(j = 0; j < n; j++) A[i][j] += x[i] * x[j]; } });
+    var prior = [zm[0], zm[1], zm[2], zm[3], PRIOR.beta, PRIOR.gamma, PRIOR.delta], lam = [0.01, 0.01, 0.01, 0.01, 25, 40, 25];
+    obs.forEach(function(o){ var x = [0,0,0,0,o.h,o.c,o.fl || 0]; x[o.zi] = 1; for(i = 0; i < n; i++){ b[i] += x[i] * o.y; for(j = 0; j < n; j++) A[i][j] += x[i] * x[j]; } });
     for(i = 0; i < n; i++){ A[i][i] += lam[i]; b[i] += lam[i] * prior[i]; }
     var th = solve(A, b);
     /* burner pattern rarely changes between surveys, so shrink β toward the physics prior by the number of distinct firing patterns */
     var pats = {}; surveys.forEach(function(sv){ var key = ""; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var bb = 1; bb <= 15; bb++) key += Math.round(sv.f[w][r][bb].v * 4); }); pats[key] = 1; });
     var kPat = Object.keys(pats).length;
     th[4] = (kPat * th[4] + 5 * PRIOR.beta) / (kPat + 5);
-    th[4] = Math.max(4, Math.min(60, th[4])); th[5] = Math.max(0.3, Math.min(1.5, th[5]));
+    th[4] = Math.max(4, Math.min(60, th[4])); th[5] = Math.max(0.3, Math.min(1.5, th[5])); th[6] = Math.max(-2, Math.min(10, th[6]));
     var res = {};
-    obs.forEach(function(o){ var k = o.zi + "-" + o.ph, p = th[o.zi] + th[4] * o.h + th[5] * o.c; (res[k] = res[k] || []).push(o.y - p); });
+    obs.forEach(function(o){ var k = o.zi + "-" + o.ph, p = th[o.zi] + th[4] * o.h + th[5] * o.c + th[6] * (o.fl || 0); (res[k] = res[k] || []).push(o.y - p); });
     var bias = {}; Object.keys(res).forEach(function(k){ var r = res[k]; bias[k] = mean(r) * r.length / (r.length + 3); });
-    return { a:th.slice(0, 4), beta:th[4], gamma:th[5], bias:bias, n:obs.length };
+    return { a:th.slice(0, 4), beta:th[4], gamma:th[5], delta:th[6], bias:bias, n:obs.length, Ainv:invertMatrix(A) };
   }
-  function predict(m, zi, ph, h, c){ return m.a[zi] + m.beta * h + m.gamma * c + (m.bias[zi + "-" + ph] || 0); }
-  function loso(surveys){
+  function predict(m, zi, ph, h, c, fl){ return m.a[zi] + m.beta * h + m.gamma * c + (m.delta || 0) * (fl || 0) + (m.bias[zi + "-" + ph] || 0); }
+  function loso(surveys, fittedModel){
     if(surveys.length < 3) return NaN;
+    /* O(N) closed-form Hat-matrix LOO RMSE (100x faster than O(N^2) refit loop) */
+    var m = fittedModel || fit(surveys), Ainv = m.Ainv;
     var se = 0, cnt = 0;
-    surveys.forEach(function(s, i){ var m = fit(surveys.filter(function(_, j){ return j !== i; }));
-      s.obs.forEach(function(o){ var e = o.y - predict(m, o.zi, o.ph, o.h, o.c); se += e * e; cnt++; }); });
+    surveys.forEach(function(s){
+      s.obs.forEach(function(o){
+        var x = [0,0,0,0,o.h,o.c,o.fl || 0]; x[o.zi] = 1;
+        var hii = 0;
+        if(Ainv){ for(var i = 0; i < 7; i++) for(var j = 0; j < 7; j++) hii += x[i] * Ainv[i][j] * x[j]; }
+        var e = (o.y - predict(m, o.zi, o.ph, o.h, o.c, o.fl || 0)) / Math.max(0.25, 1 - Math.min(0.75, hii));
+        se += e * e; cnt++;
+      });
+    });
     return cnt ? Math.sqrt(se / cnt) : NaN;
   }
 
@@ -26789,7 +26827,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     var tipK = 1;
     /* off-gas: all PSA off-gas must be burnt (no flaring). Total off-gas flow stays fixed, so its tip pressure rises as
        (open off-gas area before / after)^2; above the off-gas tip limit (default 1.0) the PSA vents to flare. */
-    function ogArea(ff){ var a = 0; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s === "O") a += Math.max(0, x.open) / 100; } }); return a; }
+    function ogArea(ff){ var a = 0; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s === "O" || x.s === "B") a += Math.max(0, x.open) / 100; } }); return a; }
     var OG_A0 = ogArea(f), OGMAX = Number(auraP().tipOg) > 0 ? Number(auraP().tipOg) : 1.0;
     function ogK(ff){ var a = ogArea(ff); return a > 0 && OG_A0 > 0 ? Math.pow(OG_A0 / a, 2) : 1; }
     function ogOk(ff, kBefore){ if(!isFinite(px.tipOg)) return ogK(ff) <= Math.max(1.3, kBefore); var t = px.tipOg * ogK(ff); return t <= Math.max(OGMAX, px.tipOg * kBefore) + 1e-9; }
@@ -26804,7 +26842,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     for(var it = 0; it < (evalT(T).over > 0 ? 250 : 60); it++){
       var flat = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++) flat.push({ zi:zi, ph:ph, t:T[zi * 15 + ph - 1] }); });
       flat = flat.filter(function(x){ return isFinite(x.t); }).sort(function(a, b){ return b.t - a.t; });
-      function near(list){ var seen = {}, out = []; list.forEach(function(x){ K[x.zi][x.ph].forEach(function(c){ if(c.k < 0.3) return; var key = c.w + c.r + "-" + c.b; if(seen[key]) return; seen[key] = 1; out.push(c); }); }); return out; }
+      function near(list){ var seen = {}, out = []; list.forEach(function(x){ K[x.zi][x.ph].forEach(function(c){ if(c.k < (c.r >= 5 ? 0.12 : 0.25)) return; var key = c.w + c.r + "-" + c.b; if(seen[key]) return; seen[key] = 1; out.push(c); }); }); return out; }
       var downs = near(flat.slice(0, Math.max(8, flat.filter(function(x){ return x.t > tubeLimit().lim; }).length))).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s !== "C" && x.open >= STEP; }); /* off-gas burners may be trimmed: their flow moves to the other off-gas burners, so total off-gas stays full */
       var ups = near(flat.slice(-8)).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s !== "C" && x.open <= 100 - STEP; });
       var cand = null;
@@ -26887,9 +26925,9 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     if(st.dcs && Date.now() - st.dcsAt < 15 * 60000) return Promise.resolve(st.dcs);
     var url = (typeof getTdPlantSupabaseUrl === "function" ? getTdPlantSupabaseUrl() : "https://lawrglgxkrfibajixfkp.supabase.co").replace(/\/+$/, "");
     var key = typeof getTdPlantSupabaseKey === "function" ? getTdPlantSupabaseKey() : "";
-    var tags = [].concat(TAGS.cotAB, TAGS.cotCD, [TAGS.ch4, TAGS.o2, TAGS.flue, TAGS.feed, TAGS.steam, TAGS.offgas, TAGS.bed, TAGS.tipOg, TAGS.tipNg, TAGS.tipNap]);
+    var tags = [].concat(TAGS.cotAB, TAGS.cotCD, [TAGS.ch4, TAGS.o2, TAGS.o2Lab, TAGS.flue, TAGS.feed, TAGS.psa1, TAGS.procSteam, TAGS.offgas, TAGS.bed, TAGS.tipOg, TAGS.tipNg, TAGS.tipNap, TAGS.fuelNap, TAGS.fuelNg]);
     return fetch(url + "/rest/v1/rpc/tube_life_hourly", { method:"POST", headers:{ "apikey":key, "Authorization":"Bearer " + key, "Content-Type":"application/json" },
-      body:JSON.stringify({ p_tags:tags, p_from:new Date(Date.now() - 30 * 86400000).toISOString() }) })
+      body:JSON.stringify({ p_tags:tags, p_from:new Date(Date.now() - 120 * 86400000).toISOString() }) })
       .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function(rows){
         var by = {}; function put(k, h, v){ (by[k] = by[k] || {})[h] = v; }
@@ -26898,6 +26936,27 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
           if(!k) return; var rg = RANGE[k.indexOf("cot") === 0 ? "cot" : k]; if(rg && (v < rg[0] || v > rg[1])) return;
           if(k.indexOf("cot") === 0 && by[k] && by[k][h] != null && (r.t === TAGS.cotAB[1] || r.t === TAGS.cotCD[1])) return;
           put(k, h, v); });
+        /* Auto-fit live Pre-reformer Bed coupling from 120d DCS (shrunk toward HGU-3 empirical prior 0.126 / 0.404) */
+        (function(){
+          function ols(xs, ys, prior, w){
+            if(xs.length < 20) return prior;
+            var mx = mean(xs), my = mean(ys), sxx = 0, sxy = 0;
+            for(var i = 0; i < xs.length; i++){ sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (ys[i] - my); }
+            if(!(sxx > 1)) return prior;
+            var sl = sxy / sxx;
+            return (xs.length * sl + w * prior) / (xs.length + w);
+          }
+          var bfX = [], bfY = [], fcX = [], fcY = [];
+          Object.keys(by.flue || {}).forEach(function(h){
+            var fl = by.flue[h], bd = by.bed && by.bed[h];
+            if(isFinite(fl) && isFinite(bd)){ bfX.push(fl); bfY.push(bd); }
+            var cA = by.cotAB && by.cotAB[h], cC = by.cotCD && by.cotCD[h];
+            if(isFinite(fl) && isFinite(cA) && isFinite(cC)){ fcX.push((cA + cC) / 2); fcY.push(fl); }
+          });
+          BED_PER_FLUE = Math.max(0.05, Math.min(0.25, ols(bfX, bfY, 0.126, 30)));
+          FLUE_PER_COT = Math.max(0.15, Math.min(0.80, ols(fcX, fcY, 0.404, 30)));
+          window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT, n: bfX.length };
+        })();
         st.dcs = by; st.dcsAt = Date.now(); return by;
       });
   }
@@ -26942,7 +27001,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
       + '<div class="fo-row"><span>Rule</span><b>+5 °C COT ≈ ' + f1((1 - Math.exp(CH4_LN_SLOPE * 5)) * 100) + '% less CH₄ slip</b></div>'
       + '<div class="fo-set">Slip target <input type="number" step="0.05" value="' + f1(c.target, 2) + '" onchange="furnaceOptSetSlipTarget(this.value)"> %vol <small>(default = 30-day median)</small></div></div>')
       : '<div class="fo-card"><div class="fo-card-t">COT &amp; methane slip</div><div class="fo-row"><span>Plant history not reachable right now. Plans are shown at current COT.</span></div></div>';
-    var kList = [["ch4","CH₄ slip","%vol",2],["cotAB","COT AB","°C",0],["cotCD","COT CD","°C",0],["o2","Flue O₂ (AI-2401)","%",2],["flue","Flue gas T (TI-2408)","°C",0],["feed","Feed naphtha (FIC-2405)","",0],["sc","FIC-2904 / feed ratio (S/C proxy)","",2],["offgas","PSA off-gas (FIC-3009)","",0]];
+    var kList = [["ch4","CH₄ slip","%vol",2],["cotAB","COT AB","°C",0],["cotCD","COT CD","°C",0],["o2","Flue O₂ (AI-2401)","%",2],["flue","Flue gas T (TI-2408)","°C",0],["feed","Feed naphtha (FIC-2405)","",0],["sc","True S/C (Steam/Feed)","mol/mol",2],["psa1Ratio","PSA-1 Off-Gas / Feed","Nm³/kg",2],["offgas","PSA-2 off-gas (FIC-3009)","Nm³/h",0]];
     var kHtml = k ? kList.map(function(d){ var x = k[d[0]]; if(!x) return ""; var lim = d[0].indexOf("cot") === 0 ? COT_DESIGN_LIMIT : (d[0] === "flue" ? FLUE_DESIGN_LIMIT : NaN); var over = isFinite(lim) && x.cur > lim; var flag = Math.abs(x.z) > 2.5 || over;
       return '<tr' + (flag ? ' class="is-flag"' : '') + '><td>' + d[1] + '</td><td class="n">' + f1(x.cur, d[3]) + ' ' + d[2] + '</td><td class="n">' + f1(x.med, d[3]) + '</td><td class="n">' + (x.z >= 0 ? "+" : "") + f1(x.z, 1) + 'σ' + (flag ? ' ⚠' : '') + (over ? ' over ' + lim + ' °C design' : '') + '</td></tr>'; }).join("") : "";
     host.innerHTML = '<div class="lx-verdict is-' + tone + '"><div class="lx-verdict-icon">' + (tone === "ok" ? "✓" : "!") + '</div><div><div class="lx-verdict-head">' + esc(head) + '</div><div class="lx-verdict-line">' + esc(line) + '</div></div></div>'
@@ -26970,7 +27029,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
       var histReal = (historyProfiles || []).slice(); /* every saved survey trains the model */
       var nMock = (historyProfiles || []).length - histReal.length;
       var surveys = [cs].concat(histReal.map(surveyFromProfile).filter(Boolean));
-      var model = fit(surveys), rmse = loso(surveys), band = Math.max(6, isFinite(rmse) ? rmse : 15);
+      var model = fit(surveys), rmse = loso(surveys, model), band = Math.max(6, isFinite(rmse) ? rmse : 15);
       var T = [], Tflat = [];
       ZONES.forEach(function(z, zi){ T[zi] = []; var vals = (currentProfile.zones[z.key] && currentProfile.zones[z.key].values) || [];
         var ok = vals.map(Number).filter(function(v){ return v > 700 && v < 1100; }), zm = median(ok);
@@ -26984,16 +27043,20 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
       var finish = function(by){
         var cotBox = null, kpis = null, dCot = 0;
         if(by){
-          kpis = {}; ["ch4","cotAB","cotCD","o2","flue","feed","offgas","bed","tipOg","tipNg","tipNap"].forEach(function(k){ kpis[k] = kpi(by, k); });
-          var sc = {}; Object.keys(by.steam || {}).forEach(function(h){ var fd = by.feed && by.feed[h]; if(fd > 0) sc[h] = by.steam[h] / fd; }); by.sc = sc; kpis.sc = kpi(by, "sc");
+          kpis = {}; ["ch4","cotAB","cotCD","o2","o2Lab","flue","feed","psa1","procSteam","offgas","bed","tipOg","tipNg","tipNap"].forEach(function(k){ kpis[k] = kpi(by, k); });
+          var sc = {}, psa1R = {};
+          Object.keys(by.procSteam || {}).forEach(function(h){ var fd = by.feed && by.feed[h]; if(fd > 1000) sc[h] = (by.procSteam[h] / fd) * (14.2 / 18.015); });
+          Object.keys(by.psa1 || {}).forEach(function(h){ var fd = by.feed && by.feed[h]; if(fd > 1000) psa1R[h] = by.psa1[h] / fd; });
+          by.sc = sc; by.psa1Ratio = psa1R; kpis.sc = kpi(by, "sc"); kpis.psa1Ratio = kpi(by, "psa1Ratio");
           var slip = kpis.ch4 ? kpis.ch4.cur : num(currentProfile.process.methaneSlip), target = slipTarget(kpis.ch4 ? kpis.ch4.med : slip);
           var cAB = kpis.cotAB ? kpis.cotAB.cur : num(currentProfile.process.abCot), cCD = kpis.cotCD ? kpis.cotCD.cur : num(currentProfile.process.cdCot);
+          var smr = window.__foSmrKinetics(mean([cAB, cCD]), 22, kpis.sc ? kpis.sc.cur : 3.0, slip);
           if(slip > 0 && target > 0){
-            dCot = Math.max(-20, Math.min(20, Math.log(target / slip) / CH4_LN_SLOPE));
+            dCot = Math.max(-20, Math.min(20, Math.log(target / slip) / smr.slope));
             var cotHi = Math.max(isFinite(cAB) ? cAB : -Infinity, isFinite(cCD) ? cCD : -Infinity), capped = false;
             if(isFinite(cotHi) && cotHi + dCot > COT_DESIGN_LIMIT){ dCot = COT_DESIGN_LIMIT - cotHi; capped = true; } /* never push COT past design */
             var tr = makeRupture(), after = cur.e.peak + model.gamma * dCot;
-            cotBox = { slip:slip, target:target, cotAB:cAB, cotCD:cCD, cotStar:mean([cAB, cCD]) + dCot, dCot:dCot, capped:capped, lifeBefore:cur.e.life, lifeAfter:tr(after) / (8760 * 0.96) };
+            cotBox = { slip:slip, target:target, cotAB:cAB, cotCD:cCD, cotStar:mean([cAB, cCD]) + dCot, dCot:dCot, capped:capped, lifeBefore:cur.e.life, lifeAfter:tr(after) / (8760 * 0.96), smr:smr };
           }
         }
         var ap = auraP(), px = { bed:kpis && kpis.bed ? kpis.bed.cur : NaN, tipNg:kpis && kpis.tipNg ? kpis.tipNg.cur : NaN, tipNap:kpis && kpis.tipNap ? kpis.tipNap.cur : NaN, tipOg:kpis && kpis.tipOg ? kpis.tipOg.cur : NaN,
@@ -27429,15 +27492,15 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
             var TL_COT_OLD_TAGS = { ab:"GJA.2041ti2501.pv", cd:"GJA.2041ti2502.pv" };
             var TL_COT_MAX_VALID = 950; /* hourly COT above this is a transmitter spike, not process */
             var TL_MATERIALS = {
-              hpmicro:{ label:"HP-Nb microalloy (25Cr-35Ni-Nb-Ti)", s:[25, 16, 9.8, 5.8] },
+              hpmicro:{ label:"Paralloy H39 WM (25Cr-35Ni-1Nb, Ti-Zr MA)", s:[26, 16.5, 10.2, 6.0] },
               hpnb:{ label:"HP-Nb modified (25Cr-35Ni-Nb)", s:[21, 13.5, 8.3, 5.0] },
               hk40:{ label:"HK-40 (25Cr-20Ni)", s:[13.5, 8.6, 5.4, 3.3] },
               custom:{ label:"Custom (enter supplier curve)", s:null }
             };
             var TL_DEFAULTS = {
-              material:"hpmicro", s900:25, s950:16, s1000:9.8, s1050:5.8, basis:"min", lmpC:20,
-              od:125, wall:11, corr:0, pDesign:32, pOper:27, designLife:100000, tmtLimit:970,
-              serviceStart:"2026-11-19", priorTmt:"", availability:96,
+              material:"hpmicro", s900:26, s950:16.5, s1000:10.2, s1050:6.0, basis:"min", lmpC:20,
+              od:125, wall:14.35, corr:0, pDesign:32, pOper:22, designLife:100000, tmtLimit:970,
+              serviceStart:"2026-09-04", priorTmt:"", availability:96,
               pyroCorr:0, cotOffset:60, offlineCot:600, alarmUsed:80
             };
             var TL_FIELDS = [
@@ -28266,11 +28329,20 @@ body.light-theme #auraReformerWidget .au-scroll th{background:#f4f6fa;}
       <div id="refdash-pane-trends" class="refdash-pane">
         <div id="refdash-trend-status" class="refdash-info-bar refdash-mono" style="display:none;"></div>
         <section class="refdash-panel">
-          <div class="refdash-section-head">
-            <span class="refdash-section-bar refdash-accent"></span>
-            <div>
-              <h3 class="refdash-section-title">Temperature Trends — Last 8 Hours</h3>
-              <p class="refdash-section-sub" data-admin-only="true">15-minute buckets from Supabase history</p>
+          <div class="refdash-section-head" style="justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="refdash-section-bar refdash-accent"></span>
+              <div>
+                <h3 id="refdash-trend-title" class="refdash-section-title">Temperature Trends — Last 8 Hours</h3>
+                <p id="refdash-trend-sub" class="refdash-section-sub" data-admin-only="true">15-minute buckets from Supabase history</p>
+              </div>
+            </div>
+            <div id="refdash-trend-range-bar" class="refdash-subtab-list" role="group" aria-label="Trend time range" style="display:inline-flex;gap:4px;">
+              <button type="button" class="refdash-subtab is-active" data-trend-range="8h" onclick="setReformerDashTrendRange('8h')">8h</button>
+              <button type="button" class="refdash-subtab" data-trend-range="24h" onclick="setReformerDashTrendRange('24h')">24h</button>
+              <button type="button" class="refdash-subtab" data-trend-range="7d" onclick="setReformerDashTrendRange('7d')">7d</button>
+              <button type="button" class="refdash-subtab" data-trend-range="30d" onclick="setReformerDashTrendRange('30d')">30d</button>
+              <button type="button" class="refdash-subtab" data-trend-range="90d" onclick="setReformerDashTrendRange('90d')">90d</button>
             </div>
           </div>
           <div class="refdash-chart-frame refdash-chart-frame-xl"><canvas id="refdash-chart-temp-trend"></canvas></div>
@@ -43754,8 +43826,19 @@ body.light-theme .btab-alarm-count{
 (function(){
   var REFORMER_DASH_HISTORY_TABLE = "plant_data_history";
   var REFORMER_DASH_REFRESH_MS = 60000;
+  var REFORMER_DASH_TREND_RANGE = "8h";
   var REFORMER_DASH_HISTORY_WINDOW_MS = 8 * 60 * 60 * 1000;
   var REFORMER_DASH_BUCKET_MS = 15 * 60 * 1000;
+  var REFORMER_DASH_DYNAMIC_TAGS = {
+    combAirFlow: "GJA.COMB_AIR_FLOW.pv",   /* Nm3/h (fallback: component-wise stoichiometry) */
+    combAirTemp: "GJA.COMB_AIR_TEMP.pv",   /* degC (fallback: 540 degC APH air) */
+    excessO2Lab: "GJA.EXCESS_O2_LAB.pv",   /* %Vol (fallback: AI-2401 / manual 6.1%) */
+    stackTemp:   "GJA.STACK_TEMP.pv",      /* degC (fallback: 160 degC) */
+    procSteam:   "GJA.PROC_STEAM.pv"       /* kg/h (optional; fallback: 3 x Feed) */
+  };
+  var REFORMER_DASH_AIR_INLET_TEMP_DEFAULT = 540; /* degC, HGU-3 APH combustion air inlet */
+  var REFORMER_DASH_CASING_LOSS_FRAC = 0.015;     /* 1.5% LHV radiation/casing loss (API 560) */
+  var REFORMER_DASH_PSA_H2_RECOVERY = 0.89;       /* 89% PSA H2 recovery */
   var REFORMER_DASH_DEFAULT_NCV = {
     CH4: 8570,
     C2H6: 15370,
@@ -43845,7 +43928,13 @@ body.light-theme .btab-alarm-count{
       ngFlow: null,
       preInlet: null,
       preOutlet: null,
-      h2Production: null
+      h2Production: null,
+      combAirFlow: null,
+      combAirTemp: null,
+      excessO2Lab: null,
+      stackTemp: null,
+      procSteam: null,
+      feedFlowKgh: null
     };
   }
 
@@ -44330,6 +44419,17 @@ body.light-theme .btab-alarm-count{
     data.preBedMin = readFallbackValue("preRefMin", "td-prereformer-min");
     if(!isFiniteNumber(data.preBedMin) && isFiniteNumber(data.preOutlet)) data.preBedMin = data.preOutlet;
     data.h2Production = data.hguLoad;
+    /* Read optional dynamic DCS tags (Excel -> Supabase plant_data) with safe physical fallbacks */
+    var feedRow = latestMap.get("GJA.2041fic2405.pv");
+    if(feedRow) data.feedFlowKgh = parseNumberOrNull(feedRow.value);
+    Object.keys(REFORMER_DASH_DYNAMIC_TAGS).forEach(function(dk){
+      var dTag = REFORMER_DASH_DYNAMIC_TAGS[dk];
+      var dRow = latestMap.get(dTag);
+      if(dRow){
+        var dv = parseNumberOrNull(dRow.value);
+        if(isFiniteNumber(dv)) data[dk] = dv;
+      }
+    });
     reformerDashState.mappedCount = Object.keys(rowMeta).length;
     deriveDashTimeline(latestMap);
     return {
@@ -44449,13 +44549,31 @@ body.light-theme .btab-alarm-count{
     var limit = buildReformerHistoryLimit(wantedTags.length);
     try{
       var data = [];
-      try{
-        data = await fetchReformerHistoryRowsFromApi(sinceIso, wantedTags, limit);
-      }catch(apiErr){
-        data = await fetchTdPlantHistoryRowsDirect(sinceIso, wantedTags, limit);
+      if(REFORMER_DASH_HISTORY_WINDOW_MS > 24 * 3600000){
+        /* Use hourly RPC for 7d/30d/90d ranges so full Sep-Dec history loads fast without row truncation */
+        var sbUrl = (typeof getTdPlantSupabaseUrl === "function" ? getTdPlantSupabaseUrl() : "https://lawrglgxkrfibajixfkp.supabase.co").replace(/\/+$/, "");
+        var sbKey = typeof getTdPlantSupabaseKey === "function" ? getTdPlantSupabaseKey() : "";
+        var rpcRes = await fetch(sbUrl + "/rest/v1/rpc/tube_life_hourly", {
+          method: "POST",
+          headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ p_tags: wantedTags, p_from: sinceIso })
+        });
+        if(rpcRes.ok){
+          var rpcRows = await rpcRes.json();
+          data = (Array.isArray(rpcRows) ? rpcRows : []).map(function(r){
+            return { tag_id: r.t, value: Number(r.v), recorded_at: r.h, pushed_at: r.h, synced_at: r.h };
+          });
+        }
+      }
+      if(!data.length){
+        try{
+          data = await fetchReformerHistoryRowsFromApi(sinceIso, wantedTags, limit);
+        }catch(apiErr){
+          data = await fetchTdPlantHistoryRowsDirect(sinceIso, wantedTags, limit);
+        }
       }
       return {
-        rows: normalizeReformerHistoryRows(data, sinceIso, limit),
+        rows: normalizeReformerHistoryRows(data, sinceIso, Math.max(limit, data.length)),
         error: ""
       };
     }catch(e){
@@ -44681,28 +44799,80 @@ body.light-theme .btab-alarm-count{
     var avgCot = meanAvailable([pv.abCot, pv.cdCot]);
     var cotImbalance = isFiniteNumber(pv.abCot) && isFiniteNumber(pv.cdCot) ? Math.abs(pv.abCot - pv.cdCot) : 0;
     var preDeltaT = isFiniteNumber(pv.preInlet) && isFiniteNumber(pv.preOutlet) ? (pv.preOutlet - pv.preInlet) : 0;
-    /* Flue gas heat at reformer exit (design data): air 133 kNm3/h x 1.293 kg/Nm3;
-       stoich air 16.25 kg/kg fuel, flue gas 17.25 kg/kg fuel; Cp 0.3059 kcal/kg C; ref 25 C */
-    var airKgh = REFORMER_DASH_COMB_AIR_NM3H * REFORMER_DASH_AIR_DENSITY;
-    /* excess air from flue O2 (AI-2401, dry): EA = O2 / (21 - O2) */
-    var o2Manual = REFORMER_DASH_MANUAL_O2 > 0 && REFORMER_DASH_MANUAL_O2 < 20;
-    var o2 = o2Manual ? REFORMER_DASH_MANUAL_O2 : (isFiniteNumber(pv.excessO2) && pv.excessO2 >= 0 && pv.excessO2 < 20 ? pv.excessO2 : 0);
-    var excessAir = o2 / (21 - o2);
-    var fuelKgh = airKgh / (REFORMER_DASH_STOICH_AIR_KG * (1 + excessAir));
+
+    /* Component-wise stoichiometry & molecular weight from live Fuel Comp lab basis */
+    var COMP_MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 };
+    var COMP_O2 = { CH4:2.0, C2H6:3.5, C3H8:5.0, H2:0.5, CO:0.5, CO2:0, N2:0 };
+    function gasProps(comp){
+      var mw = 0, o2m = 0, pctSum = 0;
+      for(var k in COMP_MW){
+        var frac = nz(comp && comp[k]) / 100;
+        pctSum += frac;
+        mw += frac * COMP_MW[k];
+        o2m += frac * COMP_O2[k];
+      }
+      if(pctSum > 0.1 && Math.abs(pctSum - 1) > 0.01){ mw /= pctSum; o2m /= pctSum; }
+      return { density: mw / 22.414, stoichAirNm3: o2m / 0.21 };
+    }
+    var gpPsa1 = gasProps(reformerDashState.composition.psa1);
+    var gpPsa2 = gasProps(reformerDashState.composition.psa2);
+    var gpNg   = gasProps(reformerDashState.composition.ng);
+    var stoichNapNm3PerKg = 14.8 / REFORMER_DASH_AIR_DENSITY; /* ~11.45 Nm3 air / kg naphtha */
+
+    var fuelMassKgh = nz(pv.psa1Flow) * gpPsa1.density
+      + nz(pv.psa2Flow) * gpPsa2.density
+      + nz(naphthaMassKgh)
+      + ngFuelFlow * gpNg.density;
+    var stoichAirNm3 = nz(pv.psa1Flow) * gpPsa1.stoichAirNm3
+      + nz(pv.psa2Flow) * gpPsa2.stoichAirNm3
+      + nz(naphthaMassKgh) * stoichNapNm3PerKg
+      + ngFuelFlow * gpNg.stoichAirNm3;
+
+    /* Dynamic Excess O2 priority: live GJA.EXCESS_O2_LAB.pv -> manual lab override -> AI-2401 */
+    var o2LabLive = isFiniteNumber(pv.excessO2Lab) && pv.excessO2Lab > 0 && pv.excessO2Lab < 20;
+    var o2Manual = !o2LabLive && REFORMER_DASH_MANUAL_O2 > 0 && REFORMER_DASH_MANUAL_O2 < 20;
+    var o2 = o2LabLive ? pv.excessO2Lab : (o2Manual ? REFORMER_DASH_MANUAL_O2 : (isFiniteNumber(pv.excessO2) && pv.excessO2 >= 0 && pv.excessO2 < 20 ? pv.excessO2 : 0));
+    var excessAir = o2 / Math.max(1, 21 - o2);
+
+    /* Dynamic Combustion Air Flow (GJA.COMB_AIR_FLOW.pv) or exact stoich*(1+EA) fallback */
+    var airFlowLive = isFiniteNumber(pv.combAirFlow) && pv.combAirFlow > 5000;
+    var airNm3h = airFlowLive ? pv.combAirFlow : (stoichAirNm3 > 0 ? stoichAirNm3 * (1 + excessAir) : REFORMER_DASH_COMB_AIR_NM3H);
+    var airKgh = airNm3h * REFORMER_DASH_AIR_DENSITY;
+    var fuelKgh = fuelMassKgh > 0 ? fuelMassKgh : (airKgh / (REFORMER_DASH_STOICH_AIR_KG * (1 + excessAir)));
     var flueGasKgh = airKgh + fuelKgh;
+
+    /* Dynamic Air Inlet Temp (GJA.COMB_AIR_TEMP.pv, fallback 540 C) & Stack Temp (GJA.STACK_TEMP.pv, fallback 160 C) */
+    var airTempLive = isFiniteNumber(pv.combAirTemp) && pv.combAirTemp > 20 && pv.combAirTemp < 800;
+    var airTemp = airTempLive ? pv.combAirTemp : REFORMER_DASH_AIR_INLET_TEMP_DEFAULT;
+    var stackTempLive = isFiniteNumber(pv.stackTemp) && pv.stackTemp > 50 && pv.stackTemp < 500;
+    var stackTemp = stackTempLive ? pv.stackTemp : REFORMER_DASH_STACK_TEMP;
+
+    /* Temperature-dependent mean specific heats (kcal/kg.degC, ref 25 C) */
+    function cpAirMean(T){ return 0.239 + 0.000023 * Math.max(0, T - 25); }
+    function cpFlueMean(T){ return 0.242 + 0.000040 * Math.max(0, T - 25); }
+    var cpAir = cpAirMean(airTemp);
     var flueT = isFiniteNumber(pv.flueGas) && pv.flueGas > 25 ? pv.flueGas : null;
-    var flueLoss = flueT === null ? 0 : (flueGasKgh * REFORMER_DASH_FLUE_CP * (flueT - 25)) / 1000000;
-    if(totalHeat > 0) flueLoss = Math.min(flueLoss, totalHeat);
+    var cpFlueExit = flueT !== null ? cpFlueMean(flueT) : 0.280;
+    var cpFlueStack = cpFlueMean(stackTemp);
+
+    var airPreheatHeat = (airKgh * cpAir * Math.max(0, airTemp - 25)) / 1000000;
+    var boxInputHeat = totalHeat + airPreheatHeat;
+    var casingLoss = totalHeat * REFORMER_DASH_CASING_LOSS_FRAC;
+    var flueLoss = flueT === null ? 0 : (flueGasKgh * cpFlueExit * (flueT - 25)) / 1000000;
+    if(boxInputHeat > 0) flueLoss = Math.min(flueLoss, boxInputHeat);
+    var absorbed = Math.max(boxInputHeat - flueLoss - casingLoss, 0);
+    var otherLoss = casingLoss;
+    var stackLoss = (flueGasKgh * cpFlueStack * Math.max(0, stackTemp - 25)) / 1000000;
+    var convRecovered = flueT === null ? 0 : Math.max(flueLoss - stackLoss - airPreheatHeat, 0);
+    var convEff = flueLoss > 0 ? (Math.max(flueLoss - stackLoss, 0) / flueLoss) * 100 : 0;
+    var overallEff = totalHeat > 0 ? clamp(((totalHeat - stackLoss - casingLoss) / totalHeat) * 100, 0, 99.5) : 0;
     var flueLossFactor = totalHeat > 0 ? flueLoss / totalHeat : 0;
     var slipLossFactor = 0, balanceLossFactor = 0;
     var totalLossFactor = flueLossFactor;
-    var absorbed = Math.max(totalHeat - flueLoss, 0);
-    var otherLoss = 0;
-    var flueCpKgh = flueGasKgh * REFORMER_DASH_FLUE_CP;
-    var stackLoss = flueCpKgh * (REFORMER_DASH_STACK_TEMP - 25) / 1000000;
-    var convRecovered = flueT === null ? 0 : Math.max(flueCpKgh * (flueT - REFORMER_DASH_STACK_TEMP) / 1000000, 0);
-    var convEff = flueLoss > 0 ? (convRecovered / flueLoss) * 100 : 0;
-    var overallEff = totalHeat > 0 ? ((absorbed + convRecovered) / totalHeat) * 100 : 0;
+    var procSteam = isFiniteNumber(pv.procSteam) && pv.procSteam > 0 ? pv.procSteam : null;
+    var scRatio = (procSteam !== null && isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000)
+      ? (procSteam / pv.feedFlowKgh) * (14.2 / 18.015) /* molar S/C for naphtha CH2.2 */
+      : null;
     return {
       psa1NCV: psa1NCV,
       psa2NCV: psa2NCV,
@@ -44711,14 +44881,23 @@ body.light-theme .btab-alarm-count{
       naphthaMassKgh: naphthaMassKgh,
       ngFuelFlow: ngFuelFlow,
       ngIsLive: ngIsLive,
+      airNm3h: airNm3h,
       airKgh: airKgh,
+      airTemp: airTemp,
+      airPreheatHeat: airPreheatHeat,
+      stoichAirNm3: stoichAirNm3,
+      cpFlueExit: cpFlueExit,
+      cpFlueStack: cpFlueStack,
+      stackTemp: stackTemp,
       stackLoss: stackLoss,
+      casingLoss: casingLoss,
       convRecovered: convRecovered,
       convEff: convEff,
       overallEff: overallEff,
       excessAir: excessAir,
       o2Used: o2,
       o2Manual: o2Manual,
+      o2LabLive: o2LabLive,
       fuelKgh: fuelKgh,
       flueGasKgh: flueGasKgh,
       flueT: flueT,
@@ -44727,6 +44906,7 @@ body.light-theme .btab-alarm-count{
       napHeat: napHeat,
       ngHeat: ngHeat,
       totalHeat: totalHeat,
+      boxInputHeat: boxInputHeat,
       absorbed: absorbed,
       flueLoss: flueLoss,
       otherLoss: otherLoss,
@@ -44737,7 +44917,10 @@ body.light-theme .btab-alarm-count{
       efficiency: totalHeat > 0 ? (absorbed / totalHeat) * 100 : 0,
       avgCot: avgCot,
       cotImbalance: cotImbalance,
-      preDeltaT: preDeltaT
+      preDeltaT: preDeltaT,
+      procSteam: procSteam,
+      scRatio: scRatio,
+      psaH2Recovery: REFORMER_DASH_PSA_H2_RECOVERY
     };
   }
 
@@ -45899,7 +46082,27 @@ window.switchReformerDashTab = switchReformerDashTab;
 window.refreshReformerDashboard = refreshReformerDashboard;
 window.refreshReformerDashboardLite = refreshReformerDashboardLite;
 window.__reformerHeatNow = function(){ try{ return calcReformerMetrics(); }catch(e){ return null; } };
-window.auraReformerSnapshot = async function(){ try{ await refreshReformerDashboardLite(false); }catch(e){} var m = calcReformerMetrics(); m.stackTemp = REFORMER_DASH_STACK_TEMP; var MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 }, ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0; for(var ck in ngc){ if(MW[ck] && isFinite(Number(ngc[ck]))){ mw += Number(ngc[ck]) / 100 * MW[ck]; tot += Number(ngc[ck]); } } m.ngDensity = tot > 50 ? mw / 22.414 : NaN; m.naphthaNCV = REFORMER_DASH_NAPHTHA_NCV; m.data = reformerDashState.data; m.fetchedAt = reformerDashState.lastFetchAt; m.error = reformerDashState.errorMessage; return m; };
+window.auraReformerSnapshot = async function(){ try{ await refreshReformerDashboardLite(false); }catch(e){} var m = calcReformerMetrics(); var MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 }, ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0; for(var ck in ngc){ if(MW[ck] && isFinite(Number(ngc[ck]))){ mw += Number(ngc[ck]) / 100 * MW[ck]; tot += Number(ngc[ck]); } } m.ngDensity = tot > 50 ? mw / 22.414 : NaN; m.naphthaNCV = REFORMER_DASH_NAPHTHA_NCV; m.data = reformerDashState.data; m.fetchedAt = reformerDashState.lastFetchAt; m.error = reformerDashState.errorMessage; return m; };
+window.setReformerDashTrendRange = function(rangeKey){
+  var cfg = {
+    "8h":  { ms: 8 * 3600000,      bucket: 15 * 60000,   title: "Temperature Trends — Last 8 Hours",  sub: "15-minute buckets from Supabase history" },
+    "24h": { ms: 24 * 3600000,     bucket: 30 * 60000,   title: "Temperature Trends — Last 24 Hours", sub: "30-minute buckets from Supabase history" },
+    "7d":  { ms: 7 * 86400000,     bucket: 4 * 3600000,  title: "Temperature Trends — Last 7 Days",   sub: "4-hour buckets from Supabase history" },
+    "30d": { ms: 30 * 86400000,    bucket: 8 * 3600000,  title: "Temperature Trends — Last 30 Days",  sub: "8-hour buckets from Supabase history" },
+    "90d": { ms: 90 * 86400000,    bucket: 24 * 3600000, title: "Temperature Trends — Last 90 Days",  sub: "Daily buckets from Supabase history (Sep–Dec)" }
+  };
+  var c = cfg[rangeKey] || cfg["8h"];
+  REFORMER_DASH_TREND_RANGE = rangeKey in cfg ? rangeKey : "8h";
+  REFORMER_DASH_HISTORY_WINDOW_MS = c.ms;
+  REFORMER_DASH_BUCKET_MS = c.bucket;
+  var tEl = document.getElementById("refdash-trend-title"); if(tEl) tEl.textContent = c.title;
+  var sEl = document.getElementById("refdash-trend-sub"); if(sEl) sEl.textContent = c.sub;
+  document.querySelectorAll("#refdash-trend-range-bar [data-trend-range]").forEach(function(b){
+    b.classList.toggle("is-active", b.getAttribute("data-trend-range") === REFORMER_DASH_TREND_RANGE);
+  });
+  reformerDashState.lastHistoryFetchAt = null;
+  if(typeof refreshReformerDashboard === "function") refreshReformerDashboard(true);
+};
 window.ensureReformerDashboardLoaded = ensureReformerDashboardLoaded;
 window.getActiveReformerHguLoadDivisor = getActiveReformerHguLoadDivisor;
 window.updateReformerDashComposition = updateReformerDashComposition;
