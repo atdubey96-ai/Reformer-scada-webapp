@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v110";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2486,7 +2486,7 @@
       var pl = fo && fo.plans ? fo.plans[fo.bestIdx || 0] : null, kp = (fo && fo.kpis) || {};
       if(!fo || !pl){ set("auraPrescriptionSummary", '<div class="au-notes">No saved TST survey could be read. Save a TST survey, then press Run.</div>'); if(btn) btn.disabled = false; status("No TST survey"); if(window.__auraRunDone) window.__auraRunDone(null); return; }
       if(fo.emptySurvey){
-        var eRec = { v:2, model:"scada-burner-v109", limit:LIM, rsCash:0, parts:{feed:0,fuel:0,air:0}, lifeValue:0, cot:{a0:NaN,c0:NaN,a1:NaN,c1:NaN}, o2:{from:NaN,to:NaN}, askMoves:[], askText:"No TST readings recorded", peak0:NaN, peak1:NaN, slip0:NaN, slip1:NaN, feed0:NaN, dcs:false, burners:fo.burnersRecorded ? "rec" : "nr", lifeShift:{ actualHrs:NaN, planHrs:NaN, remYears:NaN } };
+        var eRec = { v:2, model:MODEL_VER, limit:LIM, rsCash:0, parts:{feed:0,fuel:0,air:0}, lifeValue:0, cot:{a0:NaN,c0:NaN,a1:NaN,c1:NaN}, o2:{from:NaN,to:NaN}, askMoves:[], askText:"No TST readings recorded", peak0:NaN, peak1:NaN, slip0:NaN, slip1:NaN, feed0:NaN, dcs:false, burners:fo.burnersRecorded ? "rec" : "nr", lifeShift:{ actualHrs:NaN, planHrs:NaN, remYears:NaN } };
         window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:0, plan:{}, v2:eRec, isHist:isHist };
         if(btn) btn.disabled = false;
         if(window.__auraRunDone) window.__auraRunDone(window.__auraLastRun);
@@ -2543,7 +2543,7 @@
          redistribution over the common headers) at the furnace's fired heat, divided by the fuel needed per °C COT in one chamber */
       (function(){ var q0 = pl.p.sideQ0, q1 = pl.p.sideQ1, perC = per1.fuelGcal > 0 ? per1.fuelGcal / 2 : NaN, QT = live && m.totalHeat > 0 ? m.totalHeat : NaN;
         if(q0 && q1 && q0.AB + q0.CD > 0 && isFinite(perC) && isFinite(QT)) ["AB","CD"].forEach(function(sd){ var c0 = pl.p.sideQc0 || q0, c1 = pl.p.sideQc1 || q1, dq = (c1[sd] - c0[sd]) / (q0.AB + q0.CD) * QT; /* row-weighted: firing on the lower (outlet) rows moves COT most */ burn[sd] = Math.max(-8, Math.min(8, 0.35 * dq / perC)); }); /* 0.35: only part of a chamber's shifted heat reaches its own outlet (shared flue, radiant cross-talk); cap ±8 °C per chamber */
-        var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0 - gc) > 0){ var k = Math.max(0, (11.4 * Math.sign(g0) - gc) / (g0 - gc)); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C */
+        var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0) > Math.abs(gc) && Math.abs(g0 - gc) > 0){ var k = Math.max(0, Math.min(1, (11.4 * Math.sign(g0) - gc) / (g0 - gc))); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C; never amplify burn when |gc| already > 12 */
         burn.AB = Math.round(burn.AB); burn.CD = Math.round(burn.CD); })();
       var gap = (cot.AB + burn.AB) - (cot.CD + burn.CD); /* gap left after the burner moves */
       if(!why.AB && !why.CD && isFinite(gap) && Math.abs(gap) >= 6){
@@ -2552,21 +2552,27 @@
         notes.push("COT gap AB/CD after the burner moves " + f(Math.abs(gap), 0) + " °C: with one common fuel controller it can only be closed by burner openings (more firing on " + cool + ", less on " + hot + ")" + (x >= 1 ? "; " + cool + " tubes have about " + f(x * g, 0) + " °C room for it." : "; the " + cool + " tubes have no room now."));
       }
       window.__auraEcon = { per1:per1, rsPerGcal:rsPerGcal, feedNow:feedNow, slip0:slip0 };
-      /* 3b. CH4 slip: raise COT inside tube-life room (also pays when feed saved > extra fuel); lower it only if that saves money */
+      /* 3b. CH4 slip: raise COT only when it pays net cash AND fits inside tube-life room (step <= 6 °C/shift); lower it only if that saves money */
       var cb = fo.cotBox, bedPlan = isFinite(pl.p.bed) ? pl.p.bed : (kp.bed ? kp.bed.cur : NaN), BEDF = (window.__foBedFit && isFinite(window.__foBedFit.bedf)) ? window.__foBedFit.bedf : 0.051;
-      if(cb && isFinite(cb.dCot) && !why.AB && !why.CD && (cb.dCot >= 1 || cotPays)){
-        var room0 = roomF();
-        var up0 = Math.floor(Math.min(cotPays ? 6 : cb.dCot, room0)); /* one step per shift: next survey confirms TST before the next step */
-        if(up0 >= 1){ addF(up0); } else notes.push("COT rise held: it would shorten tube life (higher priority)" + (cotPays ? ", although each +1 °C would save ₹ " + f(per1.net, 0) + "/h net." : "."));
-      } else if(cb && isFinite(cb.dCot) && !why.AB && !why.CD){
-        if(cb.dCot >= 1){
-          var room = roomF();
-          var up = Math.floor(Math.min(cb.dCot, room));
-          if(up >= 1){ addF(up); } else notes.push("COT rise for CH₄ slip held: it would shorten tube life (higher priority).");
+      if(cb && isFinite(cb.dCot) && !why.AB && !why.CD){
+        if(cb.dCot >= 1 || cotPays){
+          if(!cotPays){
+            notes.push("COT rise skipped: each +1 °C would lose ₹ " + f(-per1.net, 0) + "/h (fuel + off-gas cost > naphtha saved).");
+          } else {
+            var room0 = roomF();
+            var tgtUp = cb.dCot >= 1 ? Math.min(6, cb.dCot) : 4;
+            var up0 = Math.floor(Math.min(tgtUp, room0)); /* one step per shift: next survey confirms TST before the next step */
+            if(up0 >= 1){ addF(up0); } else notes.push("COT rise held: it would shorten tube life (higher priority), although each +1 °C would save ₹ " + f(per1.net, 0) + "/h net.");
+          }
         } else if(cb.dCot <= -1){
-          var dn = Math.ceil(Math.max(cb.dCot, -8));
-          if(isFinite(bedPlan) && bedPlan + BEDF * (dn + (burn.AB + burn.CD) / 2) < BEDMIN) notes.push("COT kept: lowering it would cool the pre-reformer bed below " + BEDMIN + " °C.");
-          else { addF(dn); }
+          var ecDn = econ(-1, -1);
+          if(!isFinite(ecDn.net) || ecDn.net >= 0){
+            var dn = Math.ceil(Math.max(cb.dCot, -6));
+            if(isFinite(bedPlan) && bedPlan + BEDF * (dn + (burn.AB + burn.CD) / 2) < BEDMIN) notes.push("COT kept: lowering it would cool the pre-reformer bed below " + BEDMIN + " °C.");
+            else { addF(dn); }
+          } else {
+            notes.push("COT cut skipped: lowering COT would lose ₹ " + f(-ecDn.net, 0) + "/h (extra CH₄ slip > fuel saved).");
+          }
         }
       }
       dc.AB = Math.round(dc.AB); dc.CD = Math.round(dc.CD);
@@ -2708,7 +2714,7 @@
       var advMap = {}; adv.forEach(function(m){ advMap[m.w + m.r + "-" + m.b] = m; });
       var v2Rec = {
         v: 2,
-        model: "scada-burner-v106",
+        model: MODEL_VER,
         limit: LIM,
         rsCash: rsCash,
         parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
@@ -2780,7 +2786,7 @@
       var raw = JSON.parse(localStorage.getItem(LKEY2) || "null");
       if(raw && typeof raw === "object" && raw.rows && typeof raw.rows === "object") return raw;
     }catch(e){}
-    return { ver:2, model:"scada-burner-v106", rebuiltAt:null, rows:{} };
+    return { ver:2, model:MODEL_VER, rebuiltAt:null, rows:{} };
   }
   function ld2Save(o){ try{ localStorage.setItem(LKEY2, JSON.stringify(o)); }catch(e){} }
   function tms(dt){ return typeof window.parseIstMs === "function" ? window.parseIstMs(dt) : Date.parse(String(dt).replace(" ", "T") + "+05:30"); }
@@ -2865,7 +2871,7 @@
       if(!nx){
         verdict = "running";
       } else if(x.dcs === false && !hasBurn){
-        verdict = "no DCS";
+        verdict = x.askText === "No TST readings recorded" ? "no TST" : "no DCS";
       } else if(hasBurn && bCmp.kind === "nr"){
         verdict = "not recorded"; nrCount++;
       } else if(hasBurn){
@@ -2932,7 +2938,7 @@
     var rbBtn = document.getElementById("btnRebuildAuraLedgerV2");
     function setBtn(txt, dis){ if(rbBtn){ rbBtn.disabled = !!dis; rbBtn.textContent = txt; } }
     setBtn("⏳ Rebuilding 0/" + L.length + "…", true);
-    var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), nextRows = Object.assign({}, prevDb.rows || {});
+    var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), prevRows = prevDb.rows || {}, nextRows = {};
     window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true;
     (function next(){
       if(window.__auraLedgerAbort){
@@ -2943,7 +2949,7 @@
       if(i >= L.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
         setBtn("🔄 Rebuild ledger V2", false);
-        ld2Save({ ver:2, model:"scada-burner-v109", rebuiltAt:new Date().toISOString(), rows:nextRows });
+        ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
         return;
       }
@@ -2952,11 +2958,11 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = nextRows[e.dt] || {};
-          nextRows[e.dt] = Object.assign({}, x.v2, { model:"scada-burner-v109", issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
+          var old = prevRows[e.dt] || {};
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
         }
         if(curIdx % 40 === 0){
-          ld2Save({ ver:2, model:"scada-burner-v109", rebuiltAt:null, rows:nextRows });
+          ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         }
         setTimeout(next, 0);
       });
