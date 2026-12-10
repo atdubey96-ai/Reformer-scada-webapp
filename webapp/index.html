@@ -10665,7 +10665,7 @@ async function verifyAdminPortalCredentialServer(empId, password){
         empId: cleanEmpId,
         password: rawPassword
       })
-    }, 5000);
+    }, 8000);
     if(!res || !res.ok) return false;
     var payload = normalizeAdminAuthResponse(await res.json().catch(function(){ return null; }));
     return !!(payload && payload.ok === true && payload.role === "admin");
@@ -28837,7 +28837,7 @@ var alarmLog = [];
    CONSTANTS
 ================================================== */
 const SCADA_PASSWORD = "d06b2c4efe3519e98c052cced2f117599b7771edea220f6b45a4d7b63c8b9ca8"; /* SHA-256 */
-const ADMIN_PORTAL_AUTH_ENDPOINT = "/api/admin-login";
+const ADMIN_PORTAL_AUTH_ENDPOINT = "/api/scada/admin-login";
 const ADMIN_MODE_PIN_HASH = "dc19305e959e6753cbe6ff3e4156aac5fc5cd4e5393cadc06b7ff058ba324e4f";
 const ADMIN_MODE_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const WALL_NAMES     = ["A","B","C","D"];
