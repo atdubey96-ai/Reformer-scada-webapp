@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v111", LIVE_ISSUE_START = "2026-12-10T00:00";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v112", LIVE_ISSUE_START = "2026-09-05T00:00";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2955,8 +2955,8 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = prevRows[e.dt] || {}, keepIssued = !!old.issued && String(e.dt) >= LIVE_ISSUE_START;
-          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? old.issuedAt : null });
+          var old = prevRows[e.dt] || {}, keepIssued = String(e.dt) >= LIVE_ISSUE_START;
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
         if(curIdx % 40 === 0){
           ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
@@ -2971,7 +2971,7 @@
     var L = surveyList().slice().reverse(); if(!L.length) return;
     var db = ld2Load(), curRows = db.rows || {}, validSet = {};
     L.forEach(function(e){ validSet[e.dt] = 1; });
-    var dirty = L.filter(function(e){ var r = curRows[e.dt]; return !r || r.model !== MODEL_VER || (r.issued && String(e.dt) < LIVE_ISSUE_START); });
+    var dirty = L.filter(function(e){ var r = curRows[e.dt], wantIss = String(e.dt) >= LIVE_ISSUE_START; return !r || r.model !== MODEL_VER || (!!r.issued !== wantIss); });
     var hasOrphans = Object.keys(curRows).some(function(k){ return !validSet[k]; });
     if(!dirty.length && !hasOrphans) return;
     if(!dirty.length && hasOrphans){
@@ -2998,8 +2998,8 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger("auto " + curIdx + "/" + dirty.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = curRows[e.dt] || {}, keepIssued = !!old.issued && String(e.dt) >= LIVE_ISSUE_START;
-          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? old.issuedAt : null });
+          var old = curRows[e.dt] || {}, keepIssued = String(e.dt) >= LIVE_ISSUE_START;
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
         if(curIdx % 40 === 0) ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         setTimeout(next, 0);
