@@ -12562,8 +12562,14 @@ function cuboidAiBuildOpeningFingerprint(openingData, hmData){
   };
 }
 
+var __cuboidProfileWeakCache = typeof WeakMap === "function" ? new WeakMap() : null;
 function cuboidAiBuildProfileFromEntry(entry){
   if(!entry) return null;
+  var cacheKey = String(entry.dt || "") + "|" + (entry.burnersRecorded === true ? 1 : 0);
+  if(__cuboidProfileWeakCache){
+    var cached = __cuboidProfileWeakCache.get(entry);
+    if(cached && cached.__cacheKey === cacheKey) return cached;
+  }
   var hmData = getEntryBurnerSnapshot(entry) || cuboidLegendDefaultHmData();
   var openingData = getEntryBurnerOpeningSnapshot(entry, hmData) || buildDefaultBurnerOpeningData(hmData);
   var zones = {};
@@ -12574,7 +12580,8 @@ function cuboidAiBuildProfileFromEntry(entry){
     zone.values = vals;
     zones[meta.key] = zone;
   }
-  return {
+  var built = {
+    __cacheKey: cacheKey,
     entry: entry,
     shift: normalizeTwinCuboidShift(entry.shift || "All"),
     dt: String(entry.dt || ""),
@@ -12595,6 +12602,8 @@ function cuboidAiBuildProfileFromEntry(entry){
     hmData: hmData,
     openingData: openingData
   };
+  if(__cuboidProfileWeakCache) try{ __cuboidProfileWeakCache.set(entry, built); }catch(e){}
+  return built;
 }
 
 function cuboidAiBuildCurrentProfile(snapshot, entry){
@@ -13029,14 +13038,18 @@ function runCuboidAiPrediction(){
   setTimeout(function(){
     if(runToken !== cuboidAiAdvisorState.runToken) return;
 
-    var snapshot = refreshCuboidRenderSnapshot(false) || getCuboidRenderSnapshot(false);
+    var snapshot = window.__auraLedgerRebuilding
+      ? (getCuboidRenderSnapshot(false) || refreshCuboidRenderSnapshot(false))
+      : (refreshCuboidRenderSnapshot(false) || getCuboidRenderSnapshot(false));
     var resolved = cuboidResolveConfiguredTempEntry();
     var entry = resolved && resolved.entry ? resolved.entry : null;
 
     if(!snapshot || (snapshot.heldSelection && !snapshot.entryFound) || !entry){
       cuboidAiSetRunBusy(false);
-      cuboidAiSetStatus("Prediction stopped because no saved TST snapshot is active.", "warn");
-      cuboidAiSetBodyHtml('<div class="stack-ai-empty">No saved TST snapshot is active for the current cuboid view. Pick a saved case or keep the cuboids on the latest saved TST, then run the advisor again.</div>');
+      if(!window.__auraLedgerRebuilding){
+        cuboidAiSetStatus("Prediction stopped because no saved TST snapshot is active.", "warn");
+        cuboidAiSetBodyHtml('<div class="stack-ai-empty">No saved TST snapshot is active for the current cuboid view. Pick a saved case or keep the cuboids on the latest saved TST, then run the advisor again.</div>');
+      } else { try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){} }
       return;
     }
 
@@ -13066,8 +13079,10 @@ function runCuboidAiPrediction(){
     }
     if(!currentProfile){
       cuboidAiSetRunBusy(false);
-      cuboidAiSetStatus("Prediction could not build the current cuboid profile.", "warn");
-      cuboidAiSetBodyHtml('<div class="stack-ai-empty">The current cuboid data could not be profiled. Try again after reloading the cuboid view.</div>');
+      if(!window.__auraLedgerRebuilding){
+        cuboidAiSetStatus("Prediction could not build the current cuboid profile.", "warn");
+        cuboidAiSetBodyHtml('<div class="stack-ai-empty">The current cuboid data could not be profiled. Try again after reloading the cuboid view.</div>');
+      } else { try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){} }
       return;
     }
 
@@ -13085,6 +13100,10 @@ function runCuboidAiPrediction(){
     }
     if(typeof window.furnaceOptRun === "function"){
       try{ window.furnaceOptRun(currentProfile, historyProfiles); }catch(foErr){ console.warn("[FurnaceOpt]", foErr); }
+    }
+    if(window.__auraLedgerRebuilding){
+      cuboidAiSetRunBusy(false);
+      return;
     }
 
     if(!historyEntries.length){
@@ -27198,7 +27217,12 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         }catch(e){}
         if(!fw && cs){ try{ var lw = JSON.parse(localStorage.getItem("auraFuelW") || "null"); if(lw && lw.qB > 0){ fw = lw; fw.cached = true; FUEL_W = { B:1.0, N:lw.qN / lw.qB, O:lw.qO / lw.qB, C:0 }; cs = surveyFromProfile(currentProfile); } }catch(e){} }
       }
-      if(!cs){ host.innerHTML = '<div class="stack-ai-empty">The optimiser needs a saved TST survey with peep-hole readings.</div>'; return; }
+      if(!cs){
+        window.__furnaceOptLast = { emptySurvey:true, at:Date.now(), surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:true, limit:tubeLimit().lim, cur:{ e:{ peak:NaN, sd:0, rate:0, life:NaN, nOver:0 }, T:[] }, plans:[{ name:"Priority plan", p:{ moves:[], swaps:[], stuck:[], T:[], e:{ peak:NaN, sd:0, life:NaN }, makeup:{} } }], bestIdx:0 };
+        if(!window.__auraLedgerRebuilding) host.innerHTML = '<div class="stack-ai-empty">The optimiser needs a saved TST survey with peep-hole readings.</div>';
+        try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
+        return;
+      }
       var histReal = (historyProfiles || []).slice(); /* every saved survey trains the model */
       var nMock = (historyProfiles || []).length - histReal.length;
       var surveys = [cs].concat(histReal.map(surveyFromProfile).filter(Boolean));
@@ -27249,11 +27273,11 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         var bestIdx = 0; (function(){ var over = cur.e.peak > tubeLimit().lim, bi = 0, bv = Infinity; plans.forEach(function(pl, i){ var v = over ? pl.p.e.peak : pl.score; if(v < bv){ bv = v; bi = i; } }); bestIdx = bi; })();
         window.__foLifeAt = function(t){ return makeRupture()(t) / (8760 * 0.96); };
         window.__furnaceOptLast = { at:Date.now(), fuelW:JSON.parse(JSON.stringify(FUEL_W)), fw:fw, px:px, beta:model.beta, rmse:rmse, nObs:model.n, cur:{ e:cur.e, T:Tflat }, surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:noDcs, scAssumed:scAssumed, surveyHeat:surveyHeat, entryO2:currentProfile.process ? num(currentProfile.process.excessO2) : NaN, burnersRecorded:!!(currentProfile.entry && currentProfile.entry.burnersRecorded === true), gamma:model.gamma, nMock:nMock, plans:plans, bestIdx:bestIdx, band:band, cotBox:cotBox, kpis:kpis, nSurveys:surveys.length, suspects:suspects, limit:tubeLimit().lim };
-        render(host, { cur:{ e:cur.e }, model:model, plans:plans, band:band, rmse:rmse, nSurveys:surveys.length, cotBox:cotBox, kpis:kpis, suspects:suspects, nMock:nMock });
+        if(!window.__auraLedgerRebuilding) render(host, { cur:{ e:cur.e }, model:model, plans:plans, band:band, rmse:rmse, nSurveys:surveys.length, cotBox:cotBox, kpis:kpis, suspects:suspects, nMock:nMock });
         try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
       };
       fetchDcs().then(finish).catch(function(e){ console.warn("[FurnaceOpt] DCS history unavailable", e); finish(null); });
-    }catch(err){ console.error("[FurnaceOpt]", err); host.innerHTML = '<div class="stack-ai-empty">Optimiser could not run on this data.</div>'; }
+    }catch(err){ console.error("[FurnaceOpt]", err); host.innerHTML = '<div class="stack-ai-empty">Optimiser could not run on this data.</div>'; try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){} }
   };
 })();
 
@@ -34403,6 +34427,7 @@ function invalidateCuboidRefreshCaches(){
     adjustment:""
   };
   _cuboidFrameDataDigest = "";
+  if(typeof WeakMap === "function") __cuboidProfileWeakCache = new WeakMap();
 }
 
 function cuboidGetFrameViewMeta(frame){
