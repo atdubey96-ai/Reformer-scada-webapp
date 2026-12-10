@@ -35,9 +35,27 @@ module.exports = async (req, res) => {
     return sendJson(res, 400, { ok: false, error: "missing_data_base64" });
   }
 
+  const expectedCreatedAt = trim(body.expected_created_at || body.expectedCreatedAt || "");
   const tableUrl = buildScadaRestUrl(encodeURIComponent(getScadaReportTable()));
 
   try {
+    if (expectedCreatedAt) {
+      const latestCheck = await fetchJson(
+        tableUrl + "?select=created_at&file_name=eq." + encodeURIComponent(payload.file_name) + "&order=created_at.desc&limit=1",
+        { method: "GET", headers: scadaHeaders() }
+      );
+      if (latestCheck.ok && Array.isArray(latestCheck.json) && latestCheck.json[0] && latestCheck.json[0].created_at) {
+        const curMs = Date.parse(String(latestCheck.json[0].created_at));
+        const expMs = Date.parse(expectedCreatedAt);
+        if (Number.isFinite(curMs) && Number.isFinite(expMs) && curMs > expMs + 1000) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: "report_conflict",
+            latest_created_at: latestCheck.json[0].created_at
+          });
+        }
+      }
+    }
     const insertOut = await fetchJson(tableUrl, {
       method: "POST",
       headers: scadaHeaders({

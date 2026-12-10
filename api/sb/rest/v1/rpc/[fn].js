@@ -20,15 +20,19 @@ module.exports = async (req, res) => {
   if (req.headers.accept) headers.accept = req.headers.accept;
   let body;
   if (req.method === "POST") body = typeof req.body === "string" ? req.body : JSON.stringify(req.body == null ? {} : req.body);
+  const signal = (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function")
+    ? AbortSignal.timeout(15000)
+    : undefined;
   try {
-    const upstream = await fetch(getPlantSupabaseUrl() + "/rest/v1/rpc/" + fn + cleanQs, { method: req.method, headers, body });
+    const upstream = await fetch(getPlantSupabaseUrl() + "/rest/v1/rpc/" + fn + cleanQs, { method: req.method, headers, body, signal });
     const text = await upstream.text();
     res.statusCode = upstream.status;
     const ct = upstream.headers.get("content-type");
     if (ct) res.setHeader("Content-Type", ct);
     return res.end(text);
   } catch (err) {
-    res.statusCode = 502;
-    return res.end(JSON.stringify({ ok: false, error: "relay_fetch_error", message: String((err && err.message) || err) }));
+    const isTimeout = err && (err.name === "TimeoutError" || err.name === "AbortError");
+    res.statusCode = isTimeout ? 504 : 502;
+    return res.end(JSON.stringify({ ok: false, error: isTimeout ? "relay_upstream_timeout" : "relay_fetch_error", message: String((err && err.message) || err) }));
   }
 };
