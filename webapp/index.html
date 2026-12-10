@@ -47187,7 +47187,6 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
 
   /* Buttons in the top bar */
   html body.ui2 .app-header .hd-btn,
-  html body.ui2 #ui2-rail-toggle,
   html body.ui2 #ui2-save-ctx{
     font-family:var(--u-font) !important; font-size:13px !important; font-weight:600 !important;
     letter-spacing:0 !important; text-transform:none !important;
@@ -47719,21 +47718,9 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     var header = document.querySelector(".app-header");
     }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
     try{
-    /* ☰ toggle for the rail (only shown on Shift Dashboard) */
-    if(header && !document.getElementById("ui2-rail-toggle")){
-      var tg = document.createElement("button");
-      tg.type = "button"; tg.id = "ui2-rail-toggle"; tg.title = "Show tabs"; tg.setAttribute("aria-label","Show tabs");
-      tg.textContent = "☰";
-      tg.onclick = function(e){ e.stopPropagation(); body.classList.toggle("ui2-rail-open"); };
-      header.insertBefore(tg, header.firstChild);
-      document.addEventListener("click", function(e){
-        if(!body.classList.contains("ui2-rail-open")) return;
-        var rail = document.querySelector(".bottom-tab-bar");
-        if(rail && rail.contains(e.target) && !e.target.closest(".btab")) return;
-        if(e.target === tg) return;
-        body.classList.remove("ui2-rail-open");
-      });
-    }
+    /* Left rail moved to docked Bottom Tab Bar — remove old ☰ toggle if present */
+    var oldTg = document.getElementById("ui2-rail-toggle");
+    if(oldTg && oldTg.parentNode) oldTg.parentNode.removeChild(oldTg);
     }catch(err){ try{ console.warn("ui2 shell", err); }catch(e){} }
     try{
     /* Operator + Last sync live in the Menu dropdown (elements moved, IDs unchanged) */
