@@ -2925,8 +2925,14 @@
       });
     })();
   };
-  /* Live auto-refresh only updates the active view — never writes historical surveys to DB */
-  function auto(){ if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt) try{ window.triggerAuraOptimizer(); }catch(e){} }
+  /* Live auto-refresh waits for sharedKv readiness so startup never races empty localStorage */
+  function auto(){
+    if(!(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt)) return;
+    var ready = window.__sharedKvReadyPromise ? Promise.race([window.__sharedKvReadyPromise, new Promise(function(r){ setTimeout(r, 8000); })]) : Promise.resolve();
+    Promise.resolve(ready).then(function(){
+      if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt) try{ window.triggerAuraOptimizer(); }catch(e){}
+    });
+  }
   setTimeout(auto, 7000); setInterval(auto, 15 * 60000);
 })();
 
