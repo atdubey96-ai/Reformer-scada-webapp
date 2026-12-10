@@ -30195,6 +30195,9 @@ function ensureBurnerCellTrigger(td, wallName, ri, ci){
   btn = document.createElement("button");
   btn.type = "button";
   btn.className = "burner-cell-trigger";
+  btn.setAttribute("data-wall", wallName);
+  btn.setAttribute("data-row", String(ri));
+  btn.setAttribute("data-col", String(ci));
   btn.innerHTML = '<span class="burner-cell-state"></span><span class="burner-cell-opening"></span>';
   btn.addEventListener("click", function(ev){
     ev.preventDefault();
@@ -47793,7 +47796,7 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
       if(!b.querySelector(".ui2-bar")){ var s=document.createElement("span"); s.className="ui2-bar"; b.appendChild(s); }
     });
     /* Shorter rail labels (text only) */
-    var labels = {cuboidstack:["Shift","Dashboard"], burner:["Burners",""], cleaning:["Cleaning",""], tempdata:["TST Data",""],
+    var labels = {cuboidstack:["Dashboard",""], burner:["Burners",""], cleaning:["Cleaning",""], tempdata:["TST Data",""],
                   reformerdash:["Performance",""], jobsreformer:["Jobs",""], alarms:["Alarms",""]};
     Object.keys(labels).forEach(function(k){
       var b = document.getElementById("btab-"+k); if(!b) return;
@@ -48136,18 +48139,20 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     return el;
   }
 
+  function numVal(v){ return (typeof v === "number" && isFinite(v)) ? v : NaN; }
+
   function refreshOpStatusStrip(){
     var strip = ensureOpStatusStrip();
     if(!strip) return;
     var fo = window.__furnaceOptLast;
     var rd = window.__reformerDashState && window.__reformerDashState.data ? window.__reformerDashState.data : {};
-    var peak = fo && fo.cur && fo.cur.e && isFinite(fo.cur.e.peak) ? fo.cur.e.peak : NaN;
+    var peak = numVal(fo && fo.cur && fo.cur.e && fo.cur.e.peak);
     var lim = (fo && fo.limit) || 970;
-    var cA = isFinite(rd.abCot) ? rd.abCot : (fo && fo.kpis && fo.kpis.cotAB ? fo.kpis.cotAB.cur : NaN);
-    var cC = isFinite(rd.cdCot) ? rd.cdCot : (fo && fo.kpis && fo.kpis.cotCD ? fo.kpis.cotCD.cur : NaN);
-    var load = isFinite(rd.hguLoad) ? rd.hguLoad : NaN;
-    var o2 = isFinite(rd.excessO2Lab) ? rd.excessO2Lab : (isFinite(rd.excessO2) ? rd.excessO2 : NaN);
-    var ch4 = isFinite(rd.methaneSlip) ? rd.methaneSlip : NaN;
+    var cA = isFinite(numVal(rd.abCot)) ? numVal(rd.abCot) : numVal(fo && fo.kpis && fo.kpis.cotAB && fo.kpis.cotAB.cur);
+    var cC = isFinite(numVal(rd.cdCot)) ? numVal(rd.cdCot) : numVal(fo && fo.kpis && fo.kpis.cotCD && fo.kpis.cotCD.cur);
+    var load = numVal(rd.hguLoad);
+    var o2 = isFinite(numVal(rd.excessO2Lab)) && rd.excessO2Lab > 0 ? rd.excessO2Lab : numVal(rd.excessO2);
+    var ch4 = numVal(rd.methaneSlip);
 
     var setT = function(id, txt){ var n = document.getElementById(id); if(n) n.textContent = txt; };
     setT("ops-tst", isFinite(peak) ? (Math.round(peak) + " / " + lim + " °C") : "—");
@@ -48284,8 +48289,8 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     var txt = effEl ? effEl.textContent : "";
     var mEff = txt.match(/Overall Efficiency\s*([\d.]+)\s*%/);
     var ovEff = mEff ? mEff[1] + "%" : "—";
-    var airT = isFinite(st.data.combAirTemp) ? (Math.round(st.data.combAirTemp) + "°C (live)") : "540°C (design)";
-    var stkT = isFinite(st.data.stackTemp) ? (Math.round(st.data.stackTemp) + "°C (live)") : "160°C (design)";
+    var airT = (typeof st.data.combAirTemp === "number" && isFinite(st.data.combAirTemp) && st.data.combAirTemp > 20) ? (Math.round(st.data.combAirTemp) + "°C (live)") : "540°C (design)";
+    var stkT = (typeof st.data.stackTemp === "number" && isFinite(st.data.stackTemp) && st.data.stackTemp > 50) ? (Math.round(st.data.stackTemp) + "°C (live)") : "160°C (design)";
     el.innerHTML = '<strong style="color:var(--u-accent-text,#F37022);">Operator Summary:</strong>'
       + '<span>Overall Efficiency <b>' + ovEff + '</b></span>'
       + '<span>·</span><span>Air Preheat <b>' + airT + '</b></span>'
