@@ -2570,97 +2570,158 @@
       /* 4. Fuel: O2 trim only inside the TST / tube-life room that is left */
       var o2Sv = (function(){ try{ var dt = String(fo && fo.surveyDt || ""), e = (cuboidGetSortedTempEntries() || []).filter(function(x){ return x && String(x.dt) === dt; })[0]; var v = e ? Number(e.excessO2) : NaN; return v > 0 && v < 21 ? v : NaN; }catch(x){ return NaN; } })();
       var o2 = isFinite(o2Sv) ? o2Sv : (!isHist && m ? m.o2Used : NaN), /* survey lab O2 only on past surveys (no live/manual fallback) */ o2t = pos(p.o2t), o2To = o2, saved = 0;
-      if(isFinite(o2) && isFinite(o2t) && o2 > o2t + 0.05){
+      if(!noDcs && isFinite(o2) && isFinite(o2t) && o2 > o2t + 0.05){
         var roomO2 = (cap - peakF) / O2_TST; o2To = Math.max(o2t, o2 - Math.max(0, Math.floor(roomO2 * 10) / 10));
         if(o2To > o2 - 0.05){ o2To = o2; notes.push("Air trim held: less air makes the flame hotter, and the tubes have no room."); }
         peakF += O2_TST * (o2 - o2To);
       }
-      if(live && o2To < o2){ var eaC = o2 / (21 - o2), eaT = o2To / (21 - o2To), eff0 = m.overallEff > 0 ? m.overallEff / 100 : NaN;
+      if(!noDcs && live && o2To < o2){ var eaC = o2 / (21 - o2), eaT = o2To / (21 - o2To), eff0 = m.overallEff > 0 ? m.overallEff / 100 : NaN;
         var stoichAirKg = (m.stoichAirNm3 > 0) ? (m.stoichAirNm3 * 1.293) : (m.fuelKgh * 16.25);
         var cpStk = (m.cpFlueStack > 0.15) ? m.cpFlueStack : 0.247;
         saved = isFinite(eff0) ? stoichAirKg * (eaC - eaT) * cpStk * (m.stackTemp - 25) / 1e6 / eff0 : 0; }
-      var trim = live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
+      var trim = !noDcs && live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
       if(trim > 0 && isFinite(pNg) && isFinite(pNap)) rsFuel = saved * (m.ngHeat / trim) * 1e6 / m.ngNCV * pNg + saved * (m.napHeat / trim) * 1e6 / m.naphthaNCV * pNap; /* ₹/h, PSA off-gas always burned */
-      var ecF = econ(dc.AB, dc.CD), ec = econ(burn.AB + dc.AB, burn.CD + dc.CD); ec.fuelGcal = ecF.fuelGcal; ec.fuelRs = ecF.fuelRs; ec.net = ec.feedRs - ec.fuelRs; /* feed follows the final COT; extra fuel only for the set point change (burner moves keep total fuel) */
-      var rsCot = isFinite(ec.net) ? ec.net : 0;
-      if(isFinite(smrKin.dTeq)) notes.push("SMR kinetics (22 kg/cm²g, S/C " + f(smrKin.scUsed, 2) + "): equilibrium CH₄ " + f(smrKin.ch4Eq, 2) + "%, actual " + f(slipNowInit, 2) + "% → approach ΔT_eq ≈ <b>" + f(smrKin.dTeq, 1) + " °C</b> (slope " + f(smrKin.slope * 100, 2) + "%/°C).");
-      if(isFinite(per1.net)) notes.push("COT net economics (+1 °C, 89% PSA rec., PSA off-gas NCV deducted): CH₄ slip " + f(per1.dSlip, 3) + " pt, naphtha feed −" + f(per1.feedKg, 0) + " kg/h (₹ " + f(per1.feedRs, 0) + "/h), fuel +" + f(per1.fuelGcal, 2) + " Gcal/h (incl. " + f(per1.ogLostGcal, 2) + " Gcal/h lost PSA off-gas, ₹ " + f(per1.fuelRs, 0) + "/h), <b>net " + (per1.net >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(per1.net), 0) + "/h</b>.");
-      if(Math.abs(rsCot) >= 1) notes.push("This plan's COT change: feed " + (ec.feedKg >= 0 ? "−" : "+") + f(Math.abs(ec.feedKg), 0) + " kg/h, fuel " + (ec.fuelGcal >= 0 ? "+" : "−") + f(Math.abs(ec.fuelGcal), 2) + " Gcal/h, net " + (rsCot >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(rsCot), 0) + "/h.");
-      var effNow = live ? m.overallEff : NaN, effAfter = live && saved > 0 ? effNow * m.totalHeat / (m.totalHeat - saved) : effNow;
-      /* life */
-      var tl = typeof window.tubeLifeLastResult === "function" ? window.tubeLifeLastResult() : null, r0 = lifeAt(peakNow), r1 = lifeAt(peakF);
-      var lifeNow = tl && tl.remYears > 0 ? tl.remYears : Math.min(30, r0), lifeAfter = r0 > 0 ? lifeNow * r1 / r0 : NaN; /* tube-life panel if available, else API 530 at the hottest TST */
-      var nHotTubes = Math.min(240, 8 * T0.filter(function(t){ return t > LIM - 10; }).length); /* 8 tubes per peep-hole column, tubes within 10 °C of the limit */
-      var rsLife = isFinite(pos(p.retube)) && lifeNow > 0 && lifeAfter > 0 ? pos(p.retube) / 240 * nHotTubes * 1e7 * (1 / Math.max(1, lifeNow) - 1 / Math.max(1, lifeAfter)) : NaN; /* ₹18 lakh per tube, spread over its life */
-      var slipNow = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip), mix = function(a, b){ return (Math.exp(-K * a) + Math.exp(-K * b)) / 2; };
-      var slipAfter = slipNow * mix(cot.AB + burn.AB + dc.AB, cot.CD + burn.CD + dc.CD) / mix(cot.AB, cot.CD);
+      var ecF = noDcs ? {} : econ(dc.AB, dc.CD), ec = noDcs ? { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN } : econ(burn.AB + dc.AB, burn.CD + dc.CD);
+      if(!noDcs){ ec.fuelGcal = ecF.fuelGcal; ec.fuelRs = ecF.fuelRs; ec.net = ec.feedRs - ec.fuelRs; } /* feed follows the final COT; extra fuel only for the set point change */
+      var rsCot = (!noDcs && isFinite(ec.net)) ? ec.net : 0;
+      var techNotes = [];
+      if(isFinite(smrKin.dTeq)) techNotes.push("SMR kinetics (22 kg/cm²g, S/C " + f(smrKin.scUsed, 2) + (scAssumed ? " assumed" : "") + "): equilibrium CH₄ " + f(smrKin.ch4Eq, 2) + "%, actual " + f(slipNowInit, 2) + "% → approach ΔT_eq ≈ <b>" + f(smrKin.dTeq, 1) + " °C</b> (slope " + f(smrKin.slope * 100, 2) + "%/°C).");
+      if(isFinite(per1.net)) techNotes.push("COT net economics (+1 °C, 89% PSA rec., PSA off-gas NCV deducted): CH₄ slip " + f(per1.dSlip, 3) + " pt, naphtha feed −" + f(per1.feedKg, 0) + " kg/h (₹ " + f(per1.feedRs, 0) + "/h), fuel +" + f(per1.fuelGcal, 2) + " Gcal/h (incl. " + f(per1.ogLostGcal, 2) + " Gcal/h lost PSA off-gas, ₹ " + f(per1.fuelRs, 0) + "/h), <b>net " + (per1.net >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(per1.net), 0) + "/h</b>.");
+      if(Math.abs(rsCot) >= 1) techNotes.push("This plan's COT change: feed " + (ec.feedKg >= 0 ? "−" : "+") + f(Math.abs(ec.feedKg), 0) + " kg/h, fuel " + (ec.fuelGcal >= 0 ? "+" : "−") + f(Math.abs(ec.fuelGcal), 2) + " Gcal/h, net " + (rsCot >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(rsCot), 0) + "/h.");
+      var effNow = !noDcs && live ? m.overallEff : NaN, effAfter = !noDcs && live && saved > 0 ? effNow * m.totalHeat / (m.totalHeat - saved) : effNow;
+      /* Per-shift non-cash Tube life value & historical remaining life at survey date (Step 4) */
+      var r0 = lifeAt(peakNow), r1 = lifeAt(peakF);
+      var lifeHrsAt = function(T){ var y = lifeAt(T); return isFinite(y) && y > 0 ? y * 8760 * 0.96 : NaN; };
+      var allSortedAsc = surveyList().slice().reverse(), svIdx = allSortedAsc.findIndex(function(x){ return x && String(x.dt) === String(fo.surveyDt || ""); });
+      var nextSv = (svIdx >= 0 && svIdx + 1 < allSortedAsc.length) ? allSortedAsc[svIdx + 1] : null;
+      var shiftHrs = (nextSv && isFinite(tms(nextSv.dt)) && isFinite(tms(fo.surveyDt))) ? Math.max(1, Math.min(24, (tms(nextSv.dt) - tms(fo.surveyDt)) / 3600000)) : 8;
+      var tlCur = isHist ? (typeof window.tluRemainingAsOf === "function" ? window.tluRemainingAsOf(fo.surveyAt) : null)
+        : (typeof window.tubeLifeLastResult === "function" ? window.tubeLifeLastResult() : null);
+      var lifeNow = (tlCur && tlCur.remYears > 0) ? Math.min(99, tlCur.remYears) : Math.min(99, r0);
+      var tubeUnitRs = (isFinite(pos(p.retube)) ? pos(p.retube) : 43.2) * 1e7 / 240;
       var TF = T1.map(function(t, i){ return t + g * (i < 30 ? dc.AB : dc.CD) + O2_TST * ((o2 - o2To) || 0); });
+      var usedActSum = 0, usedPlanSum = 0;
+      for(var ti = 0; ti < 60; ti++){
+        var hAct = lifeHrsAt(T0[ti]), hPln = lifeHrsAt(isFinite(TF[ti]) ? TF[ti] : T0[ti]);
+        if(isFinite(hAct) && hAct > 0) usedActSum += shiftHrs / hAct;
+        if(isFinite(hPln) && hPln > 0) usedPlanSum += shiftHrs / hPln;
+      }
+      var lifeValueShift = (usedActSum - usedPlanSum) * 8 * tubeUnitRs; /* non-cash ₹ over this shift */
+      var lifeValueHr = shiftHrs > 0 ? lifeValueShift / shiftHrs : 0;
+      var actLifeHrsShift = isFinite(lifeHrsAt(peakNow)) ? shiftHrs * (100000 / lifeHrsAt(peakNow)) : NaN;
+      var planLifeHrsShift = isFinite(lifeHrsAt(peakF)) ? shiftHrs * (100000 / lifeHrsAt(peakF)) : NaN;
+      var slipNow = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip), mix = function(a, b){ return (Math.exp(-K * a) + Math.exp(-K * b)) / 2; };
+      var slipAfter = (!noDcs && isFinite(slipNow) && isFinite(cot.AB) && isFinite(cot.CD)) ? slipNow * mix(cot.AB + burn.AB + dc.AB, cot.CD + burn.CD + dc.CD) / mix(cot.AB, cot.CD) : NaN;
       var nOver0 = T0.filter(function(t){ return t > LIM; }).length, nOver1 = TF.filter(function(t){ return t > LIM; }).length, nTubes = T0.filter(isFinite).length;
       var sd0 = sdv(T0), sd1 = sdv(T1.map(function(t, i){ return t + g * (i < 30 ? dc.AB : dc.CD); }));
-      /* work list extras */
+      /* Single-voice net Fuel FIC step (Step 6): never emit conflicting raise + lower steps */
       var cotSteps = [], cB = { AB:cot.AB + burn.AB, CD:cot.CD + burn.CD };
-      if(Math.abs(burn.AB) >= 1 || Math.abs(burn.CD) >= 1) cotSteps.push({ key:"burn" + burn.AB + "_" + burn.CD, note:true, text:"The burner moves shift fired heat between chambers: expect AB COT about " + (burn.AB >= 0 ? "+" : "−") + Math.abs(burn.AB) + " °C and CD COT about " + (burn.CD >= 0 ? "+" : "−") + Math.abs(burn.CD) + " °C once they settle, before any fuel set point change." });
-      if(Math.abs(dc.AB) >= 1 || Math.abs(dc.CD) >= 1){
-        var reason = why.AB || why.CD ? "to bring TST under " + LIM + " °C" : shift ? "moves firing from the hotter chamber to the cooler one at the same total fuel, so mixed CH₄ slip falls" : (dc.AB > 0 ? "for CH₄ slip, inside tube-life room" : "slip is below target, so this saves fuel");
-        cotSteps.push({ key:"ab" + dc.AB + "cd" + dc.CD, text:"Bring COT AB " + f(cB.AB, 0) + " → " + f(cB.AB + dc.AB, 0) + " °C, CD " + f(cB.CD, 0) + " → " + f(cB.CD + dc.CD, 0) + " °C by " + (dc.AB + dc.CD >= 0 ? "raising" : "lowering") + " the fuel flow set point (fuel FIC in auto) slowly, about 2 °C at a time, after the burner moves settle; watch COT and TST after each step (" + reason + ")." });
+      var maxMk = Math.max.apply(null, [1].concat(Object.keys(pl.p.makeup || {}).map(function(s){ return Number(pl.p.makeup[s]) || 1; })));
+      var mkPct = maxMk > 1.001 ? (maxMk - 1) * 100 : 0;
+      var avgDc = (dc.AB + dc.CD) / 2;
+      var cotFuelPct = (live && m && (m.ngHeat + m.napHeat) > 0 && isFinite(per1.fuelGcal) && Math.abs(avgDc) >= 0.5)
+        ? (per1.fuelGcal / Math.max(10, m.ngHeat + m.napHeat) * 100 * avgDc)
+        : (avgDc * 0.45);
+      var netFuelPct = mkPct + cotFuelPct;
+      if(Math.abs(burn.AB) >= 1 || Math.abs(burn.CD) >= 1){
+        cotSteps.push({ key:"burn" + burn.AB + "_" + burn.CD, note:true, text:"Burner redistribution shifts heat slightly (AB " + (burn.AB >= 0 ? "+" : "−") + Math.abs(burn.AB) + " °C, CD " + (burn.CD >= 0 ? "+" : "−") + Math.abs(burn.CD) + " °C) before adjusting fuel." });
       }
-      window.__auraExtras = { cotSteps:cotSteps, cotNote:"", o2From:o2, o2To:o2To < o2 ? o2To : NaN };
-      /* tip pressure and bed checks */
+      if(!noDcs && (mkPct >= 0.1 || Math.abs(dc.AB) >= 1 || Math.abs(dc.CD) >= 1)){
+        var reason = why.AB || why.CD ? "to keep TST ≤ " + LIM + " °C" : shift ? "equalizes AB/CD slip" : (avgDc > 0 ? "reduces CH₄ slip" : "saves fuel below slip target");
+        var partsDesc = [];
+        if(mkPct >= 0.1) partsDesc.push("+" + mkPct.toFixed(1) + "% make-up for cuts");
+        if(Math.abs(avgDc) >= 0.5) partsDesc.push((cotFuelPct >= 0 ? "+" : "−") + Math.abs(cotFuelPct).toFixed(1) + "% for COT " + (avgDc >= 0 ? "+" : "−") + f(Math.abs(avgDc), 0) + " °C");
+        var actionTxt = isFinite(cB.AB) && isFinite(cB.CD)
+          ? ("Net fuel FIC " + (netFuelPct >= 0 ? "+" : "−") + Math.abs(netFuelPct).toFixed(1) + "% (" + partsDesc.join(", ") + ") → target COT AB " + f(cB.AB + dc.AB, 0) + " °C, CD " + f(cB.CD + dc.CD, 0) + " °C in 2 °C steps (" + reason + ").")
+          : ("Hold COT setpoint: net fuel FIC " + (netFuelPct >= 0 ? "+" : "−") + Math.abs(netFuelPct).toFixed(1) + "% make-up for burner cuts.");
+        cotSteps.push({ key:"fic" + Math.round(netFuelPct * 10) + "_ab" + dc.AB + "_cd" + dc.CD, text:actionTxt });
+      }
+      window.__auraExtras = { cotSteps:cotSteps, cotNote:"", o2From:o2, o2To:(!noDcs && isFinite(o2To) && o2To < o2) ? o2To : NaN, isHistorical:isHist };
+      /* tip pressure and bed checks -> put numeric tip diagnostics in collapsed Model details */
       var tipK = pl.p.tipK || 1, tips = [["NG", kp.tipNg, pos(p.tipNg)], ["Naphtha", kp.tipNap, pos(p.tipNap)], ["Off-gas", kp.tipOg, pos(p.tipOg) || 1.0]], ogK = pl.p.ogK || 1;
       var tipTxt = tips.filter(function(t){ return t[1]; }).map(function(t){ var a = t[1].cur * (t[0] === "Off-gas" ? ogK : tipK * tipK); return t[0] + " " + f(t[1].cur, 2) + (Math.abs(a - t[1].cur) > 0.005 ? " → " + f(a, 2) : "") + (isFinite(t[2]) ? " (max " + f(t[2], 2) + ")" : ""); }).join(" · ");
-      if(nOver1 > 0){ var st = (pl.p.stuck || []).filter(function(x){ return !sus[x.idx] && x.t + g * (/^AB/.test(x.label) ? dc.AB : dc.CD) > LIM; }).slice().sort(function(a, b){ return b.t - a.t; }).slice(0, 8);
-        var why2 = [];
-        if(dc.AB <= -25 || dc.CD <= -25) why2.push("COT may drop at most 25 °C per run (" + ["AB","CD"].filter(function(s2){ return dc[s2] <= -25; }).join(", ") + " already at −25)");
-        if(st.some(function(x){ return x.cuttable === 0; })) why2.push("every burner facing these tubes is already fully off or limited by the no-row-below-50% rule");
-        if(st.some(function(x){ return x.cuttable > 0; })) why2.push("cutting more here pushes extra fuel to the neighbouring burners (COT make-up), which heats these same tubes");
-        notes.push('<b style="color:var(--au-bad)">Still above ' + LIM + ' °C after this plan:</b> ' + st.map(function(x){ return esc(x.label) + " " + f(x.t + g * (/^AB/.test(x.label) ? dc.AB : dc.CD), 0) + " °C"; }).join(", ") + ". Limits reached: " + why2.join("; ") + ". Do these steps, take a new survey and run again: the next round continues from there."); }
-      if(kp.tipOg){ var ogA = kp.tipOg.cur * ogK, ogL = pos(p.tipOg) || 1.0; notes.push(ogA > ogL ? '<b style="color:var(--au-bad)">Off-gas tip pressure ' + f(ogA, 2) + ' is above ' + f(ogL, 2) + ': PSA off-gas would go to flare.</b> Open more off-gas burners before cutting any.' : "No off-gas flaring: off-gas tip pressure " + f(ogA, 2) + " stays at or below " + f(ogL, 2) + ", so all PSA off-gas is burnt."); }
-      if(tipTxt) notes.push("Tip pressure " + tipTxt + (isFinite(pos(p.tipNg)) ? "" : ". Enter the limits in ⚙ so the plan checks them."));
-      if(fo.suspects && fo.suspects.length) notes.push("Recheck reading: " + fo.suspects.map(function(s){ return esc(s.label) + " " + f(s.t, 0) + " °C"; }).join(", ") + ".");
+      if(nOver1 > 0){ var st = (pl.p.stuck || []).filter(function(x){ return !sus[x.idx] && x.t + g * (/^AB/.test(x.label) ? dc.AB : dc.CD) > LIM; }).slice().sort(function(a, b){ return b.t - a.t; }).slice(0, 5);
+        notes.push('<b style="color:var(--au-bad)">TST still above ' + LIM + ' °C:</b> ' + st.map(function(x){ return esc(x.label) + " " + f(x.t + g * (/^AB/.test(x.label) ? dc.AB : dc.CD), 0) + " °C"; }).join(", ") + " — execute moves and re-survey next shift."); }
+      if(kp.tipOg){ var ogA = kp.tipOg.cur * ogK, ogL = pos(p.tipOg) || 1.0; if(ogA > ogL) notes.push('<b style="color:var(--au-bad)">Off-gas tip P ' + f(ogA, 2) + ' > ' + f(ogL, 2) + ':</b> open other off-gas burners before cutting to avoid flare.'); else techNotes.push("No off-gas flaring: tip P " + f(ogA, 2) + " ≤ " + f(ogL, 2) + "."); }
+      if(tipTxt) techNotes.push("Tip pressures: " + tipTxt + ".");
+      if(fo.suspects && fo.suspects.length) notes.push("Recheck pyrometer readings: " + fo.suspects.slice(0, 4).map(function(s){ return esc(s.label) + " (" + f(s.t, 0) + " °C)"; }).join(", ") + ".");
+      if(noDcs) notes.unshift('<b style="color:var(--au-warn)">No DCS at survey time:</b> cash feed/fuel savings set to ₹ 0 (burner map &amp; TST balance only).');
       Array.prototype.forEach.call(document.querySelectorAll(".ct-6m-nudge-banner"), function(nd){ notes.push(esc(nd.textContent.replace(/^\S+\s*/, ""))); });
-      if(noDcs) miss.unshift("No DCS at survey time"); else if(!live) miss.push("survey-time fuel flows" + (!isHist && m && m.error ? " (" + esc(m.error) + ")" : ""));
-      /* goal ladder */
-      var RS = function(v){ return Math.abs(v) < 0.5 ? "0" : (v > 0 ? "+" : "−") + "₹ " + f(Math.abs(v), 0); };
+      /* goal ladder — Cash saving ONLY + separate non-cash Tube life value line */
+      var RS = function(v){ return Math.abs(v) < 0.5 ? "₹ 0" : (v > 0 ? "+" : "−") + "₹ " + f(Math.abs(v), 0); };
+      var rsCash = noDcs ? 0 : ((isFinite(rsFuel) ? rsFuel : 0) + rsCot);
       var G = [
         ["★", "Peep holes above " + LIM + " °C (of " + nTubes + ")", nOver0, "0", nOver1, "", 0, function(v){ return v === 0; }, null, null, "in tube life"],
-        ["★", "TST peak" + (Object.keys(sus).length ? " (readings to recheck left out)" : ""), peakNow, "≤ " + LIM, peakF, "°C", 0, function(v){ return v <= LIM; }, null, null, "in tube life"],
-        ["1", "Tube life, hottest tube", lifeNow, (lifeAfter < lifeNow - 0.05 && peakF <= LIM ? "highest · COT trade-off accepted" : "highest"), lifeAfter, "yrs", 1, function(v){ return !(v < lifeNow - 0.05) || (peakF <= LIM && v >= 8); }, null, null, RS(isFinite(rsLife) ? rsLife / hrs : 0)],
+        ["★", "TST peak" + (Object.keys(sus).length ? " (recheck excluded)" : ""), peakNow, "≤ " + LIM, peakF, "°C", 0, function(v){ return v <= LIM; }, null, null, "in tube life"],
+        ["1", "Tube life, hottest tube", lifeNow, "as-of survey", lifeNow, "yrs", 1, function(){ return true; }, f(lifeNow, 1) + " yrs", (isFinite(planLifeHrsShift) ? f(planLifeHrsShift, 2) + " h/shift use" : "—"), "non-cash below"],
         ["2", "Pre-reformer bed (TI-2412)", kp.bed ? kp.bed.cur : NaN, "≥ " + BEDMIN, bedF, "°C", 0, function(v){ return v >= BEDMIN; }, null, null, "limit"],
-        ["3", "CH₄ slip", slipNow, cb ? f(cb.target, 2) : "lowest", slipAfter, "%", 2, function(v){ return !cb || v <= cb.target + 0.05; }, null, null, "in feed"],
+        ["3", "CH₄ slip" + (scAssumed ? " (S/C 3.0 assumed)" : ""), slipNow, cb ? f(cb.target, 2) : "lowest", slipAfter, "%", 2, function(v){ return !cb || v <= cb.target + 0.05; }, null, null, "in feed"],
         ["", "COT AB / CD", cot.AB, "≤ " + COTLIM, null, "", 0, null, f(cot.AB, 0) + " / " + f(cot.CD, 0), f(cot.AB + burn.AB + dc.AB, 0) + " / " + f(cot.CD + burn.CD + dc.CD, 0), "in feed & fuel"],
-        ["4", "Feed naphtha (same H₂)", feedNow, "lowest", feedNow - (ec.feedKg || 0), "kg/h", 0, null, null, null, RS(ec.feedRs || 0)],
+        ["4", "Feed naphtha (same H₂)", feedNow, "lowest", isFinite(feedNow) && isFinite(ec.feedKg) ? feedNow - ec.feedKg : NaN, "kg/h", 0, null, null, null, RS(ec.feedRs || 0)],
         ["4", "Fuel fired", live ? m.totalHeat : NaN, "lowest", live ? m.totalHeat - saved + (ec.fuelGcal || 0) : NaN, "Gcal/h", 2, null, null, null, RS((isFinite(rsFuel) ? rsFuel : 0) - (ec.fuelRs || 0))],
         ["", "Flue O₂", o2, isFinite(o2t) ? f(o2t, 1) : "—", o2To, "%", 1, null, null, null, "in fuel"],
         ["5", "Energy efficiency", effNow, "highest", effAfter, "%", 1, null, null, null, "in fuel"],
         ["6", "Uniform heating (TST σ)", sd0, "lowest", sd1, "°C", 1, null, null, null, "in tube life"]
       ];
-      (function(){ try{ if(isHist && !window.__auraLedgerMode) return; /* viewing an old survey must NEVER write to the database */ var PK = "auraPredV1", P = JSON.parse(localStorage.getItem(PK) || "{}") || {}, dt = String(fo.surveyDt || ""); if(!dt) return;
-        var aft = { a:cot.AB + burn.AB + dc.AB, c:cot.CD + burn.CD + dc.CD, s:slipAfter, fd:feedNow - (ec.feedKg || 0), pk:peakF };
+      (function(){ try{
+        var PK = "auraPredV1", P = JSON.parse(localStorage.getItem(PK) || "{}") || {}, dt = String(fo.surveyDt || ""); if(!dt) return;
+        var aft = { a:cot.AB + burn.AB + dc.AB, c:cot.CD + burn.CD + dc.CD, s:slipAfter, fd:isFinite(feedNow) ? (feedNow - (ec.feedKg || 0)) : NaN, pk:peakF };
         var L0 = []; try{ L0 = cuboidGetSortedTempEntries() || []; }catch(e){} var prev = L0.map(function(e){ return String(e && e.dt || ""); }).filter(function(d){ return d && d < dt; }).sort().pop();
         var q = prev && P[prev];
         if(q && isFinite(q.s) && isFinite(slipNow)){ var s0 = q.s0, gain = s0 - q.s, got = s0 - slipNow, pc = gain > 0.01 ? Math.max(0, Math.min(150, got / gain * 100)) : NaN;
-          notes.unshift("<b>Plan vs achieved</b> (previous survey " + esc(prev.replace("T", " ")) + "): COT " + f(q.a, 0) + "/" + f(q.c, 0) + " planned vs " + f(cot.AB, 0) + "/" + f(cot.CD, 0) + " now; CH₄ slip " + f(q.s, 2) + " vs " + f(slipNow, 2) + " %; feed " + f(q.fd, 0) + " vs " + f(feedNow, 0) + " kg/h; TST peak " + f(q.pk, 0) + " vs " + f(peakNow, 0) + " °C" + (isFinite(pc) ? " · " + f(pc, 0) + " % of the planned slip gain reached" : "") + "."); }
-        if(!isHist || window.__auraLedgerRebuilding){ P[dt] = { a:aft.a, c:aft.c, s:aft.s, s0:slipNow, fd:aft.fd, pk:aft.pk }; localStorage.setItem(PK, JSON.stringify(P)); } }catch(e){} })();
-      var tbl = '<table class="au-goals"><tr><th class="pr">#</th><th>Goal</th><th>Now</th><th>Limit / target</th><th>After plan</th><th class="rs">₹/h saved</th><th></th></tr>' + G.map(function(r){
-        if(!isFinite(r[2])) return "";
-        var okN = r[7] ? r[7](r[2]) : true, okA = r[7] && isFinite(r[4]) ? r[7](r[4]) : true;
-        var nowT = r[8] || f(r[2], r[6]) + " " + r[5], aftT = r[9] || (isFinite(r[4]) ? f(r[4], r[6]) + " " + r[5] : "—");
-        return '<tr><td class="pr">' + r[0] + '</td><td>' + r[1] + '</td><td class="' + (okN ? "" : "bad") + '">' + nowT + '</td><td>' + r[3] + '</td><td class="' + (okA ? "" : "bad") + '"><b>' + aftT + '</b></td><td class="rs' + (/^\+/.test(r[10] || "") ? " up" : /^−/.test(r[10] || "") ? " dn" : "") + '">' + (r[10] || "") + '</td><td><span class="au-dot ' + (okA ? "" : "bad") + '"></span></td></tr>';
-      }).join("") + (function(){ var tot = (isFinite(rsFuel) ? rsFuel : 0) + rsCot + (isFinite(rsLife) ? rsLife / hrs : 0); return '<tr class="au-tot"><td class="pr"></td><td><b>Total saving</b></td><td></td><td></td><td></td><td class="rs ' + (tot > 0 ? "up" : tot < 0 ? "dn" : "") + '"><b>' + RS(tot) + '</b></td><td></td></tr>'; })() + '</table>';
-      set("auraPrescriptionSummary", tbl + (notes.length || miss.length ? '<div class="au-notes">' + notes.map(function(n){ return "<div>• " + n + "</div>"; }).join("") + (miss.length ? '<div style="color:var(--au-warn)">Missing: ' + miss.join("; ") + '</div>' : '') + '</div>' : ""));
-      /* hero tiles */
-      var rsYr = (isFinite(rsFuel) ? rsFuel * hrs : 0) + rsCot * hrs + (isFinite(rsLife) ? rsLife : 0);
-      var rsH = hrs > 0 ? rsYr / hrs : 0; /* ₹/h at today's conditions (life benefit spread over operating hours) */
-      var adv = {}; (pl.p.moves || []).forEach(function(m){ adv[m.w + m.r + "-" + m.b] = { w:m.w, r:m.r, b:m.b, s:m.sTo || m.s, open:m.to, s0:m.s, o0:m.from }; });
-      window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:rsH, plan:adv };
+          techNotes.unshift("<b>Plan vs achieved</b> (prev survey " + esc(prev.replace("T", " ")) + "): COT " + f(q.a, 0) + "/" + f(q.c, 0) + " planned vs " + f(cot.AB, 0) + "/" + f(cot.CD, 0) + " actual; slip " + f(q.s, 2) + " vs " + f(slipNow, 2) + " %" + (isFinite(pc) ? " (" + f(pc, 0) + "% of planned gain)" : "") + "."); }
+        /* Never write DB when passively viewing an old survey — write ONLY on live run (latest) or explicit Rebuild */
+        if((!isHist && !window.__auraLedgerMode) || window.__auraLedgerRebuilding){
+          P[dt] = { a:aft.a, c:aft.c, s:aft.s, s0:slipNow, fd:aft.fd, pk:aft.pk };
+          localStorage.setItem(PK, JSON.stringify(P));
+        }
+      }catch(e){} })();
+      var tbl = noDcs && !isFinite(peakNow) ? '<div class="au-notes">No DCS &amp; no TST at survey time.</div>' : ('<table class="au-goals"><tr><th class="pr">#</th><th>Goal</th><th>Now</th><th>Limit / target</th><th>After plan</th><th class="rs">₹/h cash</th><th></th></tr>'
+        + (noDcs ? '<tr><td class="pr">⚠</td><td colspan="4"><b>No DCS at survey time</b> — feed, COT &amp; CH₄ slip offline for this shift</td><td class="rs">₹ 0</td><td><span class="au-dot warn"></span></td></tr>' : '')
+        + G.map(function(r){
+          if(!isFinite(r[2])) return "";
+          var okN = r[7] ? r[7](r[2]) : true, okA = r[7] && isFinite(r[4]) ? r[7](r[4]) : true;
+          var nowT = r[8] || f(r[2], r[6]) + " " + r[5], aftT = r[9] || (isFinite(r[4]) ? f(r[4], r[6]) + " " + r[5] : "—");
+          return '<tr><td class="pr">' + r[0] + '</td><td>' + r[1] + '</td><td class="' + (okN ? "" : "bad") + '">' + nowT + '</td><td>' + r[3] + '</td><td class="' + (okA ? "" : "bad") + '"><b>' + aftT + '</b></td><td class="rs' + (/^\+/.test(r[10] || "") ? " up" : /^−/.test(r[10] || "") ? " dn" : "") + '">' + (r[10] || "") + '</td><td><span class="au-dot ' + (okA ? "" : "bad") + '"></span></td></tr>';
+        }).join("")
+        + '<tr class="au-tot"><td class="pr"></td><td><b>Total saving (cash)</b></td><td></td><td></td><td></td><td class="rs ' + (rsCash > 0 ? "up" : rsCash < 0 ? "dn" : "") + '"><b>' + RS(rsCash) + '</b></td><td></td></tr>'
+        + '<tr><td class="pr">🕒</td><td><b>Tube life value</b> <small style="opacity:.7">(non-cash, retube deferred)</small></td><td>' + (isFinite(actLifeHrsShift) ? f(actLifeHrsShift, 2) + ' h used' : '—') + '</td><td>8 tubes/PH · ₹18 L</td><td><b>' + (isFinite(planLifeHrsShift) ? f(planLifeHrsShift, 2) + ' h plan' : '—') + '</b></td><td class="rs ' + (lifeValueHr > 0 ? 'up' : '') + '"><b>' + RS(lifeValueHr) + '/h</b> <small style="opacity:.7">(' + money(lifeValueShift) + '/shift)</small></td><td><span class="au-dot"></span></td></tr>'
+        + '</table>');
+      var plainNotes = notes.slice(0, 3);
+      set("auraPrescriptionSummary", tbl + (plainNotes.length ? '<div class="au-notes">' + plainNotes.map(function(n){ return "<div>• " + n + "</div>"; }).join("") + '</div>' : ""));
+      set("auraModelDetailsBody", techNotes.length ? '<div class="au-notes" style="margin-bottom:6px;">' + techNotes.map(function(n){ return "<div>• " + n + "</div>"; }).join("") + '</div>' : "");
+      /* mode banner + hero tiles */
+      var svLabel = fo.surveyDt ? String(fo.surveyDt).replace("T", " ").slice(0, 16) : "Latest";
+      set("auraModeBanner", isHist
+        ? ('<div class="au-mode-banner is-hist"><span>🕰️ <b>Historical replay</b> — ' + esc(svLabel) + (noDcs ? ' · No DCS at survey time' : ' · Survey-time DCS matched') + (fo.burnersRecorded ? '' : ' · Burner map not recorded') + '</span><button type="button" class="au-btn-rebuild" onclick="window.auraPickSurvey(\'\')">Jump to Latest Today</button></div>')
+        : ('<div class="au-mode-banner"><span>🟢 <b>Live advisory</b> — Latest saved (' + esc(svLabel) + ')</span></div>'));
+      var adv = (pl.p.moves || []).map(function(m){ return { w:m.w, r:m.r, b:m.b, s:m.sTo || m.s, open:m.to, s0:m.s, o0:m.from }; });
+      var advMap = {}; adv.forEach(function(m){ advMap[m.w + m.r + "-" + m.b] = m; });
+      var v2Rec = {
+        v: 2,
+        model: "scada-burner-v106",
+        limit: LIM,
+        rsCash: rsCash,
+        parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
+        lifeValue: lifeValueShift,
+        cot: { a0: cot.AB, c0: cot.CD, a1: cB.AB + dc.AB, c1: cB.CD + dc.CD },
+        o2: { from: o2, to: isFinite(o2To) ? o2To : o2 },
+        askMoves: adv,
+        askText: cotSteps.map(function(s){ return s.text; }).join(" "),
+        peak0: peakNow, peak1: peakF, slip0: slipNow, slip1: slipAfter, feed0: feedNow,
+        dcs: !noDcs,
+        burners: fo.burnersRecorded ? "rec" : "nr",
+        lifeShift: { actualHrs: actLifeHrsShift, planHrs: planLifeHrsShift, remYears: lifeNow }
+      };
+      window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:rsCash, plan:advMap, v2:v2Rec, isHist:isHist };
       var tiles = [
-        ["is-money", "Saving now", rsH > 0 ? "₹ " + f(rsH, 0) + " / h" : "₹ 0", rsH > 0 ? "₹ " + f(rsH * 8, 0) + " per 8 h shift, at today's conditions" : (rsH < 0 ? "cost of keeping TST in range: ₹ " + f(-rsH, 0) + " / h" : (peakNow > LIM ? "TST first, savings after" : "no saving move now"))],
-        ["", "Efficiency", isFinite(effNow) ? f(effNow, 1) + (effAfter > effNow + 0.05 ? " → " + f(effAfter, 1) : "") + " %" : "—", "overall reformer"],
+        ["is-money", isHist ? "Plan saving" : "Saving now", noDcs ? "₹ 0" : (rsCash >= 0 ? "₹ " + f(rsCash, 0) + " / h" : "−₹ " + f(-rsCash, 0) + " / h"), noDcs ? "no DCS at survey time" : (rsCash >= 0 ? "₹ " + f(rsCash * 8, 0) + " per 8 h shift (cash)" : "cash cost to keep TST ≤ " + LIM + " °C")],
+        ["", "Efficiency", isFinite(effNow) ? f(effNow, 1) + (effAfter > effNow + 0.05 ? " → " + f(effAfter, 1) : "") + " %" : "—", scAssumed ? "overall · S/C 3.0 assumed" : "overall reformer"],
         ["", "Tubes above " + LIM + " °C", nOver0 + " → " + nOver1, "peak " + f(peakNow, 0) + " → " + f(peakF, 0) + " °C" + (nOver1 ? ' · <span style="color:var(--au-bad)">not all in range yet</span>' : "")],
-        ["", "Tube life", isFinite(lifeNow) ? f(lifeNow, 1) + " → " + f(lifeAfter, 1) + " yrs" : (r0 > 0 ? "×" + f(r1 / r0, 2) : "—"), "hottest tube"]
+        ["", "Tube life", isFinite(lifeNow) ? f(lifeNow, 1) + " yrs" : "—", isFinite(actLifeHrsShift) ? ("life used this shift: " + f(actLifeHrsShift, 2) + " h (plan " + f(planLifeHrsShift, 2) + " h)") : "hottest tube remaining"]
       ];
       set("auraHero", tiles.map(function(t){ return '<div class="au-tile ' + t[0] + '"><span>' + t[1] + '</span><b>' + t[2] + '</b><i>' + t[3] + '</i></div>'; }).join(""));
-      /* model note: predicted vs actual on earlier ticked plans */
+      /* dynamic model note inside collapsible details (no hardcoded 0.16 / -1.7) */
       var chk = "";
       try{
         var plog = JSON.parse(localStorage.getItem("auraPlanLogV1") || "[]"), sv = String(fo.surveyDt || "");
@@ -2669,76 +2730,203 @@
         if(pe.length){ var mp = pe.reduce(function(s, v){ return s + v; }, 0) / pe.length, ma = ae.reduce(function(s, v){ return s + v; }, 0) / ae.length;
           chk = " Last applied plans (" + pe.length + " tubes): predicted " + (mp >= 0 ? "+" : "") + f(mp, 1) + " °C, actual " + (ma >= 0 ? "+" : "") + f(ma, 1) + " °C."; }
       }catch(e){}
-      set("auraModelNote", (fo.fw ? "Burner heat from fuel × NCV: NG gun " + f(fo.fw.qN, 2) + ", off-gas gun " + f(fo.fw.qO, 2) + ", Both " + f(fo.fw.qB, 2) + " Gcal/h at 100% (weights NG " + f(fo.fuelW.N, 2) + " · off-gas " + f(fo.fuelW.O, 2) + " · Both 1). " : "Burner heat weights: default (heat duty not loaded). ") + "Heat model fitted on " + fo.nSurveys + " TST surveys (" + f(fo.nObs, 0) + " readings), β " + f(fo.beta, 1) + " °C/unit, COT→TST γ " + f(g, 2) + ", ± " + f(fo.band, 0) + " °C." + chk
-        + " Pre-reformer bed +0.16 °C per °C flue gas (60-day fit). Row kernel (σ 2 rows): lower rows drive COT, upper rows drive flue gas exit and the bed (prior). CH₄ slip −1.7 %/°C COT (equilibrium). Fuel saving from O₂ trim on NG and naphtha only; PSA off-gas always full."
-        + (fo.surveyDt ? " TST survey " + esc(String(fo.surveyDt).slice(0, 16).replace("T", " ")) + "." : ""));
+      var fitBed = (window.__foBedFit && isFinite(window.__foBedFit.bedPerFlue)) ? window.__foBedFit.bedPerFlue : 0.126;
+      var smrSlopePct = smrKin && isFinite(smrKin.slope) ? (smrKin.slope * 100) : -2.2;
+      set("auraModelNote", (fo.fw ? "Burner heat from fuel × NCV: NG gun " + f(fo.fw.qN, 2) + ", off-gas gun " + f(fo.fw.qO, 2) + ", Both " + f(fo.fw.qB, 2) + " Gcal/h (weights NG " + f(fo.fuelW.N, 2) + " · off-gas " + f(fo.fuelW.O, 2) + " · Both 1). " : "Burner heat weights: default (heat duty unavailable). ")
+        + "Heat model fitted on " + fo.nSurveys + " TST surveys (" + f(fo.nObs, 0) + " readings), β " + f(fo.beta, 1) + " °C/unit, COT→TST γ " + f(g, 2) + ", ± " + f(fo.band, 0) + " °C." + chk
+        + " Pre-reformer bed +" + f(fitBed, 3) + " °C per °C flue gas (live DCS fit, n=" + ((window.__foBedFit && window.__foBedFit.n) || 0) + "). SMR equilibrium CH₄ slope " + f(smrSlopePct, 2) + "%/°C COT at 22 kg/cm²g."
+        + (fo.surveyDt ? " Survey " + esc(svLabel) + "." : ""));
       if(typeof window.renderAdjustmentFromOptimiser === "function") window.renderAdjustmentFromOptimiser();
       if(btn) btn.disabled = false;
       var nx = new Date(Date.now() + 15 * 60000);
       if(window.__auraRunDone) window.__auraRunDone(window.__auraLastRun);
-      if(!window.__auraLedgerMode){ /* Run / 15-min auto run also refreshes the tube life panel */ try{ if(window.tubeLifeRun) window.tubeLifeRun(true); }catch(e){} try{ if(window.tubeLifeUsageRender) window.tubeLifeUsageRender(); }catch(e){} }
-      if(!window.__auraLedgerMode){ try{ var lc = ldLoad(); if(window.__auraLastRun.dt){ lc[window.__auraLastRun.dt] = { rsH:rsH, plan:adv }; ldSave(lc); } window.auraRenderLedger(); }catch(e){} }
-      status((window.__auraSurveyDt ? "Survey " + String(window.__auraSurveyDt).replace("T", " ").slice(0, 16) + " · " : "") + "Updated " + new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) + " · next " + nx.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }));
+      if(!window.__auraLedgerMode){
+        try{ if(window.tubeLifeRun) window.tubeLifeRun(false); }catch(e){}
+        try{ if(window.tubeLifeUsageRender) window.tubeLifeUsageRender(); }catch(e){}
+        /* Only a live run (latest survey) writes to Ledger V2; passively viewing past surveys NEVER writes to DB */
+        if(!isHist && v2Rec && window.__auraLastRun.dt){
+          try{
+            var lv2 = ld2Load(), prevRow = lv2.rows[window.__auraLastRun.dt] || {};
+            lv2.rows[window.__auraLastRun.dt] = Object.assign({}, v2Rec, { issued: true, issuedAt: prevRow.issuedAt || Date.now() });
+            ld2Save(lv2);
+          }catch(e){}
+        }
+        try{ window.auraRenderLedger(); }catch(e){}
+      }
+      status((window.__auraSurveyDt ? "Survey " + svLabel + " · " : "") + "Updated " + new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) + (isHist ? " · replay" : " · next " + nx.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })));
     });
   };
   /* survey selector: default = latest saved survey; picking one reruns the advisor on that survey and the DCS data at that time */
   function surveyList(){ var l = []; try{ l = (typeof cuboidGetSortedTempEntries === "function" ? cuboidGetSortedTempEntries() : []) || []; }catch(e){}
-    return l.filter(function(x){ return x && x.dt; }).sort(function(a, b){ return (Date.parse(String(b.dt).replace(" ", "T")) || 0) - (Date.parse(String(a.dt).replace(" ", "T")) || 0); }); }
+    return l.filter(function(x){ return x && x.dt; }).sort(function(a, b){ return (tms(b.dt) || 0) - (tms(a.dt) || 0); }); }
   window.auraFillSurveys = function(){ var sel = document.getElementById("auraSurveySel"); if(!sel) return; var l = surveyList(), cur = window.__auraSurveyDt || "";
     if(cur && !l.some(function(x){ return String(x.dt) === cur; })){ cur = ""; window.__auraSurveyDt = null; }
     sel.innerHTML = '<option value="">Latest saved' + (l[0] ? " · " + esc(String(l[0].dt).replace("T", " ").slice(0, 16)) : "") + '</option>' + l.slice(1).map(function(x){ var v = String(x.dt); return '<option value="' + esc(v) + '">' + esc(v.replace("T", " ").slice(0, 16) + (x.shift ? " · " + x.shift : "")) + '</option>'; }).join("");
     sel.value = l[0] && cur === String(l[0].dt) ? "" : cur; };
   window.auraPickSurvey = function(v){ window.__auraLedgerAbort = true; window.__auraLedgerMode = false; window.__auraSurveyDt = v || null; window.__auraOptPending = false; window.triggerAuraOptimizer(); };
-  /* ---------- cumulative savings ledger: every saved survey -> advisor ₹/h x hours to the next survey; next survey's burners show if the plan was followed ---------- */
-  var LKEY = "auraLedgerV1", building = false;
-  function ldLoad(){ try{ return JSON.parse(localStorage.getItem(LKEY) || "{}") || {}; }catch(e){ return {}; } }
-  function ldSave(o){ try{ localStorage.setItem(LKEY, JSON.stringify(o)); }catch(e){} }
+  /* ---------- Ledger V2 (WHOLE key auraLedgerV2; V1 backup kv:auraLedgerV1:* never touched) ---------- */
+  var LKEY2 = "auraLedgerV2", building = false;
+  function ld2Load(){
+    try{
+      var raw = JSON.parse(localStorage.getItem(LKEY2) || "null");
+      if(raw && typeof raw === "object" && raw.rows && typeof raw.rows === "object") return raw;
+    }catch(e){}
+    return { ver:2, model:"scada-burner-v106", rebuiltAt:null, rows:{} };
+  }
+  function ld2Save(o){ try{ localStorage.setItem(LKEY2, JSON.stringify(o)); }catch(e){} }
   function tms(dt){ return typeof window.parseIstMs === "function" ? window.parseIstMs(dt) : Date.parse(String(dt).replace(" ", "T") + "+05:30"); }
-  function followed(plan, entry){ var keys = Object.keys(plan || {}); if(!keys.length) return null; var pr = null;
-    try{ pr = typeof cuboidAiBuildProfileFromEntry === "function" ? cuboidAiBuildProfileFromEntry(entry) : null; }catch(e){}
-    if(!pr || !pr.hmData || !pr.openingData) return null; var sc = 0;
-    keys.forEach(function(k){ var a = plan[k], hs = ((pr.hmData[a.w] || [])[a.r - 1] || [])[a.b - 1], op = Number(((pr.openingData[a.w] || [])[a.r - 1] || [])[a.b - 1]);
-      var want0 = a.open <= 0, isOff = hs === "C" || op <= 0, fuelOk = a.s === a.s0 ? true : hs === a.s, openOk = want0 ? isOff : (isFinite(op) && Math.abs(op - a.open) <= 12.5 && !isOff);
+  function burnerCompliance(moves, nextEntry){
+    if(!moves || !moves.length) return { kind:"none", pct:null };
+    if(!nextEntry || nextEntry.burnersRecorded !== true) return { kind:"nr", pct:null };
+    var pr = null; try{ pr = typeof cuboidAiBuildProfileFromEntry === "function" ? cuboidAiBuildProfileFromEntry(nextEntry) : null; }catch(e){}
+    if(!pr || !pr.hmData || !pr.openingData) return { kind:"nr", pct:null };
+    var sc = 0;
+    moves.forEach(function(a){
+      var hs = ((pr.hmData[a.w] || [])[a.r - 1] || [])[a.b - 1], op = Number(((pr.openingData[a.w] || [])[a.r - 1] || [])[a.b - 1]);
+      var want0 = a.open <= 0, isOff = hs === "C" || op <= 0, fuelOk = a.s === a.s0 ? true : hs === a.s;
+      var openOk = want0 ? isOff : (isFinite(op) && Math.abs(op - a.open) <= 12.5 && !isOff);
       var fuelMove = a.s !== a.s0, openMove = a.open !== a.o0;
-      sc += fuelMove && openMove ? ((fuelOk ? 0.5 : 0) + (openOk ? 0.5 : 0)) : fuelMove ? (fuelOk ? 1 : 0) : (openOk ? 1 : 0); });
-    return sc / keys.length; }
-  function dcsCost(t0, t1, l0, l1){ var by = typeof window.__foDcs === "function" ? window.__foDcs() : null; if(!by) return NaN; var p = loadP();
-    function avg(k, a, b){ var o = by[k] || {}, v = Object.keys(o).map(Number).filter(function(h){ return h >= a && h < b; }).map(function(h){ return o[h]; }); return v.length ? v.reduce(function(x, y){ return x + y; }, 0) / v.length : NaN; }
-    function cost(a, b){ var fd = avg("feed", a, b), fn = avg("fuelNap", a, b), fg = avg("fuelNg", a, b); if(!isFinite(fd)) return NaN;
-      return fd * pos(p.nap) / 1000 + (isFinite(fn) ? Math.max(0, fn - 500) * pos(p.nap) / 1000 : 0) + (isFinite(fg) ? fg * 0.75 * pos(p.ng) / 1000 : 0); } /* ₹/h: feed + naphtha fuel (FI-6301 − 500) + NG fuel (0.75 kg/Nm³) */
-    var before = cost(t0 - 6 * 3600000, t0), during = cost(t0 + 2 * 3600000, t1); if(!(isFinite(before) && isFinite(during))) return NaN;
-    var lr = isFinite(l0) && isFinite(l1) && l1 > 0 ? l0 / l1 : 1; return before - during * lr; } /* + = cheaper than at the survey; the later cost is scaled to the survey's HGU load (same H2 basis) */
-  function loadOf(e){ try{ var v = typeof cuboidAiReadEntryNumber === "function" ? cuboidAiReadEntryNumber(e, "hguLoad") : NaN; return v > 20 && v < 130 ? v : NaN; }catch(x){ return NaN; } }
+      sc += fuelMove && openMove ? ((fuelOk ? 0.5 : 0) + (openOk ? 0.5 : 0)) : fuelMove ? (fuelOk ? 1 : 0) : (openOk ? 1 : 0);
+    });
+    return { kind:"rec", pct:sc / moves.length };
+  }
+  function setpointCompliance(row, t0, tNext){
+    var afterFn = window.__foKpiAfter, by = typeof window.__foDcs === "function" ? window.__foDcs() : null;
+    if(!afterFn || !by || !row) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:NaN };
+    var cA1 = afterFn(by, "cotAB", t0, tNext), cC1 = afterFn(by, "cotCD", t0, tNext), o21 = afterFn(by, "o2", t0, tNext);
+    var cot0 = (isFinite(row.cot && row.cot.a0) && isFinite(row.cot && row.cot.c0)) ? (row.cot.a0 + row.cot.c0) / 2 : NaN;
+    var cotPl = (isFinite(row.cot && row.cot.a1) && isFinite(row.cot && row.cot.c1)) ? (row.cot.a1 + row.cot.c1) / 2 : NaN;
+    var cotAct = (isFinite(cA1) && isFinite(cC1)) ? (cA1 + cC1) / 2 : (isFinite(cA1) ? cA1 : cC1);
+    if(!isFinite(cotAct)) return { kind:"no_dcs", pct:null, cotAct:NaN, o2Act:o21 };
+    var checks = [];
+    if(isFinite(cot0) && isFinite(cotPl) && Math.abs(cotPl - cot0) >= 2){
+      var dPl = cotPl - cot0, dAct = cotAct - cot0;
+      checks.push(Math.max(0, Math.min(1, dAct / dPl)) >= 0.5 ? 1 : 0);
+    }
+    if(row.o2 && isFinite(row.o2.from) && isFinite(row.o2.to) && row.o2.from - row.o2.to >= 0.2 && isFinite(o21)){
+      checks.push((row.o2.from - o21) / (row.o2.from - row.o2.to) >= 0.5 ? 1 : 0);
+    }
+    if(!checks.length) return { kind:"rec", pct:1, cotAct:cotAct, o2Act:o21 };
+    return { kind:"rec", pct:checks.reduce(function(a, b){ return a + b; }, 0) / checks.length, cotAct:cotAct, o2Act:o21 };
+  }
+  /* Step 5: Real (indicative) — full interval [prev, survey) vs [survey, next), COT >= 800 & load >= 50%, supports 8h shift averages pre-Dec 3 + >=2h Dec 3+ */
+  function dcsIntervalCost(tPrev, t0, tNext, div){
+    var by = typeof window.__foDcs === "function" ? window.__foDcs() : null; if(!by) return NaN;
+    var p = loadP(), divisor = div > 1000 ? div : (typeof window.getActiveReformerHguLoadDivisor === "function" ? window.getActiveReformerHguLoadDivisor() : 26636);
+    function validAt(h){
+      var fd = by.feed && by.feed[h]; if(!(fd > divisor * 0.50)) return false;
+      var cA = by.cotAB && by.cotAB[h], cC = by.cotCD && by.cotCD[h];
+      var cotAvg = (isFinite(cA) && isFinite(cC)) ? (cA + cC) / 2 : (isFinite(cA) ? cA : cC);
+      return !isFinite(cotAvg) || cotAvg >= 800;
+    }
+    function sideCost(a, b){
+      var stamps = Object.keys(by.feed || {}).map(Number).filter(function(h){ return h >= a && h < b && validAt(h); });
+      if(!stamps.length) return { rs:NaN, feed:NaN, n:0, multiHr:false };
+      var isCont = stamps.some(function(h){ return h >= Date.parse("2026-12-03T00:00:00Z"); });
+      if(isCont && stamps.length < 2) return { rs:NaN, feed:NaN, n:stamps.length, multiHr:false };
+      var sRs = 0, sFd = 0;
+      stamps.forEach(function(h){
+        var fd = by.feed[h], fn = by.fuelNap && by.fuelNap[h], fg = by.fuelNg && by.fuelNg[h];
+        var rs = fd * pos(p.nap) / 1000 + (isFinite(fn) ? Math.max(0, fn - 500) * pos(p.nap) / 1000 : 0) + (isFinite(fg) ? fg * 0.75 * pos(p.ng) / 1000 : 0);
+        sRs += rs; sFd += fd;
+      });
+      return { rs:sRs / stamps.length, feed:sFd / stamps.length, n:stamps.length, ok:true };
+    }
+    var bef = sideCost(tPrev, t0), dur = sideCost(t0, tNext);
+    if(!bef.ok || !dur.ok || !(dur.feed > 0)) return NaN;
+    return bef.rs - dur.rs * (bef.feed / dur.feed);
+  }
   function money(v){ var a = Math.abs(v); return (v < 0 ? "−" : "") + "₹ " + (a >= 1e7 ? f(a / 1e7, 2) + " Cr" : a >= 1e5 ? f(a / 1e5, 2) + " L" : f(a, 0)); }
   window.auraRenderLedger = function(prog){ var host = document.getElementById("auraLedger"); if(!host) return;
-    var L = surveyList().slice().reverse(), c = ldLoad(), rows = [], cO = 0, cA = 0, cL = 0, cM = 0, nM = 0, cRun = 0, fS = 0, fN = 0, pts = [], rate = 0, lostPre = 0, since = null;
-    L.forEach(function(e, i){ var x = c[e.dt]; if(!x) return; var nx = L[i + 1], t0 = tms(e.dt), t1 = nx ? tms(nx.dt) : Math.min(Date.now(), t0 + 8 * 3600000);
-      var h = Math.max(0, Math.min(24, (t1 - t0) / 3600000)) || 0, off = Math.max(0, x.rsH || 0) * h, fl = nx ? followed(e.issuedPlan || x.plan, nx) : null;
-      
-      rate = nx ? Math.max(0, (x.rsH || 0) * (fl != null ? fl : 1)) : 0; /* no burner moves: set-point changes only, counted as done */ /* saving realised in this interval = offered ₹/h × share of the plan followed */ if(fl != null && fl >= 0.5 && !since) since = e.dt;
-      var ach = nx ? rate * h : NaN, lost = fl == null ? (nx ? 0 : NaN) : off * (1 - fl), dc = nx ? dcsCost(t0, t1, loadOf(e), loadOf(nx)) : NaN, meas = isFinite(dc) ? dc * h : NaN; if(isFinite(meas)){ cM += meas; nM++; } if(!since && isFinite(lost)) lostPre += lost;
-      if(nx) cO += off; else cRun = off; /* the running shift is offered only once its next survey arrives, so Offered and Achieved cover the same shifts */ if(isFinite(ach)) cA += ach; if(isFinite(lost)) cL += lost; if(fl != null){ fS += fl; fN++; } pts.push(cA);
-      rows.push('<tr><td>' + esc(String(e.dt).replace("T", " ").slice(0, 16)) + (e.shift ? " · " + esc(e.shift) : "") + '</td><td>' + (x.rsH > 0 ? f(x.rsH, 0) : "0") + '</td><td>' + f(h, 1) + '</td><td>' + (fl == null ? (nx ? "no moves" : "running") : f(fl * 100, 0) + " %") + '</td><td>' + (isFinite(ach) ? money(ach) + ' <small style="opacity:.6">(' + f(rate, 0) + ')</small>' : "—") + '</td><td style="color:' + (lost > 0 ? "var(--au-bad,#f87171)" : "inherit") + '">' + (isFinite(lost) ? money(lost) : "—") + '</td><td>' + (off > 0 ? money(off) : "₹ 0") + '</td><td style="color:' + (meas < 0 ? "var(--au-bad,#f87171)" : "#34d399") + '">' + (isFinite(meas) ? money(meas) + ' <small style="opacity:.6">(' + (dc >= 0 ? "+" : "−") + f(Math.abs(dc), 0) + ')</small>' : "—") + '</td></tr>'); });
+    var L = surveyList().slice().reverse(), db = ld2Load(), c = db.rows || {}, selDt = String(window.__auraSurveyDt || (L.length ? L[L.length - 1].dt : ""));
+    var rows = [], issO = 0, issA = 0, issL = 0, issN = 0, issFs = 0, btO = 0, btN = 0, cM = 0, nM = 0, nrCount = 0, pts = [], selObj = null;
+    var div = typeof window.getActiveReformerHguLoadDivisor === "function" ? window.getActiveReformerHguLoadDivisor() : 26636;
+    L.forEach(function(e, i){
+      var x = c[e.dt]; if(!x) return;
+      var pv = L[i - 1], nx = L[i + 1], tPrev = pv ? tms(pv.dt) : (tms(e.dt) - 8 * 3600000), t0 = tms(e.dt), t1 = nx ? tms(nx.dt) : Math.min(Date.now(), t0 + 8 * 3600000);
+      var h = Math.max(0, Math.min(24, (t1 - t0) / 3600000)) || 0;
+      var rsCash = x.dcs === false ? 0 : (isFinite(x.rsCash) ? x.rsCash : 0), offCash = rsCash * h;
+      var hasBurn = Array.isArray(x.askMoves) && x.askMoves.length > 0;
+      var bCmp = hasBurn ? burnerCompliance(x.askMoves, nx) : { kind:"none", pct:null };
+      var sCmp = setpointCompliance(x, t0, nx ? t1 : null);
+      var verdict = "running", pct = null, ach = NaN, lost = NaN;
+      if(!nx){
+        verdict = "running";
+      } else if(x.dcs === false && !hasBurn){
+        verdict = "no DCS";
+      } else if(hasBurn && bCmp.kind === "nr"){
+        verdict = "not recorded"; nrCount++;
+      } else if(hasBurn){
+        pct = bCmp.pct; ach = offCash * pct; lost = Math.max(0, offCash * (1 - pct)); verdict = f(pct * 100, 0) + " %";
+      } else if(sCmp.kind === "no_dcs"){
+        verdict = "no DCS";
+      } else {
+        pct = sCmp.pct; ach = offCash * pct; lost = Math.max(0, offCash * (1 - pct)); verdict = f(pct * 100, 0) + " % (SP)";
+      }
+      var dc = nx ? dcsIntervalCost(tPrev, t0, t1, div) : NaN, meas = isFinite(dc) ? dc * h : NaN;
+      if(isFinite(meas)){ cM += meas; nM++; }
+      if(nx && x.issued){
+        issO += offCash; issN++;
+        if(isFinite(ach)){ issA += ach; issL += (isFinite(lost) ? lost : 0); issFs += pct; }
+      } else if(nx){
+        btO += offCash; btN++;
+      }
+      pts.push(issA + (x.issued ? 0 : btO));
+      var isSel = String(e.dt) === selDt;
+      if(isSel) selObj = { e:e, nx:nx, x:x, h:h, offCash:offCash, ach:ach, lost:lost, meas:meas, dc:dc, verdict:verdict, sCmp:sCmp };
+      rows.push('<tr' + (isSel ? ' class="is-selected"' : '') + '><td>' + esc(String(e.dt).replace("T", " ").slice(0, 16)) + (e.shift ? " · " + esc(e.shift) : "") + (x.issued ? ' <small title="Live-issued">●</small>' : '') + '</td><td>' + (x.dcs === false ? "no DCS" : f(rsCash, 0)) + '</td><td>' + f(h, 1) + '</td><td>' + esc(verdict) + '</td><td>' + (isFinite(ach) ? money(ach) : "—") + '</td><td>' + money(x.lifeValue || 0) + '</td><td>' + money(offCash) + '</td><td style="color:' + (meas < 0 ? "var(--au-bad,#f87171)" : "#34d399") + '">' + (isFinite(meas) ? money(meas) + ' <small style="opacity:.6">(' + (dc >= 0 ? "+" : "−") + f(Math.abs(dc), 0) + ')</small>' : "—") + '</td></tr>');
+    });
+    var shiftCard = "";
+    if(selObj){
+      var sx = selObj.x, askList = (sx.askMoves || []).slice(0, 3).map(function(m){ return esc(m.w + " R" + m.r + " B" + m.b + " " + m.from + "→" + m.to + "%"); });
+      var askLine = (askList.length ? askList.join(", ") + ((sx.askMoves || []).length > 3 ? " (+" + ((sx.askMoves.length) - 3) + " more)" : "") : "Hold burners") + (sx.askText ? " · " + esc(sx.askText.slice(0, 110)) : "");
+      var doneLine = (sx.burners === "nr" ? "Burners: not recorded" : ("Burners: " + esc(selObj.verdict)))
+        + (isFinite(selObj.sCmp.cotAct) ? (" · Next COT avg " + f(selObj.sCmp.cotAct, 0) + " °C") : "")
+        + (isFinite(selObj.sCmp.o2Act) ? (" · O₂ " + f(selObj.sCmp.o2Act, 1) + "%") : "");
+      var resLine = "TST peak " + f(sx.peak0, 0) + "→" + f(sx.peak1, 0) + " °C · CH₄ " + f(sx.slip0, 2) + "% · Feed " + f(sx.feed0, 0) + " kg/h · Plan cash " + money(selObj.offCash) + " · Tube life " + money(sx.lifeValue || 0) + " (non-cash)";
+      shiftCard = '<div class="au-shift-card"><div style="font-weight:800;font-size:11.5px;margin-bottom:4px;">Selected Shift Story — ' + esc(String(selObj.e.dt).replace("T", " ").slice(0, 16)) + (selObj.e.shift ? " · " + esc(selObj.e.shift) : "") + '</div>'
+        + '<div class="au-sc-row"><span class="au-sc-lbl">Asked</span><span>' + askLine + '</span></div>'
+        + '<div class="au-sc-row"><span class="au-sc-lbl">Done</span><span>' + doneLine + '</span></div>'
+        + '<div class="au-sc-row"><span class="au-sc-lbl">Result</span><span>' + resLine + '</span></div>'
+        + '<div class="au-sc-row"><span class="au-sc-lbl">Verdict</span><span><b>' + esc(selObj.verdict) + '</b>' + (isFinite(selObj.ach) ? (" · Achieved " + money(selObj.ach)) : "") + (isFinite(selObj.meas) ? (" · Real Δ " + money(selObj.meas)) : "") + '</span></div></div>';
+    }
     var mx = Math.max.apply(null, pts.concat([1])), W = 260, H = 34, sp = pts.length > 1 ? '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="max-width:100%"><polyline fill="none" stroke="#34d399" stroke-width="2" points="' + pts.map(function(v, i){ return f(i * W / (pts.length - 1), 1).replace(/,/g, "") + "," + f(H - 2 - v / mx * (H - 4), 1).replace(/,/g, ""); }).join(" ") + '"/></svg>' : "";
     var first = L.filter(function(e){ return c[e.dt]; })[0];
-    host.innerHTML = '<div class="au-lg-h"><span>Cumulative savings' + (first ? ' <small>since ' + esc(String(first.dt).replace("T", " ").slice(0, 10)) + ' · ' + rows.length + ' surveys</small>' : '') + '</span>' + (prog ? '<small>Building history… ' + prog + '</small>' : sp) + '</div>'
-      + '<div class="au-lg-t">'
-        + '<div><span>1 · Offered</span><b>' + money(cO) + '</b><i>' + (cRun > 0 ? 'net, closed shifts · +' + money(cRun) + ' running now' : 'net saving if every plan was done') + '</i></div>'
-        + '<div><span>2 · Achieved</span><b style="color:#34d399">' + money(cA) + '</b><i>' + (fN ? f(fS / fN * 100, 0) + " % of advice followed" : "plans followed") + (cL > 0 ? " · " + money(cL) + " lost" : "") + '</i></div>'
-        + '<div><span>3 · Real (measured)</span><b style="color:' + (cM < 0 ? "#f87171" : "#34d399") + '">' + (nM ? money(cM) : "—") + '</b><i>DCS feed + fuel cost, same HGU load</i></div></div>'
-      + (rows.length ? '<details><summary>Per survey</summary><div class="au-scroll" style="max-height:260px"><table><tr><th>Survey</th><th>Offered ₹/h</th><th>Hours</th><th>Followed</th><th>Achieved (₹/h)</th><th>Lost</th><th>Plan net ₹</th><th>Measured ₹ (₹/h)</th></tr>' + rows.slice().reverse().join("") + '</table></div><div style="font-size:11px;opacity:.7;margin-top:4px">Followed = share of advised burner changes (fuel type and opening ±12.5%) seen in the next survey. Plan net ₹ = the plan net saving (feed saved − extra fuel) × hours to the next survey. Measured ₹ = real feed + fuel cost 6 h before the survey minus the cost from 2 h after it until the next survey, scaled to the same HGU load (+ = cheaper), × hours. Other process changes also move it.</div></details>' : '');
+    host.innerHTML = '<div class="au-lg-h"><span>Savings ledger (V2)' + (first ? ' <small>since ' + esc(String(first.dt).replace("T", " ").slice(0, 10)) + ' · ' + rows.length + ' surveys</small>' : '') + '</span>' + (prog ? '<small>Rebuilding… ' + prog + '</small>' : sp) + '</div>'
+      + '<div class="au-lg-t" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">'
+        + '<div><span>1 · Offered (issued)</span><b>' + (issN ? money(issO) : "₹ 0") + '</b><i>' + issN + ' live-issued closed shifts</i></div>'
+        + '<div><span>2 · Achieved (issued)</span><b style="color:#34d399">' + (issN ? money(issA) : "₹ 0") + '</b><i>' + (issN ? (f(issFs / issN * 100, 0) + "% followed" + (issL > 0 ? " · " + money(issL) + " lost" : "")) : (nrCount ? nrCount + " shifts unrecorded burners" : "no issued closed shifts yet")) + '</i></div>'
+        + '<div><span>3 · Real (indicative)</span><b style="color:' + (cM < 0 ? "#f87171" : "#34d399") + '">' + (nM ? money(cM) : "—") + '</b><i>' + nM + ' of ' + L.length + ' shifts with valid DCS (COT≥800, ≥50% load)</i></div>'
+        + '<div><span>Model potential (back-test)</span><b style="color:#93c5fd">' + (btN ? money(btO) : "—") + '</b><i>' + btN + ' historical surveys (no Lost counted)</i></div></div>'
+      + shiftCard
+      + (rows.length ? '<details><summary>Per survey (' + rows.length + ' shifts)</summary><div class="au-scroll" style="max-height:260px"><table><tr><th>Survey</th><th>Cash ₹/h</th><th>Hours</th><th>Verdict</th><th>Achieved</th><th>Tube life (non-cash)</th><th>Plan cash ₹</th><th>Real (ind.)</th></tr>' + rows.slice().reverse().join("") + '</table></div><div style="font-size:11px;opacity:.7;margin-top:4px">Burners = not recorded when historical snapshot wasn\'t manually entered. Real (indicative) compares full previous interval vs full shift interval (excluding COT &lt; 800 °C or load &lt; 50%). Tube life value stays non-cash.</div></details>' : '<div style="font-size:12px;opacity:.7;margin-top:6px;">No Ledger V2 rows stored yet. Click <b>🔄 Rebuild ledger V2</b> (Admin) or run Live advisory.</div>');
   };
   function runOne(dt){ return new Promise(function(res){ var done = false, fin = function(x){ if(done) return; done = true; window.__auraRunDone = null; res(x); };
     window.__auraRunDone = fin; window.__auraSurveyDt = dt; window.__auraOptPending = false; window.triggerAuraOptimizer(); setTimeout(function(){ fin(null); }, 40000); }); }
-  window.auraBuildLedger = function(){ if(building || window.__auraNoLedger) return; if(window.__sharedKv && !window.__sharedKvReady){ setTimeout(function(){ try{ window.auraBuildLedger(); }catch(e){} }, 5000); return; } /* wait for the shared ledger first */ window.__auraLedgerAbort = false; var L = surveyList().slice().reverse(), c = ldLoad(), todo = L.filter(function(e){ return !c[e.dt]; });
-    if(!todo.length){ window.auraRenderLedger(); return; } building = true; var keep = window.__auraSurveyDt || null, i = 0;
-    window.__auraLedgerMode = true;
-    (function next(){ if(window.__auraLedgerAbort){ building = false; window.auraRenderLedger(); return; } if(i >= todo.length){ window.__auraLedgerMode = false; building = false; window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer(); return; }
-      var e = todo[i++]; window.auraRenderLedger((i) + " / " + todo.length);
-      runOne(e.dt).then(function(x){ if(window.__auraLedgerAbort){ next(); return; } if(x && x.dt === String(e.dt)){ var cc = ldLoad(); cc[e.dt] = { rsH:x.rsH, plan:x.plan }; ldSave(cc); } setTimeout(next, 300); }); })(); };
-  setTimeout(function(){ try{ window.auraBuildLedger(); }catch(e){} }, 30000); /* after the first normal run */
-  /* fully automatic: first run once the page has settled, then every 15 minutes while the page is open */
-  function auto(){ if(document.getElementById("auraReformerWidget") && !document.hidden) try{ if(!building) window.triggerAuraOptimizer(); setTimeout(function(){ try{ window.auraBuildLedger(); }catch(e){} }, 20000); }catch(e){} }
+  window.auraRebuildLedgerV2 = function(){ return window.auraBuildLedger(true); };
+  window.auraBuildLedger = function(explicitRebuild){ if(building || !explicitRebuild) return; window.__auraLedgerAbort = false; var L = surveyList().slice().reverse(); if(!L.length) return;
+    building = true; var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), nextRows = Object.assign({}, prevDb.rows || {});
+    window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true;
+    (function next(){
+      if(window.__auraLedgerAbort){ window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false; window.auraRenderLedger(); return; }
+      if(i >= L.length){
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        ld2Save({ ver:2, model:"scada-burner-v106", rebuiltAt:new Date().toISOString(), rows:nextRows });
+        window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
+        return;
+      }
+      var e = L[i++]; window.auraRenderLedger(i + " / " + L.length);
+      runOne(e.dt).then(function(x){
+        if(x && x.dt === String(e.dt) && x.v2){
+          var old = nextRows[e.dt] || {};
+          nextRows[e.dt] = Object.assign({}, x.v2, { issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
+        }
+        setTimeout(next, 20);
+      });
+    })();
+  };
+  /* Live auto-refresh only updates the active view — never writes historical surveys to DB */
+  function auto(){ if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt) try{ window.triggerAuraOptimizer(); }catch(e){} }
   setTimeout(auto, 7000); setInterval(auto, 15 * 60000);
 })();
 
