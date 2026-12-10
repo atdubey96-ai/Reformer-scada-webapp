@@ -2485,6 +2485,14 @@
       var d = (!isHist && m && m.data) || {}, live = !!(m && m.totalHeat > 0), notes = [], miss = [];
       var pl = fo && fo.plans ? fo.plans[fo.bestIdx || 0] : null, kp = (fo && fo.kpis) || {};
       if(!fo || !pl){ set("auraPrescriptionSummary", '<div class="au-notes">No saved TST survey could be read. Save a TST survey, then press Run.</div>'); if(btn) btn.disabled = false; status("No TST survey"); if(window.__auraRunDone) window.__auraRunDone(null); return; }
+      if(fo.emptySurvey){
+        var eRec = { v:2, model:"scada-burner-v109", limit:LIM, rsCash:0, parts:{feed:0,fuel:0,air:0}, lifeValue:0, cot:{a0:NaN,c0:NaN,a1:NaN,c1:NaN}, o2:{from:NaN,to:NaN}, askMoves:[], askText:"No TST readings recorded", peak0:NaN, peak1:NaN, slip0:NaN, slip1:NaN, feed0:NaN, dcs:false, burners:fo.burnersRecorded ? "rec" : "nr", lifeShift:{ actualHrs:NaN, planHrs:NaN, remYears:NaN } };
+        window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:0, plan:{}, v2:eRec, isHist:isHist };
+        if(btn) btn.disabled = false;
+        if(window.__auraRunDone) window.__auraRunDone(window.__auraLastRun);
+        if(!window.__auraLedgerMode){ set("auraPrescriptionSummary", '<div class="au-notes">No peep-hole TST readings recorded for this survey.</div>'); window.auraRenderLedger(); }
+        return;
+      }
       var g = fo.gamma > 0 ? fo.gamma : 1, lifeAt = window.__foLifeAt || function(){ return NaN; };
       var sus = {}; (fo.suspects || []).forEach(function(x){ if(isFinite(x.idx)) sus[x.idx] = 1; }); /* readings to recheck do not drive COT */
       var clean = function(a){ return (a || []).map(function(t, i){ return sus[i] ? NaN : t; }); };
@@ -2914,26 +2922,43 @@
       + (rows.length ? '<details><summary>Per survey (' + rows.length + ' shifts)</summary><div class="au-scroll" style="max-height:260px"><table><tr><th>Survey</th><th>Cash ₹/h</th><th>Hours</th><th>Verdict</th><th>Achieved</th><th>Tube life (non-cash)</th><th>Plan cash ₹</th><th>Real (ind.)</th></tr>' + rows.slice().reverse().join("") + '</table></div><div style="font-size:11px;opacity:.7;margin-top:4px">Burners = not recorded when historical snapshot wasn\'t manually entered. Real (indicative) compares full previous interval vs full shift interval (excluding COT &lt; 800 °C or load &lt; 50%). Tube life value stays non-cash.</div></details>' : '<div style="font-size:12px;opacity:.7;margin-top:6px;">No Ledger V2 rows stored yet. Click <b>🔄 Rebuild ledger V2</b> (Admin) or run Live advisory.</div>');
   };
   function runOne(dt){ return new Promise(function(res){ var done = false, fin = function(x){ if(done) return; done = true; window.__auraRunDone = null; res(x); };
-    window.__auraRunDone = fin; window.__auraSurveyDt = dt; window.__auraOptPending = false; window.triggerAuraOptimizer(); setTimeout(function(){ fin(null); }, 40000); }); }
+    window.__auraRunDone = fin; window.__auraSurveyDt = dt; window.__auraOptPending = false; window.triggerAuraOptimizer(); setTimeout(function(){ fin(null); }, 10000); }); }
   window.auraRebuildLedgerV2 = function(){ return window.auraBuildLedger(true); };
-  window.auraBuildLedger = function(explicitRebuild){ if(building || !explicitRebuild) return; window.__auraLedgerAbort = false; var L = surveyList().slice().reverse(); if(!L.length) return;
-    building = true; var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), nextRows = Object.assign({}, prevDb.rows || {});
+  window.auraBuildLedger = function(explicitRebuild){
+    if(building || !explicitRebuild) return;
+    window.__auraLedgerAbort = false;
+    var L = surveyList().slice().reverse(); if(!L.length) return;
+    building = true;
+    var rbBtn = document.getElementById("btnRebuildAuraLedgerV2");
+    function setBtn(txt, dis){ if(rbBtn){ rbBtn.disabled = !!dis; rbBtn.textContent = txt; } }
+    setBtn("⏳ Rebuilding 0/" + L.length + "…", true);
+    var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), nextRows = Object.assign({}, prevDb.rows || {});
     window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true;
     (function next(){
-      if(window.__auraLedgerAbort){ window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false; window.auraRenderLedger(); return; }
+      if(window.__auraLedgerAbort){
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        setBtn("🔄 Rebuild ledger V2", false);
+        window.auraRenderLedger(); return;
+      }
       if(i >= L.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
-        ld2Save({ ver:2, model:"scada-burner-v106", rebuiltAt:new Date().toISOString(), rows:nextRows });
+        setBtn("🔄 Rebuild ledger V2", false);
+        ld2Save({ ver:2, model:"scada-burner-v109", rebuiltAt:new Date().toISOString(), rows:nextRows });
         window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
         return;
       }
-      var e = L[i++]; window.auraRenderLedger(i + " / " + L.length);
+      var curIdx = ++i, e = L[curIdx - 1];
+      setBtn("⏳ Rebuilding " + curIdx + "/" + L.length + "…", true);
+      if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
           var old = nextRows[e.dt] || {};
-          nextRows[e.dt] = Object.assign({}, x.v2, { issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
+          nextRows[e.dt] = Object.assign({}, x.v2, { model:"scada-burner-v109", issued: !!old.issued, issuedAt: old.issued ? old.issuedAt : null });
         }
-        setTimeout(next, 20);
+        if(curIdx % 40 === 0){
+          ld2Save({ ver:2, model:"scada-burner-v109", rebuiltAt:null, rows:nextRows });
+        }
+        setTimeout(next, 0);
       });
     })();
   };
