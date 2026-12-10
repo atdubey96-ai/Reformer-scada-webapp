@@ -27172,8 +27172,8 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
       ? ("Recommended: " + best.name + ". Peak TST " + f1(base.peak) + " → " + f1(best.p.e.peak) + " °C, hottest-tube life +" + f1(Math.max(0, Math.min(best.p.e.life - base.life, 99)), 1) + " yrs")
       : (overNow ? ("Peak TST " + f1(base.peak) + " °C is above the " + LIMr + " °C limit, and no 25% burner shift lowers it. Verify the reading, then cut the facing burners by hand or lower COT / total firing.") : "Firing is already well balanced. No burner change needed.");
     if(overNow && best.p.moves.length) head = "TST limit first: " + best.name + ". Peak " + f1(base.peak) + " → " + f1(best.p.e.peak) + " °C (limit " + LIMr + " °C)" + (best.p.e.peak > LIMr ? ". Still above limit after these moves: also lower COT / total firing." : ".");
-    if(ctx.suspects && ctx.suspects.length) line += " Check readings: " + ctx.suspects.map(function(s){ return s.label + " " + f1(s.t) + " °C (" + (s.t - s.nm >= 0 ? "+" : "") + f1(s.t - s.nm) + " vs neighbours" + (s.dropped ? ", left out" : "") + ")"; }).join(", ") + ".";
     var line = best.p.moves.length ? (best.p.moves.length + " opening changes, duty kept constant on each side so COT and H₂ output hold. Prediction band ±" + f1(band) + " °C.") : "Peak " + f1(base.peak) + " °C, spread σ " + f1(base.sd, 1) + " °C.";
+    if(ctx.suspects && ctx.suspects.length) line += " Check readings: " + ctx.suspects.map(function(s){ return s.label + " " + f1(s.t) + " °C (" + (s.t - s.nm >= 0 ? "+" : "") + f1(s.t - s.nm) + " vs neighbours" + (s.dropped ? ", left out" : "") + ")"; }).join(", ") + ".";
     var c = ctx.cotBox, k = ctx.kpis;
     var cotHtml = c ? ('<div class="fo-card"><div class="fo-card-t">COT &amp; methane slip</div>'
       + '<div class="fo-row"><span>CH₄ slip now / target</span><b>' + f1(c.slip, 2) + ' / ' + f1(c.target, 2) + ' %vol</b></div>'
