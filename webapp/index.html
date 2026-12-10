@@ -159,7 +159,7 @@ html[data-scada-auth-boot="1"] #loginScreen{
    (rows "kv:<name>" or "kv:<name>:<sub>"), not in this browser, so every device shows the same numbers. */
 (function(){
   if(window.__sharedKv || typeof Storage === "undefined") return; window.__sharedKv = true;
-  var OBJ = { auraLedgerV1:1, auraPredV1:1, auraTicksV1:1 }, WHOLE = { auraPlanLogV1:1, auraPricesV1:1, auraLedgerV2:1 };
+  var OBJ = { auraTicksV1:1 }, WHOLE = { auraPlanLogV1:1, auraPricesV1:1, auraLedgerV2:1 };
   var URL0 = "/api/sb/rest/v1/app_settings", P = "kv:", DEL = { __del:1 };
   var mem = {}, dirty = {}, loaded = false, timer = null, SP = Storage.prototype, g = SP.getItem, s = SP.setItem, r = SP.removeItem;
   var kvResolve = null; window.__sharedKvReadyPromise = new Promise(function(res){ kvResolve = res; });
@@ -179,7 +179,8 @@ html[data-scada-auth-boot="1"] #loginScreen{
   function split(full){ var key = String(full).slice(P.length), i = key.indexOf(":"); return { k:i < 0 ? key : key.slice(0, i), sub:i < 0 ? null : key.slice(i + 1) }; }
   function isDel(v){ return v && typeof v === "object" && v.__del === 1; }
   function pull(first){
-    return fetch(URL0 + "?key=like." + encodeURIComponent(P + "*") + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
+    var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraLedgerV2),key.like.kv:auraTicksV1:*)";
+    return fetch(URL0 + "?" + activeFilter + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
       .then(function(res){ if(!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function(rows){ var m = {};
         (rows || []).forEach(function(row){ var x = split(row.key);
@@ -26867,15 +26868,34 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
     var n = 7, A = [], b = [], i, j;
     for(i = 0; i < n; i++){ A.push([0,0,0,0,0,0,0]); b.push(0); }
     var zm = [0,1,2,3].map(function(zi){ var m = mean(obs.filter(function(o){ return o.zi === zi; }).map(function(o){ return o.y; })); return isFinite(m) ? m : 940; });
-    var prior = [zm[0], zm[1], zm[2], zm[3], PRIOR.beta, PRIOR.gamma, PRIOR.delta], lam = [0.01, 0.01, 0.01, 0.01, 25, 40, 25];
+    var prior = [zm[0], zm[1], zm[2], zm[3], PRIOR.beta, PRIOR.gamma, PRIOR.delta], lam = [0.01, 0.01, 0.01, 0.01, 25, 400, 25];
     obs.forEach(function(o){ var x = [0,0,0,0,o.h,o.c,o.fl || 0]; x[o.zi] = 1; for(i = 0; i < n; i++){ b[i] += x[i] * o.y; for(j = 0; j < n; j++) A[i][j] += x[i] * x[j]; } });
     for(i = 0; i < n; i++){ A[i][i] += lam[i]; b[i] += lam[i] * prior[i]; }
     var th = solve(A, b);
-    /* burner pattern rarely changes between surveys, so shrink β toward the physics prior by the number of distinct firing patterns */
-    var pats = {}; surveys.forEach(function(sv){ var key = ""; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var bb = 1; bb <= 15; bb++) key += Math.round(sv.f[w][r][bb].v * 4); }); pats[key] = 1; });
-    var kPat = Object.keys(pats).length;
-    th[4] = (kPat * th[4] + 5 * PRIOR.beta) / (kPat + 5);
-    th[4] = Math.max(4, Math.min(60, th[4])); th[5] = Math.max(0.3, Math.min(1.5, th[5])); th[6] = Math.max(-2, Math.min(10, th[6]));
+    /* Causal within-zone first-difference beta estimator: avoids reverse-causality collapse when operators cut burners at hot tubes */
+    var sxyC = 0, sxxC = 0, nC = 0;
+    var svSorted = surveys.slice().filter(function(s){ return s && s.dt && s.H; }).sort(function(a, b){ return String(a.dt).localeCompare(String(b.dt)); });
+    for(var si = 1; si < svSorted.length; si++){
+      var sa = svSorted[si - 1], sb = svSorted[si], mapA = {}, mapB = {};
+      sa.obs.forEach(function(o){ mapA[o.zi + "-" + o.ph] = o.y; });
+      sb.obs.forEach(function(o){ mapB[o.zi + "-" + o.ph] = o.y; });
+      for(var ziC = 0; ziC < 4; ziC++){
+        var dHs = [], dTs = [];
+        for(var phC = 1; phC <= 15; phC++){
+          var kC = ziC + "-" + phC, ya = mapA[kC], yb = mapB[kC];
+          if(isFinite(ya) && isFinite(yb) && Math.abs(yb - ya) <= 50){ dHs.push(sb.H[ziC][phC] - sa.H[ziC][phC]); dTs.push(yb - ya); }
+        }
+        if(dHs.length >= 5){
+          var mH = mean(dHs), mT = mean(dTs);
+          for(var di = 0; di < dHs.length; di++){
+            var xC = dHs[di] - mH, yC = dTs[di] - mT;
+            if(Math.abs(xC) > 0.02){ sxxC += xC * xC; sxyC += xC * yC; nC++; }
+          }
+        }
+      }
+    }
+    var betaEst = (sxxC > 5 && sxyC > 0) ? ((sxyC + 25 * PRIOR.beta) / (sxxC + 25)) : PRIOR.beta;
+    th[4] = Math.max(12, Math.min(36, betaEst)); th[5] = Math.max(0.55, Math.min(1.15, th[5])); th[6] = Math.max(-2, Math.min(10, th[6]));
     var res = {};
     obs.forEach(function(o){ var k = o.zi + "-" + o.ph, p = th[o.zi] + th[4] * o.h + th[5] * o.c + th[6] * (o.fl || 0); (res[k] = res[k] || []).push(o.y - p); });
     var bias = {}; Object.keys(res).forEach(function(k){ var r = res[k]; bias[k] = mean(r) * r.length / (r.length + 3); });
@@ -26972,7 +26992,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         /* best cut on each side separately (AB and CD chambers are independent), so every over-limit zone gets a move */
         var bySide = {};
         downs.forEach(function(d){ if(f[d.w][d.r][d.b].open - STEP < 0) return;
-          var k0 = ogK(f), c = applyCut(d); if(!c) return; var okC = patternOk(f, d) && tipOk(c.k) && ogOk(f, k0) && !(bedDef(f) > 0 && bedOf(f) < bedOf0); var Tn = temps(f), j = okC ? J(Tn) + (CLEAN(d) ? 0.3 : 0) : Infinity; c.undo();
+          var k0 = ogK(f), c = applyCut(d); if(!c) return; var cumK = (makeup[c.side] || 1) * c.k; var okC = patternOk(f, d) && c.k <= 1.25 && cumK <= 1.25 && tipOk(cumK) && ogOk(f, k0) && !(bedDef(f) > 0 && bedOf(f) < bedOf0); var Tn = temps(f), j = okC ? J(Tn) + (CLEAN(d) ? 0.3 : 0) : Infinity; c.undo();
           if(j < best - 0.2 && (!bySide[c.side] || j < bySide[c.side].j)) bySide[c.side] = { d:d, j:j }; });
         var sides = Object.keys(bySide);
         if(sides.length && (!cand || sides.some(function(s){ return bySide[s].j < cand.j; }))){
@@ -27218,7 +27238,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         if(!fw && cs){ try{ var lw = JSON.parse(localStorage.getItem("auraFuelW") || "null"); if(lw && lw.qB > 0){ fw = lw; fw.cached = true; FUEL_W = { B:1.0, N:lw.qN / lw.qB, O:lw.qO / lw.qB, C:0 }; cs = surveyFromProfile(currentProfile); } }catch(e){} }
       }
       if(!cs){
-        window.__furnaceOptLast = { emptySurvey:true, at:Date.now(), surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:true, limit:tubeLimit().lim, cur:{ e:{ peak:NaN, sd:0, rate:0, life:NaN, nOver:0 }, T:[] }, plans:[{ name:"Priority plan", p:{ moves:[], swaps:[], stuck:[], T:[], e:{ peak:NaN, sd:0, life:NaN }, makeup:{} } }], bestIdx:0 };
+        window.__furnaceOptLast = { emptySurvey:true, at:Date.now(), surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:true, burnersRecorded:!!(currentProfile && currentProfile.entry && currentProfile.entry.burnersRecorded === true), limit:tubeLimit().lim, cur:{ e:{ peak:NaN, sd:0, rate:0, life:NaN, nOver:0 }, T:[] }, plans:[{ name:"Priority plan", p:{ moves:[], swaps:[], stuck:[], T:[], e:{ peak:NaN, sd:0, life:NaN }, makeup:{} } }], bestIdx:0 };
         if(!window.__auraLedgerRebuilding) host.innerHTML = '<div class="stack-ai-empty">The optimiser needs a saved TST survey with peep-hole readings.</div>';
         try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
         return;
@@ -36612,7 +36632,9 @@ async function fetchCentralAuthConfigViaRelay(){
 }
 async function fetchLatestServerReportViaRelay(fileName){
   try{
-    return normalizeReportPayload(await scadaServerApiGetJson("/report/latest", fileName ? { file_name: String(fileName || "") } : null, SERVER_SYNC_TIMEOUT_MS));
+    var q = { _t: String(Date.now()) };
+    if(fileName) q.file_name = String(fileName || "");
+    return normalizeReportPayload(await scadaServerApiGetJson("/report/latest", q, SERVER_SYNC_TIMEOUT_MS));
   }catch(e){
     return null;
   }
