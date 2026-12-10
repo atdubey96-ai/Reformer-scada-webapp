@@ -47136,8 +47136,10 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
     --u-accent-soft:rgba(243,112,34,0.10); --u-shadow:0 1px 2px rgba(16,24,40,.06);
     background-image:none !important;
   }
-  /* Shift Dashboard: rail floats over content so both cuboids keep their full width */
+  /* Bottom navigation dock: full width for all tabs (zero left-rail overlap, cuboids untouched) */
+  html body.ui2{ padding-left:0 !important; padding-bottom:76px !important; }
   html body.ui2[data-ui2-tab="cuboidstack"]{ padding-left:0 !important; }
+  html body.ui2 #ui2-rail-toggle{ display:none !important; }
 
   /* ---------- Slim top bar ---------- */
   html body.ui2 .app-header{
@@ -47219,28 +47221,23 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   }
   html body.ui2 .app-header .quick-menu-panel .hd-btn{ width:100% !important; justify-content:flex-start !important; }
 
-  /* ---------- Left navigation rail (existing tab buttons, moved by CSS only) ---------- */
+  /* ---------- Docked Bottom Navigation Bar (desktop >900px; mobile <=900px untouched) ---------- */
   html body.ui2 .bottom-tab-bar{
-    position:fixed !important; top:0 !important; bottom:0 !important; left:0 !important; right:auto !important;
-    width:var(--u-rail) !important; height:100vh !important; max-width:none !important; margin:0 !important;
+    position:fixed !important; top:auto !important; bottom:0 !important; left:0 !important; right:0 !important;
+    width:100% !important; height:64px !important; max-width:none !important; margin:0 !important;
     transform:none !important; border-radius:0 !important;
-    display:flex !important; flex-direction:column !important; justify-content:flex-start !important; align-items:stretch !important;
-    gap:4px !important; padding:12px 8px !important; overflow-y:auto !important;
-    background:var(--u-panel) !important; border:0 !important; border-right:1px solid var(--u-border) !important;
-    box-shadow:none !important; backdrop-filter:none !important; z-index:960 !important;
-    transition:transform .18s ease, box-shadow .18s ease;
+    display:flex !important; flex-direction:row !important; justify-content:center !important; align-items:center !important;
+    gap:6px !important; padding:6px 16px !important; overflow-x:auto !important; overflow-y:hidden !important;
+    background:var(--u-panel) !important; border:0 !important; border-top:1px solid var(--u-border) !important;
+    box-shadow:0 -6px 24px rgba(0,0,0,.22) !important; backdrop-filter:blur(10px) !important; z-index:960 !important;
   }
-  /* the old bottom bar hid itself while scrolling; the rail must stay put */
-  html body.ui2 .bottom-tab-bar.is-scroll-hidden{ opacity:1 !important; visibility:visible !important; pointer-events:auto !important; }
+  html body.ui2 .bottom-tab-bar.is-scroll-hidden{ opacity:1 !important; visibility:visible !important; pointer-events:auto !important; transform:none !important; }
   html body.ui2:not([data-ui2-tab="cuboidstack"]) .bottom-tab-bar.is-scroll-hidden{ transform:none !important; }
-  html body.ui2 .bottom-tab-bar::before{ content:"HGU-3" !important; display:block !important; position:static !important; text-align:center;
-    width:auto !important; height:auto !important; background:none !important; inset:auto !important; transform:none !important; opacity:1 !important;
-    font:700 11px/1 var(--u-font) !important; letter-spacing:.08em; color:var(--u-accent-text); padding:6px 0 12px;
-    border-bottom:1px solid var(--u-border); margin-bottom:6px; }
+  html body.ui2 .bottom-tab-bar::before{ display:none !important; }
   html body.ui2 .bottom-tab-bar .btab{
-    position:relative !important; flex:0 0 auto !important; width:100% !important; min-width:0 !important; max-width:none !important;
-    height:auto !important; min-height:62px !important; margin:0 !important; padding:8px 4px !important;
-    display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; gap:5px !important;
+    position:relative !important; flex:0 1 136px !important; width:auto !important; min-width:96px !important; max-width:150px !important;
+    height:50px !important; min-height:50px !important; margin:0 !important; padding:5px 10px !important;
+    display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; gap:3px !important;
     background:transparent !important; border:0 !important; border-radius:10px !important; box-shadow:none !important;
     color:var(--u-muted) !important; transform:none !important; cursor:pointer;
   }
@@ -47249,29 +47246,56 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   html body.ui2 .bottom-tab-bar .btab:hover{ background:var(--u-panel2) !important; color:var(--u-text) !important; }
   html body.ui2 .bottom-tab-bar .btab.btab-active{ background:var(--u-accent-soft) !important; color:var(--u-accent-text) !important; }
   html body.ui2 .bottom-tab-bar .btab.btab-active .ui2-bar{ display:block; }
-  html body.ui2 .bottom-tab-bar .ui2-bar{ display:none; position:absolute; left:-8px; top:12px; bottom:12px; width:3px;
-    border-radius:0 3px 3px 0; background:var(--u-accent); }
-  html body.ui2 .bottom-tab-bar .btab-icon{ width:24px !important; height:24px !important; color:inherit !important;
+  html body.ui2 .bottom-tab-bar .ui2-bar{ display:none; position:absolute; top:0; left:16px; right:16px; bottom:auto; width:auto; height:3px;
+    border-radius:0 0 3px 3px; background:var(--u-accent); }
+  html body.ui2 .bottom-tab-bar .btab-icon{ width:21px !important; height:21px !important; color:inherit !important;
     background:none !important; border:0 !important; box-shadow:none !important; }
-  html body.ui2 .bottom-tab-bar .btab-icon svg{ width:22px !important; height:22px !important; }
+  html body.ui2 .bottom-tab-bar .btab-icon svg{ width:20px !important; height:20px !important; }
   html body.ui2 .bottom-tab-bar .btab-label-top,
-  html body.ui2 .bottom-tab-bar .btab-label-sub{ font:600 11px/1.15 var(--u-font) !important; color:inherit !important;
-    white-space:normal !important; text-align:center !important; letter-spacing:0 !important; text-transform:none !important; }
+  html body.ui2 .bottom-tab-bar .btab-label-sub{ font:600 11px/1.1 var(--u-font) !important; color:inherit !important;
+    white-space:nowrap !important; text-align:center !important; letter-spacing:0 !important; text-transform:none !important; }
   html body.ui2 .bottom-tab-bar .btab-label-sub:empty{ display:none !important; }
   /* Order: Dashboard, Burners, Cleaning, TST, Performance, Jobs, Alarms */
   html body.ui2 #btab-cuboidstack{ order:1 } html body.ui2 #btab-burner{ order:2 }
   html body.ui2 #btab-cleaning{ order:3 } html body.ui2 #btab-tempdata{ order:4 }
   html body.ui2 #btab-reformerdash{ order:5 } html body.ui2 #btab-jobsreformer{ order:6 }
   html body.ui2 #btab-alarms{ order:7 }
-  html body.ui2 .bottom-tab-bar .btab-alarm-count{ position:absolute !important; top:6px !important; right:14px !important; }
-  /* On the Shift Dashboard the rail is hidden until opened with the ☰ button */
-  html body.ui2[data-ui2-tab="cuboidstack"] .bottom-tab-bar{ transform:translateX(-100%) !important; }
-  html body.ui2[data-ui2-tab="cuboidstack"].ui2-rail-open .bottom-tab-bar{ transform:none !important;
-    box-shadow:8px 0 32px rgba(0,0,0,.35) !important; }
+  html body.ui2 .bottom-tab-bar .btab-alarm-count{ position:absolute !important; top:4px !important; right:10px !important; }
+  html body.ui2[data-ui2-tab="cuboidstack"] .bottom-tab-bar{ transform:none !important; }
+  html body.ui2[data-ui2-tab="cuboidstack"].ui2-rail-open .bottom-tab-bar{ transform:none !important; }
 
-  /* Shift Dashboard tile had its own decorative style; align it with the rest of the rail */
+  /* Shift Dashboard tile aligned cleanly with bottom bar */
   html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack{ background:transparent !important; box-shadow:none !important; border:0 !important;
-    transform:none !important; margin:0 !important; min-height:62px !important; height:auto !important; color:var(--u-muted) !important; }
+    transform:none !important; margin:0 !important; min-height:50px !important; height:50px !important; color:var(--u-muted) !important; }
+  /* Fix Shift/Date filter Refresh icon overlap & compact duplicate Dashboard tables */
+  html body.ui2 .csr5-select-shell .csr5-select{ padding-left:28px !important; }
+  html body.ui2 #stack-saved-entries-panel .td-saved-scroll,
+  html body.ui2 #stack-burner-history-panel .burner-history-scroll{ max-height:240px !important; }
+  /* Operator 5-Second Plant Status Strip (Shift Dashboard) */
+  #op-status-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;margin:8px 18px 10px;border-radius:12px;background:var(--u-panel,#111827);border:1px solid var(--u-border,rgba(148,163,184,0.22));box-shadow:var(--u-shadow,0 2px 8px rgba(0,0,0,.18));font-family:var(--u-font,sans-serif);font-size:12.5px;color:var(--u-text,#e2e8f0);}
+  #op-status-strip .ops-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-weight:700;font-size:11.5px;letter-spacing:0.3px;}
+  #op-status-strip .ops-ok{background:rgba(34,197,94,0.16);color:#22c55e;border:1px solid rgba(34,197,94,0.4);}
+  #op-status-strip .ops-watch{background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.45);}
+  #op-status-strip .ops-act{background:rgba(239,68,68,0.16);color:#ef4444;border:1px solid rgba(239,68,68,0.45);}
+  #op-status-strip .ops-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:8px;background:var(--u-panel2,rgba(30,41,59,0.6));border:1px solid var(--u-border,rgba(148,163,184,0.18));font-variant-numeric:tabular-nums;}
+  #op-status-strip .ops-pill span{color:var(--u-muted,#94a3b8);font-size:11px;}
+  #op-status-strip .ops-pill b{font-weight:700;font-size:12.5px;}
+  #op-status-strip .ops-action{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--u-text,#e2e8f0);}
+  #op-status-strip .ops-jump{background:var(--u-accent,#F37022);color:#fff;border:0;border-radius:7px;padding:5px 11px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;}
+  #op-status-strip .ops-jump:hover{filter:brightness(1.08);}
+  /* Burners tab Operator Quick Filter & Advisor Move highlight */
+  #op-burner-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--u-panel,rgba(15,23,42,0.65));border:1px solid var(--u-border,rgba(148,163,184,0.2));font-size:12px;}
+  #op-burner-filter-bar .obf-btn{background:var(--u-panel2,rgba(30,41,59,0.85));color:var(--u-text,#e2e8f0);border:1px solid var(--u-border,rgba(148,163,184,0.3));border-radius:7px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;}
+  #op-burner-filter-bar .obf-btn.is-active{background:var(--u-accent-soft,rgba(243,112,34,0.18));border-color:var(--u-accent,#F37022);color:var(--u-accent-text,#F37022);}
+  .op-adv-cut{outline:2.5px solid #ef4444 !important;box-shadow:0 0 0 3px rgba(239,68,68,0.35) !important;position:relative;z-index:2;}
+  .op-adv-up{outline:2.5px solid #22c55e !important;box-shadow:0 0 0 3px rgba(34,197,94,0.35) !important;position:relative;z-index:2;}
+  /* TST live input validation highlights */
+  .td-tst-typo{border-color:#ef4444 !important;background:rgba(239,68,68,0.16) !important;}
+  .td-tst-watch{border-color:#f59e0b !important;background:rgba(245,158,11,0.14) !important;}
+  .td-tst-over{border-color:#ef4444 !important;background:rgba(239,68,68,0.22) !important;font-weight:700 !important;}
+  /* Performance tab 1-line Operator Efficiency Verdict */
+  #op-refdash-verdict{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 14px;margin:0 0 12px;border-radius:10px;background:var(--u-panel2,rgba(30,41,59,0.65));border:1px solid var(--u-border,rgba(148,163,184,0.22));font-size:12.5px;color:var(--u-text,#e2e8f0);}
+  @media (max-width:900px){#op-status-strip,#op-burner-filter-bar,#op-refdash-verdict{display:none !important;}}
   html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack:hover{ background:var(--u-panel2) !important; color:var(--u-text) !important; }
   html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack.btab-active{ background:var(--u-accent-soft) !important; color:var(--u-accent-text) !important; }
   html body.ui2 .bottom-tab-bar .btab#btab-cuboidstack .btab-icon,
@@ -48078,6 +48102,205 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
       window.refreshBurnerBackdateShiftOptions();
     }
   }, 1200);
+})();
+</script>
+<script>
+/* ==================================================
+   OPERATOR UX ENHANCEMENTS (PR 1: 5-Sec Status Strip,
+   Burner Quick Filter, TST Live Typing Guard, Perf Verdict)
+   Zero modifications to Reformer 3D Cuboids!
+================================================== */
+(function(){
+  var mqDesk = window.matchMedia && window.matchMedia("(min-width: 901px)");
+
+  /* 1. Shift Dashboard: 5-Second Plant Status Strip (inserted below pinned filter, above KPIs/cuboids) */
+  function ensureOpStatusStrip(){
+    if(mqDesk && !mqDesk.matches) return null;
+    var el = document.getElementById("op-status-strip");
+    if(el) return el;
+    var dash = document.getElementById("tab-cuboidstack");
+    if(!dash) return null;
+    el = document.createElement("div");
+    el.id = "op-status-strip";
+    el.innerHTML = '<span id="ops-verdict" class="ops-badge ops-ok">● PLANT NORMAL</span>'
+      + '<span class="ops-pill"><span>Peak TST</span> <b id="ops-tst">—</b></span>'
+      + '<span class="ops-pill"><span>COT AB/CD</span> <b id="ops-cot">—</b></span>'
+      + '<span class="ops-pill"><span>Load</span> <b id="ops-load">—</b></span>'
+      + '<span class="ops-pill"><span>O₂</span> <b id="ops-o2">—</b></span>'
+      + '<span class="ops-pill"><span>CH₄</span> <b id="ops-ch4">—</b></span>'
+      + '<span class="ops-action"><span id="ops-next-txt">Loading shift advice…</span>'
+      + '<button type="button" class="ops-jump" onclick="var a=document.getElementById(\'auraReformerWidget\');if(a)a.scrollIntoView({behavior:\'smooth\',block:\'start\'});">Shift Actions ↓</button></span>';
+    var flt = dash.querySelector(".ui2-dash-filter");
+    if(flt && flt.nextSibling) dash.insertBefore(el, flt.nextSibling);
+    else dash.insertBefore(el, dash.firstChild);
+    return el;
+  }
+
+  function refreshOpStatusStrip(){
+    var strip = ensureOpStatusStrip();
+    if(!strip) return;
+    var fo = window.__furnaceOptLast;
+    var rd = window.__reformerDashState && window.__reformerDashState.data ? window.__reformerDashState.data : {};
+    var peak = fo && fo.cur && fo.cur.e && isFinite(fo.cur.e.peak) ? fo.cur.e.peak : NaN;
+    var lim = (fo && fo.limit) || 970;
+    var cA = isFinite(rd.abCot) ? rd.abCot : (fo && fo.kpis && fo.kpis.cotAB ? fo.kpis.cotAB.cur : NaN);
+    var cC = isFinite(rd.cdCot) ? rd.cdCot : (fo && fo.kpis && fo.kpis.cotCD ? fo.kpis.cotCD.cur : NaN);
+    var load = isFinite(rd.hguLoad) ? rd.hguLoad : NaN;
+    var o2 = isFinite(rd.excessO2Lab) ? rd.excessO2Lab : (isFinite(rd.excessO2) ? rd.excessO2 : NaN);
+    var ch4 = isFinite(rd.methaneSlip) ? rd.methaneSlip : NaN;
+
+    var setT = function(id, txt){ var n = document.getElementById(id); if(n) n.textContent = txt; };
+    setT("ops-tst", isFinite(peak) ? (Math.round(peak) + " / " + lim + " °C") : "—");
+    setT("ops-cot", (isFinite(cA) && isFinite(cC)) ? (Math.round(cA) + " / " + Math.round(cC) + " °C") : "—");
+    setT("ops-load", isFinite(load) ? (load.toFixed(1) + "%") : "—");
+    setT("ops-o2", isFinite(o2) ? (o2.toFixed(1) + "%") : "—");
+    setT("ops-ch4", isFinite(ch4) ? (ch4.toFixed(2) + "%") : "—");
+
+    var vEl = document.getElementById("ops-verdict");
+    if(vEl){
+      if(isFinite(peak) && peak > lim){
+        vEl.className = "ops-badge ops-act"; vEl.textContent = "● ACTION NEEDED (TST > " + lim + "°C)";
+      }else if((isFinite(peak) && peak >= lim - 15) || (isFinite(cA) && isFinite(cC) && Math.abs(cA - cC) >= 8)){
+        vEl.className = "ops-badge ops-watch"; vEl.textContent = "● WATCH";
+      }else{
+        vEl.className = "ops-badge ops-ok"; vEl.textContent = "● PLANT NORMAL";
+      }
+    }
+
+    var nEl = document.getElementById("ops-next-txt");
+    if(nEl && fo && fo.plans){
+      var pl = fo.plans[fo.bestIdx || 0];
+      var mvCnt = pl && pl.p && Array.isArray(pl.p.moves) ? pl.p.moves.length : 0;
+      var pk1 = pl && pl.p && pl.p.e && isFinite(pl.p.e.peak) ? Math.round(pl.p.e.peak) : NaN;
+      var rs = window.__auraLastRun && isFinite(window.__auraLastRun.rsH) ? Math.round(window.__auraLastRun.rsH) : 0;
+      if(mvCnt > 0){
+        nEl.textContent = mvCnt + " burner trims" + (isFinite(pk1) ? (" → Peak " + pk1 + " °C") : "") + (rs > 0 ? (" · Save ₹" + rs.toLocaleString("en-IN") + "/h") : "");
+      }else{
+        nEl.textContent = "Firing balanced" + (rs > 0 ? (" · Process trim saves ₹" + rs.toLocaleString("en-IN") + "/h") : "");
+      }
+    }
+  }
+
+  /* 2. Burners Tab: Operator Quick Filter (All / AB / CD / Highlight Advisor Moves) */
+  var burnerFilterMode = "all";
+  var advisorHighlightOn = false;
+  function ensureBurnerFilterBar(){
+    if(mqDesk && !mqDesk.matches) return;
+    if(document.getElementById("op-burner-filter-bar")) return;
+    var walls = document.getElementById("walls");
+    if(!walls || !walls.parentNode) return;
+    var bar = document.createElement("div");
+    bar.id = "op-burner-filter-bar";
+    bar.innerHTML = '<span style="font-weight:700;color:var(--u-muted,#94a3b8);">Quick View:</span>'
+      + '<button type="button" class="obf-btn is-active" data-obf="all">All 4 Walls (360)</button>'
+      + '<button type="button" class="obf-btn" data-obf="ab">AB Chamber</button>'
+      + '<button type="button" class="obf-btn" data-obf="cd">CD Chamber</button>'
+      + '<button type="button" class="obf-btn" id="obf-adv-btn" data-obf="adv" title="Outline burners in today\'s Advisor Cut (red) and Raise (green) list">🎯 Highlight Advisor Moves</button>'
+      + '<span id="obf-adv-info" style="font-size:11.5px;color:var(--u-muted,#94a3b8);margin-left:auto;"></span>';
+    bar.addEventListener("click", function(e){
+      var b = e.target.closest("button[data-obf]");
+      if(!b) return;
+      var mode = b.getAttribute("data-obf");
+      if(mode === "adv"){
+        advisorHighlightOn = !advisorHighlightOn;
+        b.classList.toggle("is-active", advisorHighlightOn);
+        applyAdvisorBurnerHighlights();
+        return;
+      }
+      burnerFilterMode = mode;
+      Array.prototype.forEach.call(bar.querySelectorAll("button[data-obf]:not(#obf-adv-btn)"), function(x){
+        x.classList.toggle("is-active", x.getAttribute("data-obf") === mode);
+      });
+      applyBurnerWallFilter();
+    });
+    walls.parentNode.insertBefore(bar, walls);
+  }
+
+  function applyBurnerWallFilter(){
+    var walls = document.getElementById("walls");
+    if(!walls) return;
+    Array.prototype.forEach.call(walls.children, function(card){
+      var txt = (card.textContent || "").slice(0, 40);
+      var isAB = /Wall\s*[AB]\b/i.test(txt);
+      var isCD = /Wall\s*[CD]\b/i.test(txt);
+      if(burnerFilterMode === "ab") card.style.display = isAB ? "" : "none";
+      else if(burnerFilterMode === "cd") card.style.display = isCD ? "" : "none";
+      else card.style.display = "";
+    });
+  }
+
+  function applyAdvisorBurnerHighlights(){
+    Array.prototype.forEach.call(document.querySelectorAll(".op-adv-cut,.op-adv-up"), function(el){
+      el.classList.remove("op-adv-cut", "op-adv-up");
+    });
+    var info = document.getElementById("obf-adv-info");
+    if(!advisorHighlightOn){ if(info) info.textContent = ""; return; }
+    var fo = window.__furnaceOptLast;
+    var moves = (fo && fo.plans && fo.plans[fo.bestIdx || 0] && fo.plans[fo.bestIdx || 0].p && fo.plans[fo.bestIdx || 0].p.moves) || [];
+    var cuts = 0, ups = 0;
+    moves.forEach(function(m){
+      var btn = document.querySelector('#walls [data-wall="' + m.w + '"][data-row="' + (m.r - 1) + '"][data-col="' + (m.b - 1) + '"]')
+        || document.querySelector('#walls [data-wall="' + m.w + '"][data-r="' + m.r + '"][data-b="' + m.b + '"]');
+      if(btn){
+        if(m.to < m.from){ btn.classList.add("op-adv-cut"); cuts++; }
+        else if(m.to > m.from){ btn.classList.add("op-adv-up"); ups++; }
+      }
+    });
+    if(info) info.textContent = moves.length ? ("Outlined: " + cuts + " Cut (red) · " + ups + " Raise (green)") : "No burner moves recommended now";
+  }
+
+  /* 3. TST Tab: Live inline colour feedback while typing (<600 typo, 950-970 watch, >970 over limit) */
+  function bindTstLiveValidation(){
+    var tab = document.getElementById("tab-tempdata");
+    if(!tab || tab.getAttribute("data-op-tst-bound")) return;
+    tab.setAttribute("data-op-tst-bound", "1");
+    tab.addEventListener("input", function(e){
+      var inp = e.target;
+      if(!inp || !inp.id || inp.id.indexOf("td-ph-") !== 0) return;
+      inp.classList.remove("td-tst-typo", "td-tst-watch", "td-tst-over");
+      var v = parseFloat(inp.value);
+      if(!isFinite(v)) return;
+      if(v < 600){ inp.classList.add("td-tst-typo"); inp.title = "Possible typo (<600 °C) — check reading"; }
+      else if(v > 970){ inp.classList.add("td-tst-over"); inp.title = "Above 970 °C licensor limit!"; }
+      else if(v >= 950){ inp.classList.add("td-tst-watch"); inp.title = "Watch zone (950–970 °C)"; }
+      else { inp.title = ""; }
+    });
+  }
+
+  /* 4. Performance Tab: 1-line Operator Efficiency Verdict */
+  function refreshPerfVerdict(){
+    if(mqDesk && !mqDesk.matches) return;
+    var ov = document.getElementById("refdash-pane-overview");
+    if(!ov) return;
+    var el = document.getElementById("op-refdash-verdict");
+    if(!el){
+      el = document.createElement("div");
+      el.id = "op-refdash-verdict";
+      ov.insertBefore(el, ov.firstChild);
+    }
+    var st = window.__reformerDashState;
+    if(!st || !st.data) return;
+    var effEl = document.querySelector("#refdash-kpi-overview");
+    var txt = effEl ? effEl.textContent : "";
+    var mEff = txt.match(/Overall Efficiency\s*([\d.]+)\s*%/);
+    var ovEff = mEff ? mEff[1] + "%" : "—";
+    var airT = isFinite(st.data.combAirTemp) ? (Math.round(st.data.combAirTemp) + "°C (live)") : "540°C (design)";
+    var stkT = isFinite(st.data.stackTemp) ? (Math.round(st.data.stackTemp) + "°C (live)") : "160°C (design)";
+    el.innerHTML = '<strong style="color:var(--u-accent-text,#F37022);">Operator Summary:</strong>'
+      + '<span>Overall Efficiency <b>' + ovEff + '</b></span>'
+      + '<span>·</span><span>Air Preheat <b>' + airT + '</b></span>'
+      + '<span>·</span><span>Stack Temp <b>' + stkT + '</b></span>'
+      + '<span>·</span><span>Casing Loss <b>1.5%</b></span>';
+  }
+
+  function tickOpUx(){
+    try{ refreshOpStatusStrip(); }catch(e){}
+    try{ ensureBurnerFilterBar(); if(advisorHighlightOn) applyAdvisorBurnerHighlights(); }catch(e){}
+    try{ bindTstLiveValidation(); }catch(e){}
+    try{ refreshPerfVerdict(); }catch(e){}
+  }
+  setTimeout(tickOpUx, 1500);
+  setInterval(tickOpUx, 4000);
 })();
 </script>
 </body>
