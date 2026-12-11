@@ -2440,14 +2440,15 @@
 (function(){
   var PK = "auraPricesV1", MODEL_VER = "scada-burner-v112", LIVE_ISSUE_START = "2026-09-05T00:00";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
-  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); state(); }
+  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; state(); }
   function state(){ var p = loadP(), miss = [];
     if(!isFinite(pos(p.retube))) miss.push("retube cost"); if(!isFinite(pos(p.tipNg)) || !isFinite(pos(p.tipNap))) miss.push("tip pressure limits");
     var el = document.getElementById("auraPriceState"); if(el) el.textContent = miss.length ? "· enter " + miss.join(", ") : ""; }
   window.auraSavePrices = function(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el){ if(isFinite(pos(el.value))) p[k] = Number(el.value); else if(el.value === "") delete p[k]; } });
+    var om = document.getElementById("auraO2Mode"); if(om) p.o2Mode = om.value || "auto";
     try{ localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} state(); window.triggerAuraOptimizer(); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
 
@@ -2582,10 +2583,44 @@
       ["AB","CD"].forEach(function(sd){ var tot = burn[sd] + dc[sd]; if(tot <= -26) notes.push(sd + " COT falls " + f(-tot, 0) + " °C in all: " + f(-dc[sd], 0) + " °C from the fuel set point and " + f(-burn[sd], 0) + " °C because the burner moves fire less in " + sd + ". Lower the set point in 2 °C steps and stop if TST is already under " + LIM + " °C."); });
       var pkF = { AB:pk.AB + g * dc.AB, CD:pk.CD + g * dc.CD }, peakF = Math.max(pkF.AB, pkF.CD);
       var bedF = bedPlan + BEDF * (burn.AB + dc.AB + burn.CD + dc.CD) / 2;
-      /* 4. Fuel: O2 trim only inside the TST / tube-life room that is left */
-      var o2Sv = (function(){ try{ var dt = String(fo && fo.surveyDt || ""), e = (cuboidGetSortedTempEntries() || []).filter(function(x){ return x && String(x.dt) === dt; })[0]; var v = e ? Number(e.excessO2) : NaN; return v > 0 && v < 21 ? v : NaN; }catch(x){ return NaN; } })();
-      var o2 = isFinite(o2Sv) ? o2Sv : (!isHist && m ? m.o2Used : NaN), /* survey lab O2 only on past surveys (no live/manual fallback) */ o2t = pos(p.o2t), o2To = o2, saved = 0;
-      if(!noDcs && isFinite(o2) && isFinite(o2t) && o2 > o2t + 0.05){
+      /* 4. Fuel: O2 trim only inside the TST / tube-life room that is left, gated by Smart O2 Tag Health Guard */
+      var o2Check = (function(){
+        var res = { val:NaN, frozen:false };
+        try{
+          var dt = String(fo && fo.surveyDt || ""), list = (cuboidGetSortedTempEntries() || []).slice().sort(function(a, b){ return String(a.dt || "").localeCompare(String(b.dt || "")); });
+          var idx = -1;
+          for(var i = 0; i < list.length; i++){ if(list[i] && String(list[i].dt) === dt){ idx = i; break; } }
+          if(idx >= 0){
+            var v = Number(list[idx].excessO2);
+            if(v > 0 && v < 21) res.val = v;
+            var recent = [];
+            for(var j = Math.max(0, idx - 2); j <= idx; j++){
+              var rv = Number(list[j] && list[j].excessO2);
+              if(isFinite(rv) && rv > 0 && rv < 21) recent.push(rv);
+            }
+            if(recent.length >= 3){
+              var sp = Math.max.apply(null, recent) - Math.min.apply(null, recent);
+              if(sp < 0.05) res.frozen = true;
+            }
+          }
+        }catch(x){}
+        return res;
+      })();
+      var o2 = isFinite(o2Check.val) ? o2Check.val : (!isHist && m ? m.o2Used : NaN), o2t = pos(p.o2t), o2To = o2, saved = 0;
+      var o2Mode = String(p.o2Mode || "auto");
+      var o2Untrusted = false, o2Reason = "";
+      if(o2Mode === "bypass"){
+        o2Untrusted = true; o2Reason = "Flue O₂ analyzer marked faulty / bypassed in Admin.";
+      } else if(o2Mode === "auto" && isFinite(o2)){
+        if(o2 > 7.5 || o2 < 1.0){
+          o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
+        } else if(o2Check.frozen){
+          o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
+        }
+      }
+      if(o2Untrusted){
+        notes.push("Air trim bypassed: " + o2Reason);
+      } else if(!noDcs && isFinite(o2) && isFinite(o2t) && o2 > o2t + 0.05){
         var roomO2 = (cap - peakF) / O2_TST; o2To = Math.max(o2t, o2 - Math.max(0, Math.floor(roomO2 * 10) / 10));
         if(o2To > o2 - 0.05){ o2To = o2; notes.push("Air trim held: less air makes the flame hotter, and the tubes have no room."); }
         peakF += O2_TST * (o2 - o2To);
@@ -2716,7 +2751,7 @@
         parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
         lifeValue: lifeValueShift,
         cot: { a0: cot.AB, c0: cot.CD, a1: cB.AB + dc.AB, c1: cB.CD + dc.CD },
-        o2: { from: o2, to: isFinite(o2To) ? o2To : o2 },
+        o2: { from: o2, to: isFinite(o2To) ? o2To : o2, untrusted: o2Untrusted, reason: o2Reason },
         askMoves: adv,
         askText: cotSteps.map(function(s){ return s.text; }).join(" "),
         peak0: peakNow, peak1: peakF, slip0: slipNow, slip1: slipAfter, feed0: feedNow,

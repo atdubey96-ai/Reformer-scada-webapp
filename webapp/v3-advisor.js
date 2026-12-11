@@ -63,7 +63,7 @@
     "BED-MIN":"teal", "FLUE-MAX":"teal",
     "ECON":"green", "SLIP-TGT":"green",
     "HEAT-KEEP":"blue", "FUEL-ONE":"blue", "H2-HOLD":"blue",
-    "OG-TIP":"purple", "O2-TRIM":"purple", "O2-HOLD":"purple",
+    "OG-TIP":"purple", "O2-TRIM":"purple", "O2-HOLD":"purple", "O2-UNTRUSTED":"grey",
     "MOVE-CAP":"grey", "DATA-MISS":"grey", "NONE":"grey"
   };
   function chip(code){
@@ -243,7 +243,16 @@
     /* Flue O2 trim or Hold */
     var o2 = v2.o2 || {};
     var airRs = isNum(v2.parts && v2.parts.air) ? v2.parts.air : 0;
-    if(isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15){
+    if(o2.untrusted){
+      list.push({
+        id: "o2-untrusted", n: "–", hold: true,
+        title: "No air (O₂) trim this shift — analyzer bypassed",
+        eff: isNum(o2.from) ? f(o2.from, 1) + "%" : "—",
+        effSub: "Tag untrusted",
+        code: "O2-UNTRUSTED", side: [],
+        why: o2.reason || "Flue O₂ reading outside trusted SMR range (1.0–7.5%) or frozen. Air trim and its phantom savings are excluded until the analyzer is calibrated."
+      });
+    } else if(isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15){
       list.push({
         id: "o2-trim", n: num++, hold: false,
         title: "Trim combustion air — Flue O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (in small steps)",
@@ -400,10 +409,10 @@
         now: isNum(o2.from) ? f(o2.from, 1) + " %" : "—",
         pred: isNum(o2.to) ? f(o2.to, 1) + " %" : "—",
         act: isNum(nxt.excessO2) ? f(Number(nxt.excessO2), 1) + " %" : "—",
-        movedBy: (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Air damper trim" : "—",
-        code: (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "O2-TRIM" : "O2-HOLD",
-        why: (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Trimming excess O₂ toward 3.5% cuts stack loss and raises radiant efficiency." : "No air trim recommended on this shift.",
-        room: isNum(o2.to) ? ("Target " + f(o2.to, 1) + "%") : "—"
+        movedBy: o2.untrusted ? "Bypassed" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Air damper trim" : "—"),
+        code: o2.untrusted ? "O2-UNTRUSTED" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "O2-TRIM" : "O2-HOLD"),
+        why: o2.untrusted ? (o2.reason || "Analyzer untrusted; air trim & phantom ₹ excluded.") : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Trimming excess O₂ toward 3.5% cuts stack loss and raises radiant efficiency." : "No air trim recommended on this shift."),
+        room: o2.untrusted ? "Untrusted" : (isNum(o2.to) ? ("Target " + f(o2.to, 1) + "%") : "—")
       },
       {
         val: "Hottest tube life use",
@@ -436,7 +445,7 @@
       '<span class="v3a-q ok"><i></i>TST ' + curZ.count + ' / 60 readings</span>',
       '<span class="v3a-q ' + (v2.burners === "rec" ? "ok" : "w") + '"><i></i>Burner map ' + (v2.burners === "rec" ? "recorded" : "not recorded") + '</span>',
       '<span class="v3a-q ' + (v2.dcs ? "ok" : "w") + '"><i></i>DCS ' + (v2.dcs ? "synced" : "missing") + '</span>',
-      '<span class="v3a-q ' + (isNum(o2.from) ? "ok" : "w") + '"><i></i>Flue O₂ ' + (isNum(o2.from) ? f(o2.from, 1) + "%" : "—") + '</span>'
+      '<span class="v3a-q ' + (o2.untrusted ? "w" : (isNum(o2.from) ? "ok" : "w")) + '"><i></i>Flue O₂ ' + (isNum(o2.from) ? f(o2.from, 1) + "%" : "—") + (o2.untrusted ? " (untrusted · bypassed)" : "") + '</span>'
     ];
     if(susCnt) quals.push('<span class="v3a-q w"><i></i>' + susCnt + ' reading(s) to recheck</span>');
 
