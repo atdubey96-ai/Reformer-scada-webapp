@@ -290,11 +290,29 @@
     }
   }
 
+  function syncHistoryFilters(){
+    var bar = $("#v3HistBar .td-saved-filter-bar") || $("#td-saved-entries-panel .td-saved-filter-bar");
+    if(!bar) return;
+    var sh = bar.querySelector("[data-saved-filter-shift]");
+    var dt = bar.querySelector("[data-saved-filter-date]");
+    var bSh = $("#burner-history-shift"), bDt = $("#burner-history-date");
+    if(sh && bSh && bSh.value !== sh.value){
+      bSh.value = sh.value;
+      call("setBurnerHistoryShiftFilter", sh.value);
+    }
+    if(dt && bDt && bDt.value !== dt.value){
+      bDt.value = dt.value;
+      call("setBurnerHistoryFilterFromControls", bDt);
+    }
+  }
+
   function renderHead(p, sub){
     var h = $("#v3Head"); if(!h) return;
     restoreLogBar();
-    var right = p.id === "log" ? '<div id="v3LogBar" class="v3-logbar"></div>' : "";
-    h.innerHTML = '<div class="v3-ph"><div><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
+    var right = "";
+    if(p.id === "log") right = '<div id="v3LogBar" class="v3-logbar"></div>';
+    else if(p.id === "history") right = '<div id="v3HistBar" class="v3-histbar"></div>';
+    h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
     if(p.id === "log"){
       var slot = $("#v3LogBar");
@@ -304,6 +322,26 @@
       moveLogNode($("#v3ActPill"), slot);
       moveLogNode($("#v3Discard"), slot);
       moveLogNode($("#v3Save"), slot);
+    } else if(p.id === "history"){
+      var hslot = $("#v3HistBar");
+      var fbar = $("#td-saved-entries-panel .td-saved-filter-bar");
+      if(fbar){
+        moveLogNode(fbar, hslot);
+        if(!fbar.__v3Bound){
+          fbar.__v3Bound = true;
+          fbar.addEventListener("change", function(){ setTimeout(syncHistoryFilters, 30); });
+          fbar.addEventListener("click", function(e){
+            if(e.target && e.target.closest && e.target.closest(".td-saved-filter-clear")){
+              setTimeout(function(){
+                var bSh = $("#burner-history-shift"), bDt = $("#burner-history-date");
+                if(bSh){ bSh.value = "All"; call("setBurnerHistoryShiftFilter", "All"); }
+                if(bDt){ bDt.value = ""; call("setBurnerHistoryFilterFromControls", bDt); }
+              }, 40);
+            }
+          });
+        }
+        syncHistoryFilters();
+      }
     }
   }
 
@@ -696,6 +734,10 @@
       if(n !== t && n.trim()) el.textContent = n;
     });
     var s1 = $("#td-save-btn"); if(s1 && /SAVE/.test(s1.textContent)) s1.textContent = "Save TST only";
+    var bLeg = $("#tab-burner .legend-item.li-B");
+    if(bLeg && /\bFO\b/.test(bLeg.textContent)) bLeg.textContent = bLeg.textContent.replace(/\bFO\b/g, "Off gas");
+    var auT = $("#auraReformerWidget .au-title");
+    if(auT && auT.textContent.trim().toUpperCase() !== "ADVISOR") auT.textContent = "ADVISOR";
     var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
     if(cs && /Select the date/i.test(cs.textContent)){
       cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift log → 3 · Cleaning & tips.";
