@@ -35,10 +35,12 @@
     { id:"log", label:"Shift log", desc:"Everything the shift records, saved together with one button.",
       subs:[["tst","1 · TST survey","tempdata"],["burner","2 · Burner state","burner"],["clean","3 · Cleaning & tips","cleaning"]] },
     { id:"advisor", label:"Advisor", desc:"Recommended burner and fuel moves for this shift. Runs every 15 minutes.", tab:"cuboidstack" },
-    { id:"perf", label:"Performance", desc:"Efficiency, heat duty and tube life from live DCS values.",
-      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"],["trends","Trends","reformerdash"],["tube","Tube life","cuboidstack"]] },
-    { id:"history", label:"History", desc:"Past surveys, burner snapshots and cleaning records.",
-      subs:[["tst","TST trends & surveys","tempdata"],["snap","Burner snapshots","burner"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
+    { id:"perf", label:"Performance", desc:"Live efficiency and heat duty from DCS values.",
+      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"]] },
+    { id:"analytics", label:"Analytics", desc:"Process trends, TST surveys, tube creep life, burner mix and cleaning log.",
+      subs:[["trends","Trends","reformerdash"],["tst","TST trends & surveys","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
+    { id:"history", label:"History", desc:"Saved historical burner snapshots by shift and date.",
+      subs:[["snap","Burner snapshots","burner"]] },
     { id:"jobs", label:"Jobs", desc:"Shutdown, routine and maintenance jobs on the reformer.", tab:"jobsreformer" },
     { id:"alarms", label:"Alarms", desc:"Active alarms and acknowledgement.", tab:"alarms" }
   ];
@@ -200,6 +202,7 @@
     log:'<path d="M9 3h6v4H9z"/><path d="M5 5h4M15 5h4v16H5V5"/><path d="M9 12h6M9 16h4"/>',
     advisor:'<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/>',
     perf:'<path d="M3 20h18"/><path d="M6 16l4-5 3 3 5-7"/>',
+    analytics:'<path d="M18 20V10M12 20V4M6 20v-6"/><path d="M2 20h20"/>',
     history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     jobs:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3"/>',
     alarms:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
@@ -258,7 +261,7 @@
         else if(a === "help"){ openHelp(); }
         else if(a === "go-advisor"){ go2("advisor"); }
         else if(a === "go-log"){ go2("log", "tst"); }
-        else if(a === "go-tube"){ go2("perf", "tube"); }
+        else if(a === "go-tube"){ go2("analytics", "tube"); }
         else if(a === "go-jobs"){ go2("jobs"); }
         else if(a === "chamber"){ setChamber(act.getAttribute("data-v")); }
         return;
@@ -313,7 +316,7 @@
     body.setAttribute("data-v3-page", state.page);
     body.setAttribute("data-v3-sub", state.sub);
     ensureTab(tab);
-    if(p.id === "perf" && tab === "reformerdash") setTimeout(function(){ call("switchReformerDashTab", state.sub); }, 30);
+    if((p.id === "perf" || p.id === "analytics") && tab === "reformerdash") setTimeout(function(){ call("switchReformerDashTab", state.sub); }, 30);
     renderHead(p, state.sub);
     renderRail();
     syncActBar();
@@ -374,8 +377,9 @@
     var h = $("#v3Head"); if(!h) return;
     restoreLogBar();
     var right = "";
+    var showHistFilter = (p.id === "history") || (p.id === "analytics" && sub === "tst");
     if(p.id === "log") right = '<div id="v3LogBar" class="v3-logbar"></div>';
-    else if(p.id === "history") right = '<div id="v3HistBar" class="v3-histbar"></div>';
+    else if(showHistFilter) right = '<div id="v3HistBar" class="v3-histbar"></div>';
     h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
     if(p.id === "log"){
@@ -386,7 +390,7 @@
       moveLogNode($("#v3ActPill"), slot);
       moveLogNode($("#v3Discard"), slot);
       moveLogNode($("#v3Save"), slot);
-    } else if(p.id === "history"){
+    } else if(showHistFilter){
       var hslot = $("#v3HistBar");
       var fbar = $("#td-saved-entries-panel .td-saved-filter-bar");
       if(fbar){

@@ -170,17 +170,20 @@ body.v3.v3-admin #tab-cuboidstack .cuboid-chamber-boundary{height:0 !important;m
 body.v3:not([data-v3-page="overview"]) #v3FilterSlot{display:none}
 body.v3[data-v3-page="overview"] #tab-cuboidstack .cuboid-followup-stack{display:none !important}
 body.v3[data-v3-page="advisor"] #tab-cuboidstack .cuboid-followup-stack > :not(#auraReformerWidget){display:none !important}
-body.v3[data-v3-page="perf"] #tab-cuboidstack .cuboid-followup-stack > :not(#tubeLifeUsage){display:none !important}
+body.v3[data-v3-page="perf"] #tab-cuboidstack .cuboid-followup-stack > :not(#tubeLifeUsage),
+body.v3[data-v3-page="analytics"] #tab-cuboidstack .cuboid-followup-stack > :not(#tubeLifeUsage){display:none !important}
 body.v3 #tab-cuboidstack .cuboid-followup-stack{margin:0 !important;padding:0 !important;gap:16px !important;background:transparent !important}
 
 /* ---- shift log / history scoping ---- */
 body.v3[data-v3-page="log"] #td-saved-entries-panel{display:none !important}
 body.v3[data-v3-page="log"] #burner-analytics-panel, body.v3[data-v3-page="log"] #burner-history-panel{display:none !important}
 body.v3[data-v3-page="log"] #cleaning-log-summary-card{display:none !important}
-body.v3[data-v3-page="history"] #tab-tempdata > div > :not(#td-saved-entries-panel){display:none !important}
-body.v3[data-v3-page="history"][data-v3-sub="snap"] #tab-burner > :not(#burner-history-panel){display:none !important}
-body.v3[data-v3-page="history"][data-v3-sub="mix"] #tab-burner > :not(#burner-analytics-panel){display:none !important}
-body.v3[data-v3-page="history"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card){display:none !important}
+body.v3[data-v3-page="history"] #tab-tempdata > div > :not(#td-saved-entries-panel),
+body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #tab-tempdata > div > :not(#td-saved-entries-panel){display:none !important}
+body.v3[data-v3-page="history"] #tab-burner > :not(#burner-history-panel){display:none !important}
+body.v3[data-v3-page="analytics"][data-v3-sub="mix"] #tab-burner > :not(#burner-analytics-panel){display:none !important}
+body.v3[data-v3-page="history"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card),
+body.v3[data-v3-page="analytics"][data-v3-sub="clean"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card){display:none !important}
 body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-analytics-panel, body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-history-panel{display:none !important}
 body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="clean"] #cleaning-log-summary-card{display:none !important}
 
@@ -356,8 +359,10 @@ html body.v3 #op-refdash-verdict{margin-bottom:16px !important;padding:10px 14px
 html body.v3 #op-refdash-verdict strong{color:var(--v3-ac) !important}
 
 /* ---- History ---- */
-html body.v3[data-v3-page="history"] #td-saved-entries-panel{border:0 !important;padding:0 !important;background:none !important}
-html body.v3[data-v3-page="history"] #td-saved-entries-panel .hm-saved-title{display:none !important}
+html body.v3[data-v3-page="history"] #td-saved-entries-panel,
+html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel{border:0 !important;padding:0 !important;background:none !important}
+html body.v3[data-v3-page="history"] #td-saved-entries-panel .hm-saved-title,
+html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel .hm-saved-title{display:none !important}
 html body.v3 #td-saved-entries-panel .td-saved-filter-bar{display:flex !important;flex-wrap:nowrap !important;gap:10px !important;align-items:center !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:10px 14px !important;box-shadow:none !important;margin-bottom:16px !important}
 html body.v3 #td-saved-entries-panel .td-saved-filter-bar > *{flex:0 0 auto !important;margin:0 !important;box-shadow:none !important;border:0 !important;background:none !important;padding:0 !important}
 html body.v3 #td-saved-entries-panel .td-saved-filter-bar input, html body.v3 #td-saved-entries-panel .td-saved-filter-bar select{height:32px !important;width:auto !important;max-width:170px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-card) !important}
@@ -615,9 +620,11 @@ html body.v3 #auraReformerWidget .au-head > div:last-child,
 html body.v3 #auraReformerWidget .au-head .au-sv{display:inline-flex !important;align-items:center !important;gap:8px !important}
 html body.v3 #auraReformerWidget #btnRunAuraOptimization{height:34px !important;padding:0 16px !important;border-radius:6px !important;display:inline-flex !important;align-items:center !important}
 
-/* 4. Universal History filter bar in #v3Head + hide duplicate per-tab filter toolbars */
-html body.v3[data-v3-page="history"] #v3Head .v3-ph{flex-wrap:nowrap !important;gap:12px !important}
-html body.v3[data-v3-page="history"] #v3Head .v3-ph p{display:none !important}
+/* 4. Universal History / Analytics-TST filter bar in #v3Head + hide duplicate per-tab filter toolbars */
+html body.v3[data-v3-page="history"] #v3Head .v3-ph,
+html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #v3Head .v3-ph{flex-wrap:nowrap !important;gap:12px !important}
+html body.v3[data-v3-page="history"] #v3Head .v3-ph p,
+html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #v3Head .v3-ph p{display:none !important}
 html body.v3 .v3-histbar{display:flex !important;align-items:center !important;justify-content:flex-end !important;flex:1 1 auto !important;min-width:0 !important}
 html body.v3 .v3-histbar .td-saved-filter-bar{display:flex !important;flex-wrap:nowrap !important;align-items:center !important;justify-content:flex-end !important;gap:6px !important;background:transparent !important;border:0 !important;padding:0 !important;margin:0 !important;box-shadow:none !important}
 html body.v3 .v3-histbar .td-saved-filter-bar > div{display:inline-flex !important;align-items:center !important;gap:5px !important;margin:0 !important;padding:0 !important;background:transparent !important;border:0 !important;box-shadow:none !important;flex:0 0 auto !important}
