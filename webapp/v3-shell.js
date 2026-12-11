@@ -32,15 +32,13 @@
   /* ---------- page map ---------- */
   var OPS = [
     { id:"overview", label:"Overview", desc:"Live reformer state for this shift.", tab:"cuboidstack" },
-    { id:"log", label:"Shift log", desc:"Everything the shift records, saved together with one button.",
+    { id:"log", label:"Shift Logs Entry", desc:"Record shift TST survey, burner state, and cleaning logs with saved history below.",
       subs:[["tst","1 · TST survey","tempdata"],["burner","2 · Burner state","burner"],["clean","3 · Cleaning & tips","cleaning"]] },
     { id:"advisor", label:"Advisor", desc:"Recommended burner and fuel moves for this shift. Runs every 15 minutes.", tab:"cuboidstack" },
-    { id:"perf", label:"Performance", desc:"Live efficiency and heat duty from DCS values.",
+    { id:"perf", label:"Energy Balance", desc:"Live efficiency and heat duty from DCS values.",
       subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"]] },
-    { id:"analytics", label:"Analytics", desc:"Process trends, TST surveys, tube creep life, burner mix and cleaning log.",
-      subs:[["trends","Trends","reformerdash"],["tst","TST trends & surveys","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
-    { id:"history", label:"History", desc:"Saved historical burner snapshots by shift and date.",
-      subs:[["snap","Burner snapshots","burner"]] },
+    { id:"analytics", label:"Analytics", desc:"Process trends, TST trends, tube creep life, burner mix and cleaning log.",
+      subs:[["trends","Trends","reformerdash"],["tst","TST trends","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
     { id:"jobs", label:"Jobs", desc:"Shutdown, routine and maintenance jobs on the reformer.", tab:"jobsreformer" },
     { id:"alarms", label:"Alarms", desc:"Active alarms and acknowledgement.", tab:"alarms" }
   ];
@@ -376,10 +374,7 @@
   function renderHead(p, sub){
     var h = $("#v3Head"); if(!h) return;
     restoreLogBar();
-    var right = "";
-    var showHistFilter = (p.id === "history") || (p.id === "analytics" && sub === "tst");
-    if(p.id === "log") right = '<div id="v3LogBar" class="v3-logbar"></div>';
-    else if(showHistFilter) right = '<div id="v3HistBar" class="v3-histbar"></div>';
+    var right = p.id === "log" ? '<div id="v3LogBar" class="v3-logbar"></div>' : "";
     h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
     if(p.id === "log"){
@@ -390,26 +385,6 @@
       moveLogNode($("#v3ActPill"), slot);
       moveLogNode($("#v3Discard"), slot);
       moveLogNode($("#v3Save"), slot);
-    } else if(showHistFilter){
-      var hslot = $("#v3HistBar");
-      var fbar = $("#td-saved-entries-panel .td-saved-filter-bar");
-      if(fbar){
-        moveLogNode(fbar, hslot);
-        if(!fbar.__v3Bound){
-          fbar.__v3Bound = true;
-          fbar.addEventListener("change", function(){ setTimeout(syncHistoryFilters, 30); });
-          fbar.addEventListener("click", function(e){
-            if(e.target && e.target.closest && e.target.closest(".td-saved-filter-clear")){
-              setTimeout(function(){
-                var bSh = $("#burner-history-shift"), bDt = $("#burner-history-date");
-                if(bSh){ bSh.value = "All"; call("setBurnerHistoryShiftFilter", "All"); }
-                if(bDt){ bDt.value = ""; call("setBurnerHistoryFilterFromControls", bDt); }
-              }, 40);
-            }
-          });
-        }
-        syncHistoryFilters();
-      }
     }
   }
 
@@ -809,7 +784,7 @@
     if(auT && auT.textContent.trim().toUpperCase() !== "ADVISOR") auT.textContent = "ADVISOR";
     var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
     if(cs && /Select the date/i.test(cs.textContent)){
-      cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift log → 3 · Cleaning & tips.";
+      cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift Logs Entry → 3 · Cleaning & tips.";
     }
   }
 

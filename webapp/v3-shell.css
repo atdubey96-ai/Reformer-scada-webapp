@@ -174,15 +174,15 @@ body.v3[data-v3-page="perf"] #tab-cuboidstack .cuboid-followup-stack > :not(#tub
 body.v3[data-v3-page="analytics"] #tab-cuboidstack .cuboid-followup-stack > :not(#tubeLifeUsage){display:none !important}
 body.v3 #tab-cuboidstack .cuboid-followup-stack{margin:0 !important;padding:0 !important;gap:16px !important;background:transparent !important}
 
-/* ---- shift log / history scoping ---- */
-body.v3[data-v3-page="log"] #td-saved-entries-panel{display:none !important}
-body.v3[data-v3-page="log"] #burner-analytics-panel, body.v3[data-v3-page="log"] #burner-history-panel{display:none !important}
+/* ---- shift logs entry / analytics scoping ---- */
+body.v3[data-v3-page="log"] #td-tst-trend-panel{display:none !important}
+body.v3[data-v3-page="log"] #burner-analytics-panel{display:none !important}
 body.v3[data-v3-page="log"] #cleaning-log-summary-card{display:none !important}
-body.v3[data-v3-page="history"] #tab-tempdata > div > :not(#td-saved-entries-panel),
 body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #tab-tempdata > div > :not(#td-saved-entries-panel){display:none !important}
-body.v3[data-v3-page="history"] #tab-burner > :not(#burner-history-panel){display:none !important}
+body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel .td-saved-scroll,
+body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel .td-history-toolbar,
+body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel .td-saved-filter-bar{display:none !important}
 body.v3[data-v3-page="analytics"][data-v3-sub="mix"] #tab-burner > :not(#burner-analytics-panel){display:none !important}
-body.v3[data-v3-page="history"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card),
 body.v3[data-v3-page="analytics"][data-v3-sub="clean"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card){display:none !important}
 body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-analytics-panel, body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-history-panel{display:none !important}
 body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="clean"] #cleaning-log-summary-card{display:none !important}
@@ -359,13 +359,17 @@ html body.v3 #op-refdash-verdict{margin-bottom:16px !important;padding:10px 14px
 html body.v3 #op-refdash-verdict strong{color:var(--v3-ac) !important}
 
 /* ---- History ---- */
-html body.v3[data-v3-page="history"] #td-saved-entries-panel,
+html body.v3[data-v3-page="log"] #td-saved-entries-panel{border:0 !important;padding:0 !important;background:none !important;margin-top:16px !important}
+html body.v3[data-v3-page="log"] #td-saved-entries-panel .hm-saved-title{font-size:14px !important;font-weight:700 !important;color:var(--v3-tx) !important;letter-spacing:0 !important;text-transform:none !important}
+html body.v3[data-v3-page="log"] #burner-history-panel{margin-top:16px !important;padding:16px !important}
+html body.v3[data-v3-page="log"] #burner-history-panel .burner-history-toolbar{display:flex !important;flex-wrap:wrap !important;gap:8px 12px !important;align-items:center !important;margin:10px 0 12px !important;padding:0 !important;background:none !important;border:0 !important;box-shadow:none !important}
+html body.v3[data-v3-page="log"] #burner-history-panel .burner-history-toolbar select,
+html body.v3[data-v3-page="log"] #burner-history-panel .burner-history-toolbar input{height:32px !important;padding:0 8px !important;font-size:12px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-card) !important;color:var(--v3-tx) !important}
 html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel{border:0 !important;padding:0 !important;background:none !important}
-html body.v3[data-v3-page="history"] #td-saved-entries-panel .hm-saved-title,
 html body.v3[data-v3-page="analytics"][data-v3-sub="tst"] #td-saved-entries-panel .hm-saved-title{display:none !important}
-html body.v3 #td-saved-entries-panel .td-saved-filter-bar{display:flex !important;flex-wrap:nowrap !important;gap:10px !important;align-items:center !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:10px 14px !important;box-shadow:none !important;margin-bottom:16px !important}
-html body.v3 #td-saved-entries-panel .td-saved-filter-bar > *{flex:0 0 auto !important;margin:0 !important;box-shadow:none !important;border:0 !important;background:none !important;padding:0 !important}
-html body.v3 #td-saved-entries-panel .td-saved-filter-bar input, html body.v3 #td-saved-entries-panel .td-saved-filter-bar select{height:32px !important;width:auto !important;max-width:170px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-card) !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar{display:flex !important;flex-wrap:wrap !important;gap:8px 10px !important;align-items:center !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:10px 14px !important;box-shadow:none !important;margin-bottom:12px !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar > div{flex:0 0 auto !important;margin:0 !important;box-shadow:none !important;border:0 !important;background:none !important;padding:0 !important;display:inline-flex !important;align-items:center !important;gap:6px !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar input, html body.v3 #td-saved-entries-panel .td-saved-filter-bar select{height:32px !important;width:auto !important;max-width:170px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-card) !important;padding:0 8px !important;font-size:12px !important}
 html body.v3 #td-saved-entries-panel .td-saved-filter-bar > :last-child{margin-left:auto !important}
 html body.v3 .td-saved-filter-clear{height:32px !important;background:var(--v3-card) !important;color:var(--v3-tx) !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;box-shadow:none !important;padding:0 14px !important}
 html body.v3 #td-tst-trend-panel{background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;padding:16px !important}
