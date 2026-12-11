@@ -284,3 +284,111 @@ body.v3.v3-admin[data-v3-adm="model"] #tab-reformerdash .refdash-shell > :not(#r
 body.v3.v3-admin[data-v3-adm="model"] #refdash-pane-heatduty > :not(#refdash-admin-calc-section){display:none !important}
 body.v3.v3-admin[data-v3-adm="basis"] .refdash-hero-copy{visibility:hidden}
 body.v3.v3-admin[data-v3-adm="model"] #refdash-admin-calc-section{display:block !important}
+
+/* ===== Pass 2 polish (Dec 11): alignment, compact rows, no stray chrome ===== */
+/* one left edge for every page: panels start at the page-head edge */
+html body.v3 #tab-tempdata > div{padding:0 !important;max-width:none !important;margin:0 !important}
+html body.v3 #tab-cleaning .cleaning-section, html body.v3 #tab-alarms .alarms-section{margin:0 !important}
+html body.v3 #auraReformerWidget{margin:0 !important}
+html body.v3[data-v3-page="advisor"] .cuboid-tab-shell{display:none !important}
+html body.v3[data-v3-page="advisor"] .cuboid-followup-stack{margin-top:0 !important;padding-top:0 !important}
+html body.v3 .tab-panels .tab-panel > * + *{margin-top:16px}
+html body.v3[data-v3-page="log"] .tab-panels{padding-bottom:88px !important}
+html body.v3 .v3-ph .v3-mu{font-size:12px !important;align-self:flex-end}
+/* quiet, flat surfaces: no glows, gradients or emoji-heavy headers */
+html body.v3 .tab-panels [class*="hero"], html body.v3 .tab-panels [class*="card"], html body.v3 .tab-panels [class*="panel"],
+html body.v3 .tab-panels .td-entry-card, html body.v3 .tab-panels .refdash-kpi, html body.v3 .tab-panels section{background-image:none !important}
+html body.v3 .tab-panels [class*="-glow"], html body.v3 .tab-panels .refdash-kpi::after, html body.v3 .tab-panels .refdash-kpi::before{display:none !important}
+html body.v3 .tab-panels .td-entry-card{background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;padding:16px 18px !important;margin:0 0 16px !important}
+
+/* ---- Shift log · TST ---- */
+html body.v3 #tab-tempdata > div > div:first-child{margin:0 0 12px !important;align-items:center !important;gap:10px !important}
+html body.v3 #tab-tempdata > div > div:first-child > div:first-child{display:none !important}
+html body.v3 #tab-tempdata .td-toolbar-row{justify-content:flex-start !important;flex:1 1 auto !important;gap:8px !important;flex-wrap:wrap}
+html body.v3 #tab-tempdata .td-toolbar-pill, html body.v3 #tab-tempdata .td-toolbar-btn{height:36px !important;border-radius:8px !important;box-shadow:none !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;color:var(--v3-tx) !important;font-weight:500 !important;font-size:13px !important;align-items:center !important}
+html body.v3 #td-ocr-quota-hint{display:inline-block !important;margin:0 0 12px !important;background:none !important;border:0 !important;padding:0 !important;color:var(--v3-mu) !important;font-size:12px !important;box-shadow:none !important}
+html body.v3 #tab-tempdata .td-entry-card > div:first-child{color:var(--v3-tx) !important;font-size:13px !important;font-weight:600 !important;letter-spacing:0 !important;text-transform:none !important;opacity:1 !important}
+html body.v3 #tab-tempdata .td-row-label{opacity:1 !important;font-weight:600 !important}
+html body.v3 #tab-tempdata .td-ph-grid-row input{opacity:1 !important}
+html body.v3 #tab-tempdata .td-plant-heading-row{align-items:center !important;margin-bottom:12px !important}
+html body.v3 #tab-tempdata .td-plant-heading-title{color:var(--v3-tx) !important;font-size:13px !important;letter-spacing:0 !important;text-transform:none !important}
+html body.v3 #tab-tempdata .td-plant-status-pill, html body.v3 #tab-tempdata .td-plant-status-strip .td-toolbar-pill{height:30px !important;font-size:12px !important;box-shadow:none !important}
+html body.v3 #tab-tempdata #td-process-manual-grid{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(150px,1fr)) !important;gap:12px 12px !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-field-group{gap:4px !important;justify-content:flex-end !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-label{display:block !important;min-height:30px !important;font-size:11px !important;line-height:1.3 !important;letter-spacing:.02em !important;text-transform:none !important;color:var(--v3-tx2) !important;font-weight:600 !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-unit{margin-left:3px;color:var(--v3-mu) !important;font-weight:400 !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-input{height:36px !important;padding:6px 10px !important;font-size:14px !important;font-variant-numeric:tabular-nums}
+
+/* ---- Shift log · burners: legend + quick view on one row ---- */
+html body.v3 #tab-burner.tab-active{display:flex !important;flex-wrap:wrap !important;gap:12px !important;align-items:center}
+html body.v3 #tab-burner > *{flex:1 1 100% !important;margin:0 !important}
+html body.v3 #tab-burner > .legend, html body.v3 #tab-burner > #op-burner-filter-bar{flex:0 1 auto !important;background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important}
+html body.v3 #tab-burner > .legend{margin-right:auto !important}
+html body.v3 #tab-burner .legend-item, html body.v3 #op-burner-filter-bar button{height:30px !important;padding:0 12px !important;border-radius:15px !important;font-size:12px !important;font-weight:500 !important;box-shadow:none !important;background-image:none !important;display:inline-flex !important;align-items:center}
+html body.v3 #op-burner-filter-bar button{background:var(--v3-card) !important;color:var(--v3-tx) !important;border:1px solid var(--v3-bd) !important}
+html body.v3 #tab-burner #walls{padding:0 !important;gap:16px !important;background:none !important;border:0 !important;box-shadow:none !important}
+html body.v3 #tab-burner .wall{padding:12px !important;margin:0 !important}
+html body.v3 #tab-burner .wall-alarm{background:var(--v3-s3) !important;background-image:none !important;color:var(--v3-tx) !important;opacity:1 !important;animation:none !important;border-radius:8px !important;font-size:13px !important;border-left:4px solid var(--v3-bd) !important;text-align:left !important;padding:8px 12px !important}
+html body.v3 #tab-burner .wall-alarm.severity-critical{border-left-color:var(--v3-crit) !important}
+html body.v3 #tab-burner .wall-alarm.severity-major{border-left-color:var(--v3-warn) !important}
+html body.v3 #tab-burner .wall-alarm.severity-normal{border-left-color:var(--v3-ok) !important}
+
+/* ---- Shift log · cleaning & tips ---- */
+html body.v3 #tab-cleaning .cleaning-main-outline, html body.v3 #cleaning-history-panel{padding:16px !important;border-radius:var(--v3-r) !important;box-shadow:none !important}
+html body.v3 #cleaningWallSelector{margin-bottom:12px !important;gap:8px !important}
+html body.v3 #cleaningWallSelector button{height:32px !important;padding:0 16px !important;box-shadow:none !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;color:var(--v3-tx) !important;border-radius:8px !important;font-weight:500 !important}
+html body.v3 #cleaningWallSelector button.active, html body.v3 #cleaningWallSelector button[class*="active"]{background:var(--v3-ac) !important;color:#fff !important;border-color:var(--v3-ac) !important}
+html body.v3 #tip-damage-panel{background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;margin-top:16px !important}
+html body.v3 #tip-damage-panel > div:first-child{background:none !important;border-bottom:1px solid var(--v3-bd) !important}
+html body.v3 #tip-damage-panel > div:first-child div{color:var(--v3-tx) !important;letter-spacing:0 !important}
+html body.v3 #tip-damage-panel > div:first-child > div:first-child > div + div{color:var(--v3-mu) !important}
+html body.v3 #tip-damage-panel select, html body.v3 #tip-damage-panel input{background:var(--v3-card) !important;color:var(--v3-tx) !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;height:32px !important;width:100% !important}
+html body.v3 #tipDamageTable{background:var(--v3-card) !important}
+html body.v3 #tipDamageTable th{background:var(--v3-s3) !important;color:var(--v3-tx2) !important;border-color:var(--v3-bd) !important}
+html body.v3 #tipDamageTable td{background:var(--v3-card) !important;border-color:var(--v3-bd) !important;color:var(--v3-tx) !important}
+
+/* ---- Performance ---- */
+html body.v3 .refdash-hero{padding:12px 16px !important;min-height:0 !important;margin-bottom:16px !important}
+html body.v3 .refdash-title{font-size:15px !important}
+html body.v3 .refdash-panel table td:first-child, html body.v3 .refdash-panel table th:first-child{text-align:left !important}
+html body.v3 .refdash-panel table td, html body.v3 .refdash-panel table th{border-left:0 !important;border-right:0 !important;padding:8px 12px !important}
+html body.v3 #op-refdash-verdict{margin-bottom:16px !important;padding:10px 14px !important}
+html body.v3 #op-refdash-verdict strong{color:var(--v3-ac) !important}
+
+/* ---- History ---- */
+html body.v3[data-v3-page="history"] #td-saved-entries-panel{border:0 !important;padding:0 !important;background:none !important}
+html body.v3[data-v3-page="history"] #td-saved-entries-panel .hm-saved-title{display:none !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar{display:flex !important;flex-wrap:nowrap !important;gap:10px !important;align-items:center !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:10px 14px !important;box-shadow:none !important;margin-bottom:16px !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar > *{flex:0 0 auto !important;margin:0 !important;box-shadow:none !important;border:0 !important;background:none !important;padding:0 !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar input, html body.v3 #td-saved-entries-panel .td-saved-filter-bar select{height:32px !important;width:auto !important;max-width:170px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-card) !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar > :last-child{margin-left:auto !important}
+html body.v3 .td-saved-filter-clear{height:32px !important;background:var(--v3-card) !important;color:var(--v3-tx) !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;box-shadow:none !important;padding:0 14px !important}
+html body.v3 #td-tst-trend-panel{background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;padding:16px !important}
+
+/* ---- Jobs ---- */
+html body.v3 #tab-jobsreformer .jobsdash-hero{display:none !important}
+html body.v3 #tab-jobsreformer .jobsdash-btn-primary{background:var(--v3-ac) !important;background-image:none !important;color:#fff !important;box-shadow:none !important;border-radius:8px !important;height:38px !important}
+html body.v3 #tab-jobsreformer .jobsdash-panel-title, html body.v3 #tab-jobsreformer [class*="kicker"]{letter-spacing:.02em !important;color:var(--v3-tx) !important;font-size:14px !important;text-transform:none !important}
+html body.v3 #tab-jobsreformer label, html body.v3 #tab-jobsreformer [class*="label"]{letter-spacing:.03em !important}
+html body.v3 #tab-jobsreformer [class*="stat"], html body.v3 #tab-jobsreformer [class*="kpi"]{box-shadow:none !important;border-radius:var(--v3-r) !important}
+
+/* ---- Alarms ---- */
+html body.v3 #tab-alarms .alarms-section{padding:16px !important;box-shadow:none !important;border:1px solid var(--v3-bd) !important;background:var(--v3-card) !important;border-radius:var(--v3-r) !important}
+html body.v3 #tab-alarms #alarmList{background:none !important;background-image:none !important;padding:0 !important;box-shadow:none !important;border:0 !important}
+html body.v3 #tab-alarms .alarm-group-header{background:none !important;background-image:none !important;color:var(--v3-mu) !important;border:0 !important;padding:4px 0 !important;font-size:11px !important}
+html body.v3 #tab-alarms .alarm-card{margin:0 0 10px !important;box-shadow:none !important;border:1px solid var(--v3-bd) !important;border-left:4px solid var(--v3-warn) !important;border-radius:var(--v3-r) !important;background:var(--v3-card) !important}
+html body.v3 #tab-alarms .alarm-card[class*="critical"]{border-left-color:var(--v3-crit) !important}
+html body.v3 #tab-alarms .alarm-card *{opacity:1 !important}
+html body.v3 #tab-alarms .alc-action{border-left:0 !important;padding-left:0 !important;color:var(--v3-tx2) !important;margin-left:0 !important}
+html body.v3 #tab-alarms .alc-action *{color:inherit !important}
+html body.v3 #tab-alarms .alc-action b{color:var(--v3-ac) !important}
+html body.v3 #tab-alarms .alarm-summary-pill{box-shadow:none !important;opacity:1 !important;height:28px !important;padding:0 12px !important;display:inline-flex !important;align-items:center;font-size:12px !important}
+html body.v3 #tab-alarms .alarm-card p, html body.v3 #tab-alarms .alarm-card [class*="desc"]{color:var(--v3-tx2) !important}
+html body.v3 #tab-burner .legend-item{opacity:1 !important;filter:none !important;color:#fff !important}
+html body.v3:not(.v3-admin) #tab-tempdata [data-admin-only]{display:none !important}
+html body.v3 #tab-tempdata .td-plant-heading-row{display:flex !important;flex-wrap:wrap !important;gap:8px 16px !important}
+html body.v3 #tab-tempdata .td-plant-heading-title{flex:1 1 auto !important;white-space:nowrap}
+html body.v3 #tab-tempdata .td-row-label{color:var(--v3-tx) !important}
+html body.v3 #tab-tempdata .td-entry-layout{gap:0 !important;margin:0 !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-label{min-height:0 !important}
+html body.v3 #tab-tempdata #td-process-manual-grid .td-field-group{justify-content:space-between !important}
