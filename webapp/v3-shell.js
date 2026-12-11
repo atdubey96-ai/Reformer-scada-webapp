@@ -254,6 +254,7 @@
     renderRail();
     syncActBar();
     if(p.id === "overview") setTimeout(renderOverview, 60);
+    setTimeout(tidyText, 120);
     window.scrollTo(0, 0);
   }
 
@@ -365,7 +366,19 @@
   function renderOvCards(sv){
     var el = $("#v3OvCards"); if(!el) return;
     var items = $$("#stack-adjustment-list > *").filter(function(n){ return !n.classList.contains("hm-adjust-empty"); }).slice(0, 3);
-    var acts = items.length ? items.map(function(n, i){ return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div>' + esc(n.textContent.replace(/\s+/g, " ").trim().slice(0, 140)) + '</div></div>'; }).join("")
+    var acts = items.length ? items.map(function(n, i){
+      var sum = n.querySelector("summary");
+      if(sum){
+        var title = (sum.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim();
+        var rows = Array.prototype.slice.call(n.querySelectorAll("tbody tr")).slice(0, 2).map(function(tr){
+          var tds = Array.prototype.slice.call(tr.querySelectorAll("td")).map(function(td){ return (td.textContent || "").replace(/\s+/g, " ").trim(); }).filter(function(x){ return x && x !== "—" && x !== "-"; });
+          return tds.slice(0, 2).join(" · ");
+        }).filter(Boolean);
+        var sub = rows.length ? '<div class="v3-mu s v3-mv-sub">' + esc(rows.join("  |  ")) + '</div>' : '';
+        return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body"><div class="b">' + esc(title) + '</div>' + sub + '</div></div>';
+      }
+      return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body">' + esc(n.textContent.replace(/\s+/g, " ").trim().slice(0, 120)) + '</div></div>';
+    }).join("")
       : '<p class="v3-mu">' + esc((($("#stack-adjustment-list") || {}).textContent || "No moves yet. The advisor runs every 15 minutes.").replace(/\s+/g, " ").trim()) + '</p>';
     var tl = $$("#tluMain .tlu-t > div");
     var tval = function(i){ var d = tl[i]; return d ? { b:((d.querySelector("b") || {}).textContent || "—").replace(/\s*used$/i, ""), i:(d.querySelector("i") || {}).textContent || "" } : { b:"—", i:"" }; };
@@ -630,13 +643,23 @@
   }
 
   function tidyText(){
-    /* Drop leading emoji from section titles and buttons in the reused panels. */
-    $$(".tab-panels h2, .tab-panels h3, .tab-panels .scada-panel-title, .tab-panels button, .tab-panels summary, .tab-panels .td-tst-trend-card-title").forEach(function(el){
-      if(el.children.length) { var fc = el.firstChild; if(fc && fc.nodeType === 3) fc.nodeValue = fc.nodeValue.replace(/^\s*[←-⯿☀-➿\uD83C-􏰀-\uDFFF️‍]+\s*/, ""); return; }
-      var t = el.textContent; var n = t.replace(/^\s*[←-⯿☀-➿\uD83C-􏰀-\uDFFF️‍]+\s*/, "");
+    /* Drop leading emoji from section titles, cards and buttons in the reused panels. */
+    var rx = /^\s*[\u2190-\u2BFF\u2600-\u27BF\uD83C-\uDBFF\uDC00-\uDFFF\uFE0F\u200D]+\s*/;
+    $$(".tab-panels h2, .tab-panels h3, .tab-panels .scada-panel-title, .tab-panels button, .tab-panels summary, .tab-panels .td-tst-trend-card-title, .tab-panels .td-entry-card > div:first-child, .tab-panels .burner-history-title, #tip-damage-panel > div:first-child div, #tab-alarms .alarms-section p, #tab-alarms .alarms-section div").forEach(function(el){
+      if(el.children.length){
+        var fc = el.firstChild;
+        if(fc && fc.nodeType === 3) fc.nodeValue = fc.nodeValue.replace(rx, "");
+        return;
+      }
+      var t = el.textContent;
+      var n = t.replace(rx, "");
       if(n !== t && n.trim()) el.textContent = n;
     });
     var s1 = $("#td-save-btn"); if(s1 && /SAVE/.test(s1.textContent)) s1.textContent = "Save TST only";
+    var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
+    if(cs && /Select the date/i.test(cs.textContent)){
+      cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift log → 3 · Cleaning & tips.";
+    }
   }
 
   function wrapEdit(){
@@ -677,7 +700,9 @@
       var m = body.getAttribute("data-user-mode");
       if(m !== lastMode){ lastMode = m; state.preview = false; if(body.classList.contains("v3")) syncRole(); }
     }).observe(body, { attributes:true, attributeFilter:["data-user-mode"] });
-    setTimeout(function(){ if(body.classList.contains("v3")){ tidyText(); if(state.page === "overview") renderOverview(); } }, 6000);
+    [1500, 3500, 6500].forEach(function(ms){
+      setTimeout(function(){ if(body.classList.contains("v3")){ tidyText(); if(state.page === "overview" && (!isAdmin() || state.preview)) renderOverview(); } }, ms);
+    });
     return logged;
   }
 

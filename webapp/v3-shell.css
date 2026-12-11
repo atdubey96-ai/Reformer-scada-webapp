@@ -392,3 +392,151 @@ html body.v3 #tab-tempdata .td-row-label{color:var(--v3-tx) !important}
 html body.v3 #tab-tempdata .td-entry-layout{gap:0 !important;margin:0 !important}
 html body.v3 #tab-tempdata #td-process-manual-grid .td-label{min-height:0 !important}
 html body.v3 #tab-tempdata #td-process-manual-grid .td-field-group{justify-content:space-between !important}
+
+/* ==========================================================================
+   Pass 3 overhaul (Dec 11): zero overlaps, balanced rows, minimalist polish
+   ========================================================================== */
+
+/* ---- 1. Overview: clean shift select, equal-height cards, structured actions ---- */
+html body.v3[data-v3-page="overview"]:not(.v3-admin) #v3OvCards{align-items:stretch !important}
+html body.v3 #v3OvCards .v3-card{display:flex;flex-direction:column}
+html body.v3 .v3-mv-body{min-width:0}
+html body.v3 .v3-mv-body .b{color:var(--v3-tx);font-weight:600;line-height:1.35}
+html body.v3 .v3-mv-sub{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body.v3 #v3FilterSlot .csr5-filter select,
+html body.v3 #v3FilterSlot .csr5-filter input{height:30px !important;line-height:28px !important;padding:0 10px !important;border:1px solid var(--v3-bd) !important;border-radius:6px !important;background:var(--v3-s2) !important;color:var(--v3-tx) !important;box-shadow:none !important}
+html body.v3 #v3FilterSlot .csr5-filter .csr5-filter-chip{display:inline-flex !important;align-items:center !important;gap:6px !important}
+html body.v3 #v3FilterSlot .csr5-filter .csr5-filter-chip::before,
+html body.v3 #v3FilterSlot .csr5-filter select + svg{display:none !important}
+
+/* ---- 2. Shift log · 1 · TST survey: remove double select border & dead right gap ---- */
+html body.v3 #tab-tempdata > div > div:first-child{display:flex !important;flex-wrap:wrap !important;width:100% !important;padding:10px 14px !important}
+html body.v3 #tab-tempdata .td-toolbar-pill select,
+html body.v3 #tab-tempdata .td-toolbar-pill input{border:0 !important;background:transparent !important;box-shadow:none !important;height:30px !important;padding:0 6px !important;color:var(--v3-tx) !important}
+
+/* ---- 3. Shift log · 2 · Burner state: crisp legend contrast, active filter, non-crowded cells ---- */
+html body.v3 #tab-burner .legend-item{border:1px solid transparent !important;font-weight:600 !important}
+html body.v3 #tab-burner .legend-item.li-B{background:rgba(37,99,235,.12) !important;color:#1D4ED8 !important;border-color:rgba(37,99,235,.32) !important}
+html body.v3 #tab-burner .legend-item.li-N{background:rgba(217,119,6,.14) !important;color:#B45309 !important;border-color:rgba(217,119,6,.36) !important}
+html body.v3 #tab-burner .legend-item.li-O{background:rgba(22,163,74,.13) !important;color:#15803D !important;border-color:rgba(22,163,74,.34) !important}
+html body.v3 #tab-burner .legend-item.li-C{background:var(--v3-s3) !important;color:var(--v3-tx2) !important;border-color:var(--v3-bd2) !important}
+html body.v3:not(.light-theme) #tab-burner .legend-item.li-B{color:#93C5FD !important}
+html body.v3:not(.light-theme) #tab-burner .legend-item.li-N{color:#FCD34D !important}
+html body.v3:not(.light-theme) #tab-burner .legend-item.li-O{color:#86EFAC !important}
+html body.v3 #op-burner-filter-bar button.active,
+html body.v3 #op-burner-filter-bar button.is-active,
+html body.v3 #op-burner-filter-bar button[aria-pressed="true"]{background:var(--v3-ac) !important;color:#fff !important;border-color:var(--v3-ac) !important}
+html body.v3 #tab-burner .wall table{table-layout:fixed;width:100%}
+html body.v3 #tab-burner .wall .burner-cell,
+html body.v3 #tab-burner .wall td button,
+html body.v3 #tab-burner .wall .b-pct{font-size:10.5px !important;letter-spacing:-.02em !important;padding-left:2px !important;padding-right:2px !important}
+
+/* ---- 4. Shift log · 3 · Cleaning & tips: zero date truncation & zero table overlap ---- */
+html body.v3 #tab-cleaning .cleaning-main-outline table{width:100% !important;table-layout:fixed !important;border-collapse:collapse !important}
+html body.v3 #tab-cleaning .cleaning-main-outline table th:first-child,
+html body.v3 #tab-cleaning .cleaning-main-outline table td:first-child{width:76px !important;min-width:76px !important;max-width:76px !important;white-space:nowrap !important;padding:6px 6px !important;font-size:11.5px !important}
+html body.v3 #tab-cleaning .cleaning-main-outline table td:not(:first-child){padding:3px 2px !important}
+html body.v3 #tab-cleaning .cleaning-main-outline input[type="date"],
+html body.v3 #tab-cleaning .cleaning-main-outline input[type="text"]{width:100% !important;min-width:0 !important;padding:3px 3px !important;font-size:10.5px !important;letter-spacing:-.03em !important;text-align:center !important;box-sizing:border-box !important}
+html body.v3 #tab-cleaning .cleaning-main-outline input[type="date"]::-webkit-calendar-picker-indicator{display:none !important;-webkit-appearance:none !important}
+html body.v3 #tip-damage-panel{overflow:hidden !important}
+html body.v3 #tip-damage-panel > div:last-child,
+html body.v3 #tip-damage-panel .tip-table-wrap{overflow-x:auto !important;width:100% !important}
+html body.v3 #tipDamageTable{width:100% !important;min-width:1060px !important;table-layout:auto !important;border-collapse:collapse !important}
+html body.v3 #tipDamageTable th,
+html body.v3 #tipDamageTable td{padding:7px 8px !important;vertical-align:middle !important;white-space:nowrap !important;box-sizing:border-box !important}
+html body.v3 #tipDamageTable th:nth-child(1), html body.v3 #tipDamageTable td:nth-child(1){width:38px !important;text-align:center !important}
+html body.v3 #tipDamageTable th:nth-child(2), html body.v3 #tipDamageTable td:nth-child(2){width:64px !important}
+html body.v3 #tipDamageTable th:nth-child(3), html body.v3 #tipDamageTable td:nth-child(3){width:60px !important}
+html body.v3 #tipDamageTable th:nth-child(4), html body.v3 #tipDamageTable td:nth-child(4){width:76px !important}
+html body.v3 #tipDamageTable th:nth-child(5), html body.v3 #tipDamageTable td:nth-child(5){min-width:155px !important}
+html body.v3 #tipDamageTable th:nth-child(6), html body.v3 #tipDamageTable td:nth-child(6){min-width:136px !important}
+html body.v3 #tipDamageTable th:nth-child(7), html body.v3 #tipDamageTable td:nth-child(7){min-width:155px !important}
+html body.v3 #tipDamageTable th:nth-child(8), html body.v3 #tipDamageTable td:nth-child(8){min-width:136px !important}
+html body.v3 #tipDamageTable th:nth-child(9), html body.v3 #tipDamageTable td:nth-child(9){min-width:190px !important}
+html body.v3 #tipDamageTable select,
+html body.v3 #tipDamageTable input{height:30px !important;line-height:28px !important;padding:0 8px !important;font-size:12px !important;width:100% !important;min-width:0 !important;box-sizing:border-box !important;white-space:nowrap !important}
+
+/* ---- 5. Advisor: remove duplicate header, flat ledger, balanced Cut/Take columns ---- */
+html body.v3 #auraReformerWidget .au-head{margin-bottom:12px !important;padding-bottom:10px !important;border-bottom:1px solid var(--v3-bd) !important;display:flex !important;align-items:center !important;justify-content:flex-end !important;gap:10px !important;flex-wrap:wrap !important}
+html body.v3 #auraReformerWidget .au-head > div:first-child{display:none !important}
+html body.v3 #auraReformerWidget .au-head select{min-width:225px !important;height:32px !important;padding:0 10px !important;border-radius:6px !important;border:1px solid var(--v3-bd) !important;background:var(--v3-s2) !important;color:var(--v3-tx) !important;white-space:nowrap !important}
+html body.v3 #auraReformerWidget .au-ledger{background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important}
+html body.v3 #auraReformerWidget .au-goals table{width:100% !important;border-collapse:collapse !important}
+html body.v3 #auraReformerWidget .au-goals td:nth-child(2){white-space:nowrap !important}
+html body.v3 #auraReformerWidget .au-cols{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:14px !important;align-items:stretch !important}
+html body.v3 #auraReformerWidget .au-col{display:flex !important;flex-direction:column !important;min-width:0 !important;background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:12px !important}
+html body.v3 #auraReformerWidget .au-scroll{overflow-x:auto !important;overflow-y:auto !important;max-height:360px !important;width:100% !important}
+html body.v3 #auraReformerWidget .au-scroll table{width:100% !important;min-width:360px !important}
+
+/* ---- 6. Performance: hide redundant hero, compact 4-col KPIs & 3-col gauges, balanced rows ---- */
+html body.v3:not(.v3-admin) #tab-reformerdash .refdash-hero{display:none !important}
+html body.v3 #tab-reformerdash .refdash-card-grid,
+html body.v3 #tab-reformerdash .refdash-card-grid-4,
+html body.v3 #tab-reformerdash .refdash-card-grid-6{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr)) !important;gap:12px !important;margin-bottom:14px !important}
+html body.v3 #tab-reformerdash .refdash-kpi{padding:12px 14px !important;min-height:0 !important;border:1px solid var(--v3-bd) !important;background:var(--v3-card) !important}
+html body.v3 #tab-reformerdash .refdash-gauge-grid,
+html body.v3 #tab-reformerdash .refdash-gauges{display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr)) !important;gap:12px !important}
+html body.v3 #tab-reformerdash .refdash-gauge-card{padding:12px !important;border:1px solid var(--v3-bd) !important;background:var(--v3-card) !important;box-shadow:none !important;overflow:hidden !important}
+html body.v3 #tab-reformerdash .refdash-gauge-card::before,
+html body.v3 #tab-reformerdash .refdash-gauge-card::after{display:none !important}
+html body.v3 #tab-reformerdash .refdash-grid-2{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:14px !important;align-items:stretch !important}
+html body.v3 #tab-reformerdash #refdash-heat-duty-table td:first-child,
+html body.v3 #tab-reformerdash #refdash-heat-duty-table th:first-child{white-space:nowrap !important;min-width:175px !important}
+html body.v3 #tab-reformerdash #refdash-trend-status{padding:7px 12px !important;margin-bottom:12px !important;font-size:12px !important;border-radius:6px !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;color:var(--v3-tx2) !important}
+html body.v3 #tubeLifeUsage{border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important}
+
+/* ---- 7. History: wrapping filter bar, non-clipping table, 2-row Burner Mix, flat Cleaning log ---- */
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar{flex-wrap:wrap !important;gap:8px 10px !important;align-items:center !important}
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar select,
+html body.v3 #td-saved-entries-panel .td-saved-filter-bar input{height:32px !important;line-height:30px !important;padding:0 8px !important;font-size:12.5px !important;vertical-align:middle !important}
+html body.v3 #td-saved-entries-panel .td-saved-table-wrap,
+html body.v3 #td-saved-entries-panel > div:last-child{overflow-x:auto !important;max-width:100% !important}
+html body.v3 #burner-history-panel .burner-history-title{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;margin:0 0 4px !important;font-size:15px !important;font-weight:600 !important;color:var(--v3-tx) !important;display:block !important}
+html body.v3 #burner-history-panel table{width:100% !important;max-width:920px !important}
+html body.v3 #burner-history-panel table th:first-child,
+html body.v3 #burner-history-panel table td:first-child{text-align:left !important}
+html body.v3 #burner-history-panel table th:last-child,
+html body.v3 #burner-history-panel table td:last-child{text-align:right !important}
+
+/* Burner mix: 4-col Wall A-D row + full-width Row 2 summary chart, zero pill/chart overlap */
+html body.v3 #burner-analytics-panel{padding:16px !important}
+html body.v3 #burner-analytics-panel #analysisContainer,
+html body.v3 #burner-analytics-panel .analysis{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr)) !important;gap:14px !important;align-items:stretch !important}
+html body.v3 #burner-analytics-panel .analysis-wall-card{min-height:0 !important;height:auto !important;padding:14px !important;display:flex !important;flex-direction:column !important;gap:10px !important;background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;min-width:0 !important}
+html body.v3 #burner-analytics-panel .analysis-wall-card .ab-alarm-box{min-height:0 !important;max-height:none !important;padding:8px 10px !important;border-radius:6px !important;background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;font-size:12px !important;line-height:1.45 !important}
+html body.v3 #burner-analytics-panel .analysis-wall-card .ab-alarm-box > *{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+html body.v3 #burner-analytics-panel .analysis-wall-card .chart-wrap{margin-top:4px !important;flex:0 0 210px !important;height:210px !important;position:relative !important}
+html body.v3 #burner-analytics-panel .analysis-summary-card{grid-column:1 / -1 !important;min-height:280px !important;height:auto !important;padding:16px !important;background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important}
+html body.v3 #burner-analytics-panel .analysis-summary-card .chart-wrap{height:240px !important;width:100% !important}
+html body.v3 #burner-analytics-panel .pill,
+html body.v3 #burner-analytics-panel [class*="stat-pill"],
+html body.v3 #burner-analytics-panel [class*="mix-pill"]{box-shadow:none !important;background-image:none !important;position:static !important;font-size:11.5px !important;padding:2px 8px !important;border-radius:10px !important}
+
+/* Cleaning log: flat minimalist summary */
+html body.v3 #cleaning-log-summary-card{padding:16px !important}
+html body.v3 #cleaning-log-summary-card .scada-panel-title{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;margin:0 0 4px !important;display:block !important}
+html body.v3 #cleaning-log-summary-card .scada-panel-title::after{display:none !important}
+html body.v3 #cleaning-log-summary-card .cdash-period-icon{display:none !important}
+html body.v3 #cleaning-log-summary-card .cdash-period-row{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr)) !important;gap:12px !important;margin-top:12px !important}
+html body.v3 #cleaning-log-summary-card .cdash-period-card{background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-top:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;padding:12px 14px !important;text-align:left !important}
+
+/* ---- 8. Jobs: balanced 2-column stretch, non-clipping search, wrapping Job Type pills ---- */
+html body.v3 #tab-jobsreformer .jobsdash-main{grid-template-columns:minmax(360px,410px) minmax(0,1fr) !important;gap:16px !important;align-items:stretch !important}
+html body.v3 #tab-jobsreformer .jobsdash-panel{border-radius:var(--v3-r) !important;padding:16px !important;border:1px solid var(--v3-bd) !important;background:var(--v3-card) !important;box-shadow:none !important}
+html body.v3 #tab-jobsreformer .jobsdash-type-grid{display:flex !important;flex-wrap:wrap !important;gap:6px !important}
+html body.v3 #tab-jobsreformer .jobsdash-type-grid .jobsdash-toggle{flex:1 1 auto !important;min-width:92px !important;height:32px !important;padding:0 10px !important;font-size:12px !important}
+html body.v3 #tab-jobsreformer .jobsdash-search,
+html body.v3 #tab-jobsreformer input[type="search"],
+html body.v3 #tab-jobsreformer input[placeholder*="Search jobs"]{min-width:260px !important;flex:1 1 260px !important;height:34px !important}
+
+/* ---- 9. Admin polish: remove blank refdash-hero-copy gap ---- */
+html body.v3.v3-admin[data-v3-adm="basis"] .refdash-hero-copy{display:none !important}
+html body.v3.v3-admin[data-v3-adm="basis"] #tab-reformerdash .refdash-hero{padding:8px 14px !important;margin-bottom:12px !important}
+@media (max-width:1280px){
+  html body.v3 #tab-reformerdash .refdash-card-grid,
+  html body.v3 #tab-reformerdash .refdash-card-grid-4,
+  html body.v3 #tab-reformerdash .refdash-card-grid-6{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  html body.v3 #burner-analytics-panel #analysisContainer,
+  html body.v3 #burner-analytics-panel .analysis{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+}
