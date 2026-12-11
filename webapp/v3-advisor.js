@@ -181,29 +181,34 @@
       var s1 = m.s || rm.sTo || s0;
       var o0 = isNum(m.o0) ? Number(m.o0) : (isNum(rm.from) ? Number(rm.from) : (isNum(m.from) ? Number(m.from) : null));
       var o1 = isNum(m.open) ? Number(m.open) : (isNum(rm.to) ? Number(rm.to) : (isNum(m.to) ? Number(m.to) : null));
-      var isCut = rm.cat ? (rm.cat === "cut") : ((s0 === "B" && s1 !== "B") || (o0 !== null && o1 !== null && o1 < o0));
+      var isCut = rm.cat ? (rm.cat === "cut") : ((s0 === "B" && s1 !== "B") || (s0 === "N" && s1 === "O") || (o0 !== null && o1 !== null && o1 < o0));
       var f0 = fuelName[s0] || s0, f1 = fuelName[s1] || s1;
-      var chg = "";
+      var fuelLbl = (s0 && s1 && s0 !== s1) ? (f0 + " → " + f1) : f1;
+      var actLbl = "";
       if(s0 && s1 && s0 !== s1){
-        chg = f0 + " → " + f1;
-        if(o0 !== null && o1 !== null && o0 !== o1) chg += " (" + o0 + "% → " + o1 + "%)";
+        actLbl = isCut ? ("Switch to " + f1) : ("Switch to " + f1);
       } else if(o0 !== null && o1 !== null){
-        chg = f1 + " " + o0 + "% → " + o1 + "%" + (o1 === 0 ? " (off)" : "");
+        actLbl = (isCut ? "Cut " : "Open ") + f1 + " " + o0 + "% → " + o1 + "%" + (o1 === 0 ? " (off)" : "");
       } else {
-        chg = f1;
+        actLbl = isCut ? ("Cut " + f1) : ("Add " + f1);
       }
       var phLbl = (m.w || "") + " R" + m.r + " B" + m.b;
       var dT = isNum(rm.dT) ? Number(rm.dT) : (isNum(m.dT) ? Number(m.dT) : NaN);
       var code = isCut ? ((v2.peak0 >= lim) ? "TST-HARD" : "TST-WATCH") : "HEAT-KEEP";
       var side = isCut ? ["LIFE"] : ["FUEL-ONE"];
-      var effTxt = isCut ? (isFinite(dT) ? "−" + f(Math.abs(dT), 0) + " °C" : "Cut heat") : (isFinite(dT) ? "+" + f(Math.abs(dT), 0) + " °C" : "Add heat");
+      var effTxt = isCut ? (isFinite(dT) ? "−" + f(Math.abs(dT), 0) + " °C" : "Cut heat") : (isFinite(dT) ? "+" + f(Math.abs(dT), 0) + " °C" : "Take heat");
       var why = isCut
-        ? "Hot zone facing " + phLbl + " is pushing peak TST (" + f(v2.peak0, 0) + " °C, " + f(burnRate(v2.peak0), 2) + " h/h). Stepping this burner down relieves local tube skin temperature."
-        : "Cooler tube zone takes up heat removed by hot-zone cuts so total reformer duty and HGU load remain balanced.";
+        ? "Hot zone facing " + phLbl + " is pushing peak TST (" + f(v2.peak0, 0) + " °C, " + f(burnRate(v2.peak0), 2) + " h/h). Reducing NG / switching fuel relieves local tube skin temperature without pinching Off-gas."
+        : "Cooler tube zone takes up heat removed from hot tubes (Off-gas stays at 100%, never pinched) so total reformer duty stays balanced.";
       list.push({
         id: "m-" + (m.w + "" + m.r + "-" + m.b),
+        kind: "burner",
+        cat: isCut ? "cut" : "take",
+        burner: m.w + " · R" + m.r + " · B" + m.b,
+        fuel: fuelLbl,
+        action: actLbl,
         n: num++, hold: false,
-        title: "Wall " + m.w + " · Row " + m.r + " · Burner " + m.b + " — " + chg,
+        title: "Wall " + m.w + " · Row " + m.r + " · Burner " + m.b + " — " + actLbl,
         eff: effTxt, effSub: isCut ? "Hot tube relief" : "Cool zone balance",
         code: code, side: side, why: why
       });
@@ -449,25 +454,59 @@
     ];
     if(susCnt) quals.push('<span class="v3a-q w"><i></i>' + susCnt + ' reading(s) to recheck</span>');
 
-    var cardsHtml = acts.map(function(a){
-      var k = String(D.lr.dt || "") + "|" + a.id;
-      var open = !!state.openWhy[k];
-      var skipped = skips[k] || "";
-      return '<div class="v3a-act' + (a.hold ? " is-hold" : "") + (skipped ? " is-skip" : "") + '">' +
-        '<div class="v3a-act-top">' +
-          '<span class="v3a-num' + (a.hold ? " is-hold" : "") + '">' + esc(a.n) + '</span>' +
-          '<div class="v3a-act-main">' +
-            '<div class="v3a-act-row">' +
-              '<span class="v3a-act-t">' + esc(a.title) + '</span>' +
-              '<button type="button" class="v3a-whybtn" data-v3a-why="' + esc(k) + '">' + (open ? "Hide why ▴" : "Why ▾") + '</button>' +
-              (!a.hold ? '<button type="button" class="v3a-skipbtn" data-v3a-skip="' + esc(k) + '" title="Mark if operator could not execute">' + (skipped ? "Skipped: " + esc(skipped) : "Couldn\'t do") + '</button>' : '') +
+    var burnerActs = acts.filter(function(a){ return a.kind === "burner"; });
+    var cutActs = burnerActs.filter(function(a){ return a.cat === "cut"; });
+    var takeActs = burnerActs.filter(function(a){ return a.cat === "take"; });
+    var procActs = acts.filter(function(a){ return a.kind !== "burner"; });
+
+    function burnerPanel(cat, title, rows, emptyMsg){
+      var body = rows.length ? (
+        '<table class="v3a-btbl"><thead><tr><th>Burner</th><th>Fuel</th><th>Action</th><th class="r">Details</th></tr></thead><tbody>' +
+        rows.map(function(a){
+          var k = String(D.lr.dt || "") + "|" + a.id;
+          var open = !!state.openWhy[k];
+          var skipped = skips[k] || "";
+          return '<tr class="' + (skipped ? "is-skip" : "") + '">' +
+            '<td class="b num">' + esc(a.burner) + '</td>' +
+            '<td>' + esc(a.fuel) + '</td>' +
+            '<td class="v3a-bact ' + cat + '">' + esc(a.action) + '</td>' +
+            '<td class="r"><button type="button" class="v3a-whybtn" data-v3a-why="' + esc(k) + '">' + (open ? "Hide ▴" : "Why ▾") + '</button></td>' +
+          '</tr>' +
+          (open ? '<tr class="v3a-bwhy"><td colspan="4"><div class="v3a-bwhy-in">' + chip(a.code) + (a.side || []).map(chip).join("") + ' <span>' + esc(a.why) + '</span>' +
+            '<button type="button" class="v3a-skipbtn" data-v3a-skip="' + esc(k) + '">' + (skipped ? "Skipped: " + esc(skipped) : "Couldn\'t do") + '</button></div></td></tr>' : '');
+        }).join("") + '</tbody></table>'
+      ) : '<div class="v3a-bempty">' + esc(emptyMsg) + '</div>';
+      return '<div class="v3a-bpanel v3a-bp-' + cat + '"><div class="v3a-bph"><b>' + title + '</b><span>' + rows.length + '</span></div>' + body + '</div>';
+    }
+
+    var burnerGridHtml = '<div class="v3a-bgrid">' +
+      burnerPanel("cut", "▼ CUT · Hot Tubes (NG / Fuel Swap)", cutActs, "No hot-tube burner cuts needed this shift.") +
+      burnerPanel("take", "▲ TAKE · Cool Tubes (Balance Duty)", takeActs, cutActs.length ? "All cool-zone burners at 100% — heat balanced via Fuel FIC-6311 below." : "No cool-tube burner increases needed this shift.") +
+    '</div>';
+
+    var pNum = 1;
+    var procHtml = '<div class="v3a-phead">Process Setpoints (Fuel FIC, COT &amp; Combustion Air)</div>' +
+      procActs.map(function(a){
+        var k = String(D.lr.dt || "") + "|" + a.id;
+        var open = !!state.openWhy[k];
+        var skipped = skips[k] || "";
+        var badge = a.hold ? "–" : String(pNum++);
+        return '<div class="v3a-act' + (a.hold ? " is-hold" : "") + (skipped ? " is-skip" : "") + '">' +
+          '<div class="v3a-act-top">' +
+            '<span class="v3a-num' + (a.hold ? " is-hold" : "") + '">' + esc(badge) + '</span>' +
+            '<div class="v3a-act-main">' +
+              '<div class="v3a-act-row">' +
+                '<span class="v3a-act-t">' + esc(a.title) + '</span>' +
+                '<button type="button" class="v3a-whybtn" data-v3a-why="' + esc(k) + '">' + (open ? "Hide why ▴" : "Why ▾") + '</button>' +
+                (!a.hold ? '<button type="button" class="v3a-skipbtn" data-v3a-skip="' + esc(k) + '" title="Mark if operator could not execute">' + (skipped ? "Skipped: " + esc(skipped) : "Couldn\'t do") + '</button>' : '') +
+              '</div>' +
+              (open ? '<div class="v3a-whybox">' + chip(a.code) + (a.side || []).map(chip).join("") + ' <span>' + esc(a.why) + '</span></div>' : '') +
             '</div>' +
-            (open ? '<div class="v3a-whybox">' + chip(a.code) + (a.side || []).map(chip).join("") + ' <span>' + esc(a.why) + '</span></div>' : '') +
+            '<div class="v3a-act-eff"><b>' + esc(a.eff) + '</b><span>' + esc(a.effSub) + '</span></div>' +
           '</div>' +
-          '<div class="v3a-act-eff"><b>' + esc(a.eff) + '</b><span>' + esc(a.effSub) + '</span></div>' +
-        '</div>' +
-      '</div>';
-    }).join("");
+        '</div>';
+      }).join("");
+    var cardsHtml = burnerGridHtml + procHtml;
 
     var sideHtml =
       '<div class="v3a-side">' +

@@ -15596,7 +15596,7 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
   }
 }
 </style>
-<link rel="stylesheet" href="./v3-shell.css?v=144">
+<link rel="stylesheet" href="./v3-shell.css?v=149">
 </head>
 <body data-user-mode="operator" data-v3-shell="1">
 
@@ -26955,14 +26955,18 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
       var flat = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++) flat.push({ zi:zi, ph:ph, t:T[zi * 15 + ph - 1] }); });
       flat = flat.filter(function(x){ return isFinite(x.t); }).sort(function(a, b){ return b.t - a.t; });
       function near(list){ var seen = {}, out = []; list.forEach(function(x){ K[x.zi][x.ph].forEach(function(c){ if(c.k < (c.r >= 5 ? 0.12 : 0.25)) return; var key = c.w + c.r + "-" + c.b; if(seen[key]) return; seen[key] = 1; out.push(c); }); }); return out; }
-      var downs = near(flat.slice(0, Math.max(8, flat.filter(function(x){ return x.t > tubeLimit().lim; }).length))).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s !== "C" && x.open >= STEP; }); /* off-gas burners may be trimmed: their flow moves to the other off-gas burners, so total off-gas stays full */
-      var ups = near(flat.slice(-8)).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s !== "C" && x.open <= 100 - STEP; });
+      /* Real-plant rule: PSA Off-gas (O) burners CANNOT be pinched/throttled (25/50/75%).
+         Only NG (N) burners are throttled in 25% steps; Both (B) burners are balanced via fuel swaps (Both <-> Off-gas / NG). */
+      var downs = near(flat.slice(0, Math.max(8, flat.filter(function(x){ return x.t > tubeLimit().lim; }).length))).filter(function(c){ var x = f[c.w][c.r][c.b]; return (x.s === "N" && x.open >= STEP) || x.s === "B"; });
+      var ups = near(flat.slice(-8)).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s === "N" && x.open <= 100 - STEP; });
       var cand = null;
-      downs.forEach(function(d){ ups.forEach(function(u){
+      downs.forEach(function(d){
+        if(f[d.w][d.r][d.b].s !== "N") return; /* only NG burners may be pinched in 25% steps */
+        ups.forEach(function(u){
         if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; /* same chamber: keep side duty & COT */
         if(d.w === u.w && d.r === u.r && d.b === u.b) return;
         var fd = f[d.w][d.r][d.b], fu = f[u.w][u.r][u.b];
-        if((fd.s === "O" || fu.s === "O") && fd.s !== fu.s) return; /* off-gas flow only moves between off-gas burners */
+        if(fd.s !== "N" || fu.s !== "N") return;
         var od = fd.open, ou = fu.open;
         fd.open -= STEP; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.open += STEP; fu.v = FUEL_W[fu.s] * fu.open / 100;
         var okP = patternOk(f, d) && patternOk(f, u) && !(bedDef(f) > 0 && bedOf(f) < bedOf0);
@@ -26970,29 +26974,28 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         fd.open = od; fd.v = FUEL_W[fd.s] * od / 100; fu.open = ou; fu.v = FUEL_W[fu.s] * ou / 100;
         if(j < best - 0.2 && (!cand || j < cand.j)) cand = { d:d, u:u, j:j, T:Tn };
       }); });
-      /* cut-only moves: when no burner on that side has room to take heat (all at 100%), the COT controller
-         makes up the duty by raising fuel on every other lit burner on the same side, so model that uniformly */
-      function sideList(d){ var ws = ["A","B","C","D"], out = []; /* one common fuel flow controller (and one off-gas header) for both chambers */ ws.forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s !== "C" && x.v > 0) out.push(x); } }); return out; }
-      function applyCut(d){ var fd = f[d.w][d.r][d.b], list = fd.s === "O" ? sideList(d).filter(function(x){ return x.s === "O"; }) : sideList(d).filter(function(x){ return x.s !== "O"; }), tot = list.reduce(function(s, x){ return s + x.v; }, 0), dv = (FUEL_W[fd.s] || 0) * STEP / 100;
+      /* cut-only moves: NG burners only (never pinch Off-gas). COT controller makes up duty uniformly on lit NG/Both burners. */
+      function sideList(d){ var ws = ["A","B","C","D"], out = []; ws.forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s !== "C" && x.v > 0) out.push(x); } }); return out; }
+      function applyCut(d){ var fd = f[d.w][d.r][d.b]; if(fd.s !== "N") return null; var list = sideList(d).filter(function(x){ return x.s !== "O"; }), tot = list.reduce(function(s, x){ return s + x.v; }, 0), dv = (FUEL_W[fd.s] || 0) * STEP / 100;
         if(!(tot - dv > 0)) return null; var save = list.map(function(x){ return x.v; }), so = fd.open; fd.open -= STEP; fd.v = (FUEL_W[fd.s] || 0) * fd.open / 100;
         var others = list.filter(function(x){ return x !== fd; }), rest = others.reduce(function(s, x){ return s + x.v; }, 0), k = rest > 0 ? (tot - fd.v) / rest : 1;
         others.forEach(function(x){ x.v *= k; });
         return { undo:function(){ list.forEach(function(x, i){ x.v = save[i]; }); fd.open = so; }, k:k, side:"furnace" }; }
-      /* fuel relocation: swap fuel type between a burner at a hot tube and a lower-heat burner at a cool tube on the same side.
-         Same duty, same number of off-gas burners (off-gas stays at full flow), no opening change. */
+      /* fuel relocation: swap fuel type between a hot burner (Both/NG) and a lower-heat burner at a cool tube on the same side.
+         Same duty, same number of off-gas burners (off-gas stays at 100% full flow, never pinched). */
       var swapC = null, coolNear = near(flat.slice(-12));
       downs.forEach(function(d){ var fd = f[d.w][d.r][d.b]; if(!(fd.s === "B" || fd.s === "N")) return;
         coolNear.forEach(function(u){ if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; var fu = f[u.w][u.r][u.b];
           if(fu === fd || fu.s === "C" || !(FUEL_W[fu.s] < FUEL_W[fd.s])) return;
           var k0s = ogK(f), sd = fd.s, su = fu.s; fd.s = su; fu.s = sd; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.v = FUEL_W[fu.s] * fu.open / 100;
-          var Tn = temps(f), j = ogOk(f, k0s) ? J(Tn) + 0.5 : Infinity;
+          var Tn = temps(f), j = ogOk(f, k0s) ? J(Tn) : Infinity;
           fd.s = sd; fu.s = su; fd.v = FUEL_W[sd] * fd.open / 100; fu.v = FUEL_W[su] * fu.open / 100;
           if(j < best - 0.2 && (!swapC || j < swapC.j)) swapC = { d:d, u:u, j:j, T:Tn, kind:"swap" }; }); });
       if(swapC && (!cand || swapC.j < cand.j)) cand = swapC;
       if(!cand || evalT(T).over > 0){
-        /* best cut on each side separately (AB and CD chambers are independent), so every over-limit zone gets a move */
+        /* best NG cut on each side separately when no paired Cut+Take swap beats it */
         var bySide = {};
-        downs.forEach(function(d){ if(f[d.w][d.r][d.b].open - STEP < 0) return;
+        downs.forEach(function(d){ if(f[d.w][d.r][d.b].s !== "N" || f[d.w][d.r][d.b].open - STEP < 0) return;
           var k0 = ogK(f), c = applyCut(d); if(!c) return; var cumK = (makeup[c.side] || 1) * c.k; var okC = patternOk(f, d) && c.k <= 1.25 && cumK <= 1.25 && tipOk(cumK) && ogOk(f, k0) && !(bedDef(f) > 0 && bedOf(f) < bedOf0); var Tn = temps(f), j = okC ? J(Tn) + (CLEAN(d) ? 0.3 : 0) : Infinity; c.undo();
           if(j < best - 0.2 && (!bySide[c.side] || j < bySide[c.side].j)) bySide[c.side] = { d:d, j:j }; });
         var sides = Object.keys(bySide);
@@ -48750,6 +48753,6 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
 </script>
 <script src="./v3-shell.js?v=142" defer></script>
 <script src="./v3-tubelife.js?v=143" defer></script>
-<script src="./v3-advisor.js?v=148" defer></script>
+<script src="./v3-advisor.js?v=149" defer></script>
 </body>
 </html>
