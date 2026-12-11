@@ -595,9 +595,12 @@
     var chrono = filtered.slice().reverse();
     var cOff = 0, cAch = 0, cReal = 0, cLifeH = 0, pts = [];
     chrono.forEach(function(r){
-      cOff += parseRs(r.planCash);
-      cAch += parseRs(r.achieved);
-      cReal += parseRs(r.realInd);
+      var isRun = /running/i.test(r.verdict);
+      if(!isRun){
+        cOff += parseRs(r.planCash);
+        cAch += parseRs(r.achieved);
+        cReal += parseRs(r.realInd);
+      }
       var rec = dbRows[r.dt] || dbRows[String(r.dt).replace("T", " ")];
       if(rec && rec.lifeShift && isNum(rec.lifeShift.actualHrs) && isNum(rec.lifeShift.planHrs)){
         cLifeH += Math.max(0, (rec.lifeShift.actualHrs - rec.lifeShift.planHrs) * 4);
@@ -606,17 +609,23 @@
     });
     var lostNum = Math.max(0, cOff - cAch);
 
-    /* Cumulative SVG chart with Y-axis ticks, X-axis date ticks & interactive hover crosshair */
-    var W = 920, H = 228, L = 68, R = 68, Tm = 16, B = 32;
+    /* Cumulative SVG chart with nice round Y-axis ticks (always including exact ₹ 0), X-axis date ticks & hover crosshair */
+    var W = 920, H = 232, L = 68, R = 68, Tm = 16, B = 32;
     var allV = [0];
     pts.forEach(function(p){ allV.push(p.o, p.a, p.r); });
-    var lo = Math.min.apply(null, allV), hi = Math.max(1000, Math.max.apply(null, allV));
-    if(lo < 0) lo = lo * 1.1;
-    hi = hi * 1.06;
+    var rawLo = Math.min.apply(null, allV), rawHi = Math.max(1000, Math.max.apply(null, allV));
+    var span = Math.max(1000, rawHi - rawLo);
+    var mag = Math.pow(10, Math.floor(Math.log(span / 4) / Math.LN10));
+    var norm = (span / 4) / mag;
+    var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+    var lo = Math.floor(rawLo / step) * step;
+    var hi = Math.ceil(rawHi / step) * step;
+    if(hi <= lo) hi = lo + step;
+    var yTicks = [];
+    for(var tv = lo; tv <= hi + step * 0.01; tv += step) yTicks.push(Math.round(tv));
     var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
     var Y = function(v){ return H - B - (v - lo) / Math.max(1, hi - lo) * (H - Tm - B); };
     var line = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + Y(p[key]).toFixed(1); }).join(" "); };
-    var yTicks = [0, 0.25, 0.5, 0.75, 1].map(function(q){ return lo + q * (hi - lo); });
     var xIdxs = pts.length <= 5 ? pts.map(function(_, i){ return i; }) : [0, 0.25, 0.5, 0.75, 1].map(function(q){ return Math.round(q * (pts.length - 1)); });
     var yO = pts.length ? (Y(pts[pts.length - 1].o) + 4) : 20;
     var yA = pts.length ? (Y(pts[pts.length - 1].a) + 4) : 40;
@@ -631,10 +640,10 @@
       '<div class="v3a-chart-in">' +
         '<svg id="v3AdvChartSvg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">' +
           yTicks.map(function(v){
-            var y = Y(v).toFixed(1);
-            return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.22)" stroke-dasharray="' + (Math.abs(v) < 1 ? "" : "3 3") + '"/>' +
+            var y = Y(v).toFixed(1), isZero = Math.abs(v) < 1;
+            return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="' + (isZero ? "rgba(71,85,105,.5)" : "rgba(148,163,184,.22)") + '" stroke-width="' + (isZero ? "1.2" : "1") + '" stroke-dasharray="' + (isZero ? "" : "3 3") + '"/>' +
               '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.5)"/>' +
-              '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="#64748b" class="num">' + esc(rsFmt(v)) + '</text>';
+              '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="' + (isZero ? "#334155" : "#64748b") + '" font-weight="' + (isZero ? "700" : "400") + '" class="num">' + (isZero ? "₹ 0" : esc(rsFmt(v))) + '</text>';
           }).join("") +
           '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
           '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
