@@ -1,95 +1,152 @@
 /* ==========================================================================
-   IndianOil HGU-3 Reformer SCADA — V2 Minimalist Overhaul Layer (ui-system.css)
-   Built cleanly AROUND the existing setup:
-   - Zero impact on <=900px mobile-v2.js shell
-   - Zero impact on 3D Reformer Cuboids iframes
-   - Strict separation between Operator Operations Portal & Dedicated Admin Console
+   IndianOil HGU-3 Reformer SCADA — V2 Modern Industrial Overhaul (ui-system.css)
+   Sweet-spot redesign between the 4 target mockups and the live SCADA setup:
+   - Crisp light-first industrial precision (with Dark Theme support)
+   - Formal 56px top bar, elevated white cards, tabular-nums KPI grid,
+     floating pill bottom nav, 70/30 Burners layout, clean TST & Tube Life,
+     and Dark-Navy 6-domain Admin Engineering Console
+   - Zero impact on <=900px mobile-v2.js shell or 3D Reformer Cuboids iframes
    ========================================================================== */
 
 :root {
   --v2-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --v2-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --v2-accent: #ea580c;
+  --v2-accent-hover: #c2410c;
   --v2-accent-soft: rgba(234, 88, 12, 0.10);
-  --v2-navy: #0f2744;
+  --v2-navy: #0f1f38;
+  --v2-navy-soft: #162a4a;
   --v2-surface: #ffffff;
-  --v2-canvas: #f4f6f9;
+  --v2-surface-alt: #f8fafc;
+  --v2-canvas: #f1f5f9;
   --v2-border: #e2e8f0;
+  --v2-border-strong: #cbd5e1;
   --v2-text: #0f172a;
   --v2-muted: #64748b;
   --v2-ok: #059669;
+  --v2-ok-bg: #ecfdf5;
   --v2-warn: #d97706;
+  --v2-warn-bg: #fffbeb;
   --v2-bad: #dc2626;
-  --v2-radius: 12px;
-  --v2-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --v2-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --v2-bad-bg: #fef2f2;
+  --v2-radius: 14px;
+  --v2-radius-sm: 10px;
+  --v2-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --v2-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --v2-shadow-md: 0 10px 30px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 body[data-v2-shell="1"]:not(.light-theme) {
   --v2-surface: #111c30;
-  --v2-canvas: #09101d;
+  --v2-surface-alt: #0d1627;
+  --v2-canvas: #080f1c;
   --v2-border: rgba(148, 163, 184, 0.16);
+  --v2-border-strong: rgba(148, 163, 184, 0.28);
   --v2-text: #f1f5f9;
   --v2-muted: #94a3b8;
-  --v2-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --v2-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --v2-ok-bg: rgba(16, 185, 129, 0.14);
+  --v2-warn-bg: rgba(245, 158, 11, 0.14);
+  --v2-bad-bg: rgba(239, 68, 68, 0.14);
+  --v2-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --v2-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.50);
 }
 
 /* ---------- Desktop Scope Only (Keep <=900px Mobile Shell 100% Untouched) ---------- */
 @media (min-width: 901px) {
   body[data-v2-shell="1"] {
-    font-family: var(--v2-font-sans);
+    font-family: var(--v2-font-sans) !important;
     background: var(--v2-canvas) !important;
-    color: var(--v2-text);
+    color: var(--v2-text) !important;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 84px !important;
   }
 
-  /* Tabular numerals across all KPI, table, and advisor numbers */
+  /* Strict tabular numerals across every numeric KPI, table, and input */
   body[data-v2-shell="1"] .au-tile b,
   body[data-v2-shell="1"] .au-lg-t b,
   body[data-v2-shell="1"] .au-goals td,
   body[data-v2-shell="1"] .cuboid-twin-live-summary,
+  body[data-v2-shell="1"] .csr5-kpi-val,
   body[data-v2-shell="1"] table td,
   body[data-v2-shell="1"] input[type="number"] {
+    font-family: var(--v2-font-mono);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Clean minimalist header refinement */
+  /* ---------- 1. Minimalist 56px Top Header ---------- */
   body[data-v2-shell="1"] .app-header {
-    background: var(--v2-surface) !important;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 200 !important;
+    background: rgba(255, 255, 255, 0.94) !important;
+    backdrop-filter: blur(12px) !important;
     border-bottom: 1px solid var(--v2-border) !important;
-    box-shadow: var(--v2-shadow-sm) !important;
-    padding: 8px 20px !important;
+    box-shadow: var(--v2-shadow-xs) !important;
+    padding: 8px 22px !important;
+    margin: 0 !important;
+  }
+  body[data-v2-shell="1"]:not(.light-theme) .app-header {
+    background: rgba(17, 28, 48, 0.92) !important;
   }
 
-  body[data-v2-shell="1"] #syncDebugChip {
+  /* Hide legacy debug & noisy meta text from header */
+  body[data-v2-shell="1"] #syncDebugChip,
+  body[data-v2-shell="1"] #operatorDisplay,
+  body[data-v2-shell="1"] .app-header-meta .app-meta-item:not(#operatorDisplay) {
     display: none !important;
   }
 
-  /* Clean V2 header utility pills (Shift Brief, TV Mode, Preview badge) */
+  /* Crisp header button styling */
+  body[data-v2-shell="1"] .app-header .hd-btn,
+  body[data-v2-shell="1"] .app-header .app-banner-menu-btn,
   .v2-hd-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 11px;
-    border-radius: 8px;
-    border: 1px solid var(--v2-border);
-    background: var(--v2-surface);
-    color: var(--v2-text);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
-    white-space: nowrap;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 34px !important;
+    padding: 0 12px !important;
+    border-radius: 9px !important;
+    border: 1px solid var(--v2-border) !important;
+    background: var(--v2-surface) !important;
+    color: var(--v2-text) !important;
+    font-family: var(--v2-font-sans) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    box-shadow: var(--v2-shadow-xs) !important;
+    transition: all 0.14s ease !important;
+    white-space: nowrap !important;
   }
+  body[data-v2-shell="1"] .app-header .hd-btn:hover,
+  body[data-v2-shell="1"] .app-header .app-banner-menu-btn:hover,
   .v2-hd-pill:hover {
-    border-color: var(--v2-accent);
-    background: var(--v2-accent-soft);
+    border-color: var(--v2-accent) !important;
+    background: var(--v2-accent-soft) !important;
+    color: var(--v2-accent) !important;
   }
+
+  /* Contextual Save Changes button stands out cleanly in saffron-orange */
+  body[data-v2-shell="1"] #ui2-save-ctx {
+    height: 34px !important;
+    padding: 0 14px !important;
+    border-radius: 9px !important;
+    background: var(--v2-accent) !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.30) !important;
+  }
+  body[data-v2-shell="1"] #ui2-save-ctx:hover {
+    background: var(--v2-accent-hover) !important;
+  }
+
   .v2-hd-badge {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 9px;
+    height: 30px;
+    padding: 0 10px;
     border-radius: 999px;
     font-size: 11px;
     font-weight: 700;
@@ -98,55 +155,59 @@ body[data-v2-shell="1"]:not(.light-theme) {
     color: var(--v2-accent);
     border: 1px solid rgba(234, 88, 12, 0.25);
     text-decoration: none;
+    white-space: nowrap;
+  }
+  .v2-hd-badge:hover {
+    background: rgba(234, 88, 12, 0.18);
   }
 
-  /* Pinned Management / Admin Plant Directive Banner (Operator View) */
+  /* ---------- 2. Pinned Plant Directive Banner & Offline Bar ---------- */
   #v2DirectiveBanner {
     display: none;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin: 10px 18px 2px;
-    padding: 9px 14px;
+    gap: 14px;
+    max-width: 1460px;
+    margin: 12px auto 0;
+    padding: 10px 16px;
     border-radius: 10px;
     font-size: 12.5px;
     line-height: 1.4;
-    border: 1px solid rgba(37, 99, 235, 0.25);
-    background: rgba(37, 99, 235, 0.07);
+    border: 1px solid rgba(37, 99, 235, 0.22);
+    background: rgba(37, 99, 235, 0.06);
     color: var(--v2-text);
   }
   #v2DirectiveBanner.is-visible { display: flex; }
   #v2DirectiveBanner.sev-caution {
-    border-color: rgba(217, 119, 6, 0.35);
-    background: rgba(245, 158, 11, 0.10);
+    border-color: rgba(217, 119, 6, 0.32);
+    background: var(--v2-warn-bg);
   }
   #v2DirectiveBanner.sev-mandatory {
-    border-color: rgba(220, 38, 38, 0.35);
-    background: rgba(239, 68, 68, 0.10);
+    border-color: rgba(220, 38, 38, 0.32);
+    background: var(--v2-bad-bg);
   }
   .v2-dir-tag {
     display: inline-block;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 2px 7px;
-    border-radius: 6px;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 999px;
     margin-right: 8px;
-    background: rgba(15, 39, 68, 0.12);
-    color: var(--v2-text);
+    background: rgba(37, 99, 235, 0.14);
+    color: #1d4ed8;
   }
-  #v2DirectiveBanner.sev-caution .v2-dir-tag { background: rgba(217, 119, 6, 0.20); color: #b45309; }
-  #v2DirectiveBanner.sev-mandatory .v2-dir-tag { background: rgba(220, 38, 38, 0.20); color: #b91c1c; }
+  #v2DirectiveBanner.sev-caution .v2-dir-tag { background: rgba(217, 119, 6, 0.18); color: #b45309; }
+  #v2DirectiveBanner.sev-mandatory .v2-dir-tag { background: rgba(220, 38, 38, 0.18); color: #b91c1c; }
   .v2-dir-meta { font-size: 11px; color: var(--v2-muted); white-space: nowrap; }
 
-  /* Offline / Degraded Network Strip */
   #v2OfflineBar {
     display: none;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 6px 14px;
+    padding: 7px 14px;
     background: #fef3c7;
     color: #92400e;
     border-bottom: 1px solid #f59e0b;
@@ -155,8 +216,14 @@ body[data-v2-shell="1"]:not(.light-theme) {
   }
   #v2OfflineBar.is-offline { display: flex; }
 
-  /* Operator Mode Decluttering: Remove Duplicated Widgets from Dashboard
-     (Each keeps its single clean home in Burners / Cleaning / TST Data / Performance) */
+  /* ---------- 3. Centered Spacious Container Around Existing Setup ---------- */
+  body[data-v2-shell="1"] .tab-panels {
+    max-width: 1480px !important;
+    margin: 0 auto !important;
+    padding: 14px 20px 32px !important;
+  }
+
+  /* Operator Mode Decluttering: Remove Duplicated Widgets from Dashboard */
   body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-burner-analytics-panel,
   body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-saved-entries-panel,
   body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-burner-history-panel,
@@ -168,26 +235,130 @@ body[data-v2-shell="1"]:not(.light-theme) {
     display: none !important;
   }
 
-  /* Crisp card consistency across Operator screens */
+  /* ---------- 4. Elevated White Cards & Refined Dashboard Strip ---------- */
+  body[data-v2-shell="1"] .csr5-shift-bar,
+  body[data-v2-shell="1"] #stack-cuboid-live-summary,
+  body[data-v2-shell="1"] #stack-legend-panel-shared,
   body[data-v2-shell="1"] #auraReformerWidget,
   body[data-v2-shell="1"] #tube-life-card,
+  body[data-v2-shell="1"] #tubeLifeUsage,
   body[data-v2-shell="1"] .refdash-panel,
   body[data-v2-shell="1"] .td-card,
-  body[data-v2-shell="1"] .jobsdash-shell {
+  body[data-v2-shell="1"] .jobsdash-shell,
+  body[data-v2-shell="1"] .cleaning-section,
+  body[data-v2-shell="1"] .analytics {
+    background: var(--v2-surface) !important;
+    border: 1px solid var(--v2-border) !important;
     border-radius: var(--v2-radius) !important;
-    border-color: var(--v2-border) !important;
     box-shadow: var(--v2-shadow-sm) !important;
   }
 
-  /* Subtle floating bottom tab bar refinement */
-  body[data-v2-shell="1"] .bottom-tab-bar {
-    box-shadow: var(--v2-shadow-md) !important;
-    border: 1px solid var(--v2-border) !important;
+  /* Clean spacing between major Overview sections */
+  body[data-v2-shell="1"] #auraReformerWidget,
+  body[data-v2-shell="1"] #tube-life-card,
+  body[data-v2-shell="1"] #tubeLifeUsage {
+    padding: 18px 20px !important;
+    margin-top: 16px !important;
   }
 
-  /* Highlight pulse when deep-linking an AI burner move into Burners tab */
+  /* Modernize APC Advisor Ledger V2 & Hero Tiles */
+  body[data-v2-shell="1"] #auraReformerWidget .au-lg-t > div,
+  body[data-v2-shell="1"] #auraReformerWidget .au-tile {
+    background: var(--v2-surface-alt) !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-sm) !important;
+    padding: 12px 14px !important;
+    box-shadow: none !important;
+  }
+  body[data-v2-shell="1"] #auraReformerWidget .au-tile.is-money {
+    background: var(--v2-ok-bg) !important;
+    border-color: rgba(5, 150, 105, 0.25) !important;
+  }
+  body[data-v2-shell="1"] #auraReformerWidget .au-shift-card {
+    background: var(--v2-surface-alt) !important;
+    border: 1px solid var(--v2-border) !important;
+    border-radius: var(--v2-radius-sm) !important;
+    padding: 12px 14px !important;
+    margin-top: 10px !important;
+  }
+  body[data-v2-shell="1"] #auraReformerWidget .au-goals {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    width: 100% !important;
+  }
+  body[data-v2-shell="1"] #auraReformerWidget .au-goals th {
+    font-size: 10.5px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.05em !important;
+    color: var(--v2-muted) !important;
+    border-bottom: 1px solid var(--v2-border) !important;
+    padding: 8px 10px !important;
+  }
+  body[data-v2-shell="1"] #auraReformerWidget .au-goals td {
+    padding: 8px 10px !important;
+    border-bottom: 1px solid var(--v2-border) !important;
+    font-size: 12.5px !important;
+  }
+  body[data-v2-shell="1"] #btnRunAuraOptimization {
+    background: var(--v2-accent) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 9px !important;
+    font-weight: 700 !important;
+    padding: 7px 14px !important;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.25) !important;
+  }
+
+  /* ---------- 5. Burners Tab: Clean 70/30 Split Layout ---------- */
+  body[data-v2-shell="1"] #tab-burner .v2-burner-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1220px) {
+    body[data-v2-shell="1"] #tab-burner .v2-burner-split {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ---------- 6. Floating Pill Bottom Navigation Bar (Matches Mockups 1-3) ---------- */
+  body[data-v2-shell="1"] .bottom-tab-bar {
+    position: fixed !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: 14px !important;
+    width: auto !important;
+    max-width: calc(100vw - 32px) !important;
+    padding: 6px 10px !important;
+    gap: 4px !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.94) !important;
+    backdrop-filter: blur(14px) !important;
+    border: 1px solid var(--v2-border) !important;
+    box-shadow: var(--v2-shadow-md) !important;
+    z-index: 300 !important;
+  }
+  body[data-v2-shell="1"]:not(.light-theme) .bottom-tab-bar {
+    background: rgba(17, 28, 48, 0.94) !important;
+  }
+  body[data-v2-shell="1"] .bottom-tab-bar .btab {
+    border-radius: 11px !important;
+    padding: 7px 14px !important;
+    min-width: 82px !important;
+    transition: all 0.14s ease !important;
+  }
+  body[data-v2-shell="1"] .bottom-tab-bar .btab.btab-active {
+    background: var(--v2-accent-soft) !important;
+    color: var(--v2-accent) !important;
+  }
+  body[data-v2-shell="1"] .bottom-tab-bar .btab .ui2-bar {
+    background: var(--v2-accent) !important;
+  }
+
+  /* Deep-link pulse ring on target burner */
   @keyframes v2PulseRing {
-    0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.75); }
+    0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.8); }
     70% { box-shadow: 0 0 0 12px rgba(234, 88, 12, 0); }
     100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
   }
@@ -197,24 +368,7 @@ body[data-v2-shell="1"]:not(.light-theme) {
     border-radius: 8px;
   }
 
-  /* Clickable AI move chip styling */
-  .v2-move-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: var(--v2-accent-soft);
-    color: var(--v2-accent);
-    font-weight: 700;
-    font-size: 11.5px;
-    cursor: pointer;
-    border: 1px solid rgba(234, 88, 12, 0.25);
-    margin: 0 3px 2px 0;
-  }
-  .v2-move-link:hover { background: rgba(234, 88, 12, 0.18); }
-
-  /* ---------- Control-Room Fullscreen TV Mode ---------- */
+  /* ---------- 7. Control-Room Fullscreen TV Mode ---------- */
   body[data-v2-shell="1"].v2-tv-mode .bottom-tab-bar,
   body[data-v2-shell="1"].v2-tv-mode #auraReformerWidget,
   body[data-v2-shell="1"].v2-tv-mode #tube-life-card,
@@ -225,14 +379,14 @@ body[data-v2-shell="1"]:not(.light-theme) {
   #v2TvExitBtn {
     display: none;
     position: fixed;
-    right: 20px;
-    bottom: 20px;
+    right: 22px;
+    bottom: 22px;
     z-index: 9999;
-    padding: 9px 15px;
+    padding: 10px 16px;
     border-radius: 999px;
-    background: #0f2744;
+    background: var(--v2-navy);
     color: #fff;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
@@ -240,7 +394,10 @@ body[data-v2-shell="1"]:not(.light-theme) {
   }
   body[data-v2-shell="1"].v2-tv-mode #v2TvExitBtn { display: inline-flex; align-items: center; gap: 6px; }
 
-  /* ---------- Dedicated Admin Engineering Console (Strict Role Separation) ---------- */
+  /* ---------- 8. Dedicated Admin Engineering Console (Dark-Navy Sidebar — Mockup 4) ---------- */
+  body[data-v2-shell="1"].v2-admin-console-active {
+    padding-bottom: 0 !important;
+  }
   body[data-v2-shell="1"].v2-admin-console-active .tab-panels,
   body[data-v2-shell="1"].v2-admin-console-active .bottom-tab-bar,
   body[data-v2-shell="1"].v2-admin-console-active #v2DirectiveBanner,
@@ -251,70 +408,98 @@ body[data-v2-shell="1"]:not(.light-theme) {
 
   #v2AdminConsole {
     display: none;
-    min-height: calc(100vh - 68px);
+    min-height: calc(100vh - 58px);
     background: var(--v2-canvas);
     color: var(--v2-text);
   }
   body[data-v2-shell="1"].v2-admin-console-active #v2AdminConsole {
     display: grid;
-    grid-template-columns: 248px 1fr;
-    gap: 0;
+    grid-template-columns: 256px 1fr;
   }
 
+  /* Formal Dark-Navy Left Sidebar (Mockup 4) */
   .v2-adm-nav {
-    background: var(--v2-surface);
-    border-right: 1px solid var(--v2-border);
-    padding: 18px 12px;
+    background: var(--v2-navy);
+    color: #e2e8f0;
+    padding: 20px 14px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
   }
-  .v2-adm-nav-title {
+  .v2-adm-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 4px 10px;
+    margin: 0 8px 14px;
+    border-radius: 999px;
+    background: rgba(234, 88, 12, 0.22);
+    color: #fdba74;
+    border: 1px solid rgba(234, 88, 12, 0.45);
     font-size: 10.5px;
     font-weight: 800;
-    text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--v2-muted);
-    padding: 4px 10px 10px;
+    text-transform: uppercase;
+  }
+  .v2-adm-nav-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: #94a3b8;
+    padding: 2px 10px 8px;
   }
   .v2-adm-nav-btn {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
     width: 100%;
     text-align: left;
     padding: 10px 12px;
-    border-radius: 9px;
+    border-radius: 10px;
     border: 1px solid transparent;
     background: transparent;
-    color: var(--v2-text);
+    color: #cbd5e1;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.14s ease;
   }
   .v2-adm-nav-btn:hover {
-    background: var(--v2-accent-soft);
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
   }
   .v2-adm-nav-btn.is-active {
-    background: var(--v2-accent-soft);
-    border-color: rgba(234, 88, 12, 0.30);
-    color: var(--v2-accent);
+    background: linear-gradient(90deg, rgba(234, 88, 12, 0.28), rgba(234, 88, 12, 0.12));
+    border-color: rgba(234, 88, 12, 0.50);
+    color: #ffffff;
     font-weight: 700;
   }
   .v2-adm-nav-foot {
     margin-top: auto;
-    padding: 12px 10px 4px;
-    border-top: 1px solid var(--v2-border);
+    padding: 14px 8px 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
     font-size: 11.5px;
-    color: var(--v2-muted);
+    color: #94a3b8;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
+  .v2-adm-nav-foot .v2-btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+  }
+  .v2-adm-nav-foot .v2-btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: #fb923c;
+    color: #ffffff;
+  }
 
   .v2-adm-main {
-    padding: 20px 26px 40px;
+    padding: 24px 30px 44px;
     max-width: 1380px;
     width: 100%;
   }
@@ -324,14 +509,15 @@ body[data-v2-shell="1"]:not(.light-theme) {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
-    margin-bottom: 18px;
+    margin-bottom: 20px;
     padding-bottom: 14px;
     border-bottom: 1px solid var(--v2-border);
   }
   .v2-adm-head h2 {
     margin: 0;
-    font-size: 19px;
+    font-size: 20px;
     font-weight: 800;
+    letter-spacing: -0.01em;
     color: var(--v2-text);
   }
   .v2-adm-head p {
@@ -339,11 +525,7 @@ body[data-v2-shell="1"]:not(.light-theme) {
     font-size: 12.5px;
     color: var(--v2-muted);
   }
-  .v2-adm-head-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
+  .v2-adm-head-actions { display: flex; align-items: center; gap: 8px; }
 
   .v2-adm-pane { display: none; }
   .v2-adm-pane.is-active { display: block; }
@@ -351,13 +533,13 @@ body[data-v2-shell="1"]:not(.light-theme) {
   .v2-adm-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
-    gap: 16px;
+    gap: 18px;
   }
   .v2-adm-card {
     background: var(--v2-surface);
     border: 1px solid var(--v2-border);
     border-radius: var(--v2-radius);
-    padding: 16px 18px;
+    padding: 18px 20px;
     box-shadow: var(--v2-shadow-sm);
   }
   .v2-adm-card-full { grid-column: 1 / -1; }
@@ -368,7 +550,7 @@ body[data-v2-shell="1"]:not(.light-theme) {
     color: var(--v2-text);
   }
   .v2-adm-card-sub {
-    margin: 0 0 12px;
+    margin: 0 0 14px;
     font-size: 12px;
     color: var(--v2-muted);
   }
@@ -380,10 +562,9 @@ body[data-v2-shell="1"]:not(.light-theme) {
     border: none !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: transparent !important;
   }
-  #v2AdminConsole #refdash-pane-composition {
-    display: block !important;
-  }
+  #v2AdminConsole #refdash-pane-composition,
   #v2AdminConsole #burner-backdate-bar,
   #v2AdminConsole #td-plant-admin-monitor,
   #v2AdminConsole #refdash-admin-monitor,
@@ -391,34 +572,35 @@ body[data-v2-shell="1"]:not(.light-theme) {
     display: block !important;
   }
 
-  /* Admin Directive Form Controls */
-  .v2-form-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  /* Form & Button Primitives */
+  .v2-form-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
   .v2-form-row label { font-size: 11.5px; font-weight: 700; color: var(--v2-muted); }
   .v2-form-row input,
   .v2-form-row select,
   .v2-form-row textarea {
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--v2-border);
-    background: var(--v2-canvas);
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--v2-border-strong);
+    background: var(--v2-surface-alt);
     color: var(--v2-text);
     font-family: var(--v2-font-sans);
     font-size: 13px;
   }
   .v2-btn-primary {
-    padding: 8px 14px;
-    border-radius: 8px;
+    padding: 8px 15px;
+    border-radius: 9px;
     border: none;
     background: var(--v2-accent);
     color: #fff;
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.25);
   }
-  .v2-btn-primary:hover { filter: brightness(0.94); }
+  .v2-btn-primary:hover { background: var(--v2-accent-hover); }
   .v2-btn-ghost {
     padding: 8px 13px;
-    border-radius: 8px;
+    border-radius: 9px;
     border: 1px solid var(--v2-border);
     background: var(--v2-surface);
     color: var(--v2-text);
@@ -428,13 +610,13 @@ body[data-v2-shell="1"]:not(.light-theme) {
   }
   .v2-btn-ghost:hover { border-color: var(--v2-accent); color: var(--v2-accent); }
 
-  /* Read-Only Preview Banner when Admin previews Operator View */
+  /* Read-Only Preview Banner */
   #v2PreviewBanner {
     display: none;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 18px;
-    background: #0f2744;
+    padding: 8px 22px;
+    background: var(--v2-navy);
     color: #fff;
     font-size: 12px;
     font-weight: 600;
@@ -455,7 +637,7 @@ body[data-v2-shell="1"]:not(.light-theme) {
   .v2-pr-head {
     display: flex;
     justify-content: space-between;
-    border-bottom: 2px solid #0f2744;
+    border-bottom: 2px solid #0f1f38;
     padding-bottom: 8px;
     margin-bottom: 12px;
   }
@@ -473,6 +655,6 @@ body[data-v2-shell="1"]:not(.light-theme) {
   .v2-pr-kpi span { display: block; font-size: 10px; color: #475569; text-transform: uppercase; }
   .v2-pr-kpi b { font-size: 14px; font-variant-numeric: tabular-nums; }
   .v2-pr-sec { margin-bottom: 10px; page-break-inside: avoid; }
-  .v2-pr-sec h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; color: #0f2744; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
+  .v2-pr-sec h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; color: #0f1f38; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
   .v2-pr-sec p, .v2-pr-sec li { font-size: 11px; margin: 2px 0; line-height: 1.4; }
 }

@@ -247,7 +247,8 @@
     wrap.id = "v2AdminConsole";
     wrap.innerHTML =
       '<aside class="v2-adm-nav">'
-        + '<div class="v2-adm-nav-title">Admin Engineering Console</div>'
+        + '<div class="v2-adm-brand-pill">⚙ ADMIN CONSOLE</div>'
+        + '<div class="v2-adm-nav-title">Engineering Domains</div>'
         + '<button type="button" class="v2-adm-nav-btn is-active" data-adm-tab="limits">📐 Design Limits &amp; Metallurgy</button>'
         + '<button type="button" class="v2-adm-nav-btn" data-adm-tab="fuel">🧪 Fuel Lab &amp; Plant Basis</button>'
         + '<button type="button" class="v2-adm-nav-btn" data-adm-tab="model">🤖 AI Model &amp; Ledger V2</button>'
@@ -424,11 +425,30 @@
     }, 120);
   };
 
+  function enhanceBurnerSplitLayout(){
+    var tab = document.getElementById("tab-burner");
+    if(!tab || tab.querySelector(".v2-burner-split")) return;
+    var analytics = tab.querySelector(".analytics");
+    var gridWrap = tab.querySelector(".wall-grid-wrapper, .burner-matrix-wrap, #burnerWallContainer, #burnerGrid");
+    if(!analytics || !gridWrap || analytics.parentNode !== gridWrap.parentNode) return;
+    var split = document.createElement("div");
+    split.className = "v2-burner-split";
+    gridWrap.parentNode.insertBefore(split, gridWrap);
+    split.appendChild(gridWrap);
+    split.appendChild(analytics);
+  }
+
   /* ---------- Boot ---------- */
   function boot(){
+    if(!localStorage.getItem("scada-theme") && !document.body.classList.contains("light-theme")){
+      document.body.classList.add("light-theme");
+      var tc = document.getElementById("themeToggleChk");
+      if(tc) tc.checked = true;
+    }
     injectTopBars();
     injectHeaderControls();
     bindKeyboardTstEntry();
+    enhanceBurnerSplitLayout();
     fetchPlantDirective();
     syncRoleShell();
 
