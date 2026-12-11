@@ -144,7 +144,7 @@
     box.innerHTML =
       '<div class="tlu-g">' +
         '<div class="v3a-cjs-card"><div class="tlu-s">Cumulative design hours used vs 1:1 licensor pace (of ' + f(dh, 0) + ' h)</div><div class="v3a-cjs-wrap" style="height:290px"><canvas id="tluCumCanvas"></canvas></div></div>' +
-        '<div class="v3a-cjs-card"><div class="tlu-s">Tube life burn rate per operating hour (hr / hr)</div><div class="v3a-cjs-wrap" style="height:290px"><canvas id="tluBurnCanvas"></canvas></div></div>' +
+        '<div class="v3a-cjs-card"><div class="tlu-s">Hours of tube life used per hour of plant operation</div><div class="v3a-cjs-wrap" style="height:290px"><canvas id="tluBurnCanvas"></canvas></div></div>' +
       '</div>';
 
     if(typeof window.Chart !== "function") return;
@@ -252,7 +252,7 @@
     /* Chart 2: Tube Life Burn Rate per Operating Hour (hr / hr) */
     var burnDatasets = [
       {
-        label: "1.00 hr/hr (" + R.lim + " °C Limit)",
+        label: "1.00 h life / op. h (" + R.lim + " °C Limit)",
         data: H.map(function(){ return 1.0; }),
         borderColor: "#DC2626",
         borderDash: [6, 4],
@@ -262,7 +262,7 @@
         pointHoverRadius: 0
       },
       {
-        label: "0.30 hr/hr (950 °C Watch)",
+        label: "0.30 h life / op. h (950 °C Watch)",
         data: H.map(function(){ return 0.30; }),
         borderColor: "#D97706",
         borderDash: [4, 4],
@@ -274,7 +274,7 @@
     ];
     hot.forEach(function(k, j){
       burnDatasets.push({
-        label: lbl(k) + " (" + f(R.brNow[k], 2) + " hr/hr)",
+        label: lbl(k) + " (" + f(R.brNow[k], 2) + " h life / op. h)",
         _phIdx: k,
         data: H.map(function(p){ return isFinite(p.br[k]) ? Number(p.br[k].toFixed(3)) : null; }),
         borderColor: cols[j],
@@ -315,7 +315,7 @@
                 label: function(ctx){
                   var k = ctx.dataset._phIdx, p = H[ctx.dataIndex];
                   var tStr = (p && p.T && isFinite(p.T[k])) ? (" (" + f(p.T[k], 0) + " °C)") : "";
-                  return " " + lbl(k) + ": " + f(ctx.parsed.y, 2) + " hr/hr" + tStr;
+                  return " " + lbl(k) + ": " + f(ctx.parsed.y, 2) + " h life / op. h" + tStr;
                 }
               }
             }
@@ -332,7 +332,7 @@
             y: {
               beginAtZero: true,
               suggestedMax: 1.2,
-              title: { display: true, text: "Burn Rate (hr / hr)", color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11, weight:"600" } },
+              title: { display: true, text: "Hours tube life used / operating hour", color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11, weight:"600" } },
               grid: { color: gridCol },
               ticks: { color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11 }, callback: function(v){ return f(v, 2); } }
             }
@@ -378,43 +378,43 @@
     var brTone = br[wk] >= 1.0 ? "#ef4444" : (br[wk] >= 0.6 ? "#f97316" : (br[wk] >= 0.3 ? "#d97706" : "#15803d"));
 
     var tiles = '<div class="tlu-t tlu-t2">' +
-      '<div><span>Worst tube burn rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' hr/hr</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · ' + f(br[wk] * 8, 1) + ' h per 8h shift</i></div>' +
-      '<div><span>Design life used (worst)</span><b>' + f(uH[wu], 0) + ' h <small style="font-size:12px;opacity:.65">/ ' + f(dh, 0) + ' h</small></b><i>' + esc(lbl(wu)) + ' · ' + f(uH[wu] / dh * 100, 2) + '% · ' + (bankedH >= 0 ? '+' + f(bankedH, 0) + ' h banked' : f(Math.abs(bankedH), 0) + ' h over') + '</i></div>' +
+      '<div><span>Worst tube life usage rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' h life / op. h</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · hours of tube life used per hour of plant operation</i></div>' +
+      '<div><span>Cumulative tube life used (worst)</span><b>' + f(uH[wu], 0) + ' h <small style="font-size:12px;opacity:.65">/ ' + f(dh, 0) + ' h</small></b><i>' + esc(lbl(wu)) + ' · ' + f(uH[wu] / dh * 100, 2) + '% · ' + (bankedH >= 0 ? '+' + f(bankedH, 0) + ' h banked' : f(Math.abs(bankedH), 0) + ' h over') + '</i></div>' +
     '</div>';
 
     var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){
       var c = "";
       for(var i = 0; i < 15; i++){
         var k = zi * 15 + i;
-        c += '<div class="tlu-c" style="background:' + brColor(br[k]) + '" title="' + esc(lbl(k)) + ': ' + f(br[k], 2) + ' hr/hr (' + f(br[k] * 8, 1) + ' h/8h shift) · TST ' + f(R.Tl[k], 0) + ' °C · Used ' + f(uH[k], 0) + ' / ' + f(dh, 0) + ' h since ' + esc(startShort) + '"><b>' + (i + 1) + '</b><small>' + f(br[k], 2) + '</small></div>';
+        c += '<div class="tlu-c" style="background:' + brColor(br[k]) + '" title="' + esc(lbl(k)) + ': ' + f(br[k], 2) + ' h tube life used per hour of plant operation · TST ' + f(R.Tl[k], 0) + ' °C · Used ' + f(uH[k], 0) + ' / ' + f(dh, 0) + ' h since ' + esc(startShort) + '"><b>' + (i + 1) + '</b><small>' + f(br[k], 2) + '</small></div>';
       }
       return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>';
-    }).join("") + '<div class="tlu-n">Cell = current burn rate in <b>design-hr / operating-hr</b> (green &lt;0.30 · amber 0.30–0.60 · orange 0.60–1.00 · red &gt;1.00 = above ' + R.lim + ' °C). Hover any cell for cumulative hours used.</div></div>';
+    }).join("") + '<div class="tlu-n">Cell = <b>hours of tube life used per hour of plant operation</b> (green &lt;0.30 · amber 0.30–0.60 · orange 0.60–1.00 · red &gt;1.00 = above ' + R.lim + ' °C). Hover any cell for cumulative hours used.</div></div>';
 
     var fast = br.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 8);
-    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Burn rate (hr/hr)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
+    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Tube life used (h life / op. h)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
       fast.map(function(x){
         var k = x[1], r = x[0], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
-        return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' hr/hr</td><td>' + f(r * 8, 1) + ' h</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
-      }).join("") + '</table><div class="tlu-n">1.00 hr/hr = exact Licensor design pace (' + R.lim + ' °C = ' + f(dh, 0) + ' h). Cutting firing on these burners directly reduces hr/hr burn rate.</div>';
+        return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' h life / op. h</td><td>' + f(r * 8, 1) + ' h</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
+      }).join("") + '</table><div class="tlu-n">1.00 h tube life / operating h = exact Licensor design pace (' + R.lim + ' °C = ' + f(dh, 0) + ' h). Cutting firing on these burners directly reduces tube life used per hour of plant operation.</div>';
 
-    var tbl = '<details><summary>Per survey (design hours used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Run hrs</th><th>Peak TST</th><th>Peak burn (hr/hr)</th><th>Avg used (h)</th><th>Worst tube used (h)</th></tr>' +
+    var tbl = '<details><summary>Per survey (hours of tube life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Run hrs</th><th>Peak TST</th><th>Peak (h life / op. h)</th><th>Avg used (h)</th><th>Worst tube used (h)</th></tr>' +
       R.rows.slice().reverse().map(function(r){
-        return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + ' h</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.peakBr, 2) + ' hr/hr</td><td>' + f(r.avgH, 2) + ' h</td><td>' + esc(lbl(r.worst)) + ' · ' + f(r.worstH, 2) + ' h</td></tr>';
+        return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + ' h</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.peakBr, 2) + ' h life / op. h</td><td>' + f(r.avgH, 2) + ' h</td><td>' + esc(lbl(r.worst)) + ' · ' + f(r.worstH, 2) + ' h</td></tr>';
       }).join("") + '</table></div></details>';
 
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
 
     main.innerHTML =
-      '<div class="tlu-h">Tube life usage &amp; burn rate <small>Licensor basis: ' + R.lim + ' °C = ' + f(dh, 0) + ' h (1.00 hr/hr) · Paralloy H39 WM · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' run-h)</small>' + datePickerHtml + '</div>' +
+      '<div class="tlu-h">Tube life used per hour of plant operation <small>Licensor basis: ' + R.lim + ' °C = ' + f(dh, 0) + ' h (1.00 h life / op. h) · Paralloy H39 WM · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' run-h)</small>' + datePickerHtml + '</div>' +
       tiles +
-      '<div class="tlu-s">Live tube life burn rate by peep hole (design-hr per operating-hr)</div>' + hm +
+      '<div class="tlu-s">Live tube life used by peep hole (hours tube life used per hour of plant operation)</div>' + hm +
       '<div class="tlu-f"><b>Tube life trends over time</b>' +
         sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) +
         sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) +
         sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) +
       '</div><div id="tluPair"></div>' +
-      '<div class="tlu-s">Fastest tube life burn rate now (latest survey TST)</div>' + focus + tbl;
+      '<div class="tlu-s">Highest tube life usage now (hours tube life used per hour of plant operation)</div>' + focus + tbl;
     drawPair();
     window.__v3TubeLifeSummary = { worstLbl:lbl(wk), worstBr:br[wk], worstUsedH:uH[wu], dh:dh, remYrs:Math.min(99, yrsAtPace), bankedH:bankedH, avgBr:avgBr };
   }
@@ -443,7 +443,7 @@
       }
       if(!isFinite(bCur) || !isFinite(bPln)) return;
       var savedH = shCur - shPln;
-      var wantB = f(bCur, 2) + " → " + f(bPln, 2) + " hr/hr";
+      var wantB = f(bCur, 2) + " → " + f(bPln, 2) + " h life / op. h";
       var wantI = f(shCur, 1) + " → " + f(shPln, 1) + " h / 8h shift (" + (savedH >= 0 ? "+" + f(savedH, 1) + " h saved" : f(savedH, 1) + " h") + ")";
       if(b && b.textContent !== wantB) b.textContent = wantB;
       if(i && i.textContent !== wantI) i.textContent = wantI;
@@ -454,7 +454,7 @@
     rows.forEach(function(tr){
       var tds = tr.querySelectorAll("td");
       if(tds.length >= 5 && /tube life/i.test(tds[1].textContent || "")){
-        var w2 = f(bCur, 2) + " hr/hr", w3 = "≤ 1.00 hr/hr (" + getLim() + " °C)", w4 = f(bPln, 2) + " hr/hr";
+        var w2 = f(bCur, 2) + " h life / op. h", w3 = "≤ 1.00 h life / op. h (" + getLim() + " °C)", w4 = f(bPln, 2) + " h life / op. h";
         var w5 = (savedH >= 0 ? "+" + f(savedH, 1) : f(savedH, 1)) + " h / 8h";
         if(tds[2].textContent !== w2) tds[2].textContent = w2;
         if(tds[3].textContent !== w3) tds[3].textContent = w3;
