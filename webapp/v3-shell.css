@@ -1,0 +1,286 @@
+/* ==========================================================================
+   HGU-3 Reformer · Performance & Integrity System — v3 design system
+   Scoped to body.v3 (set only on /webapp/v2.html at widths above 900 px).
+   ========================================================================== */
+body.v3{
+  --v3-bg:#F4F6F9; --v3-card:#FFFFFF; --v3-s2:#F7F9FB; --v3-s3:#EEF2F6; --v3-bd:#DDE3EA; --v3-bd2:#C9D2DC;
+  --v3-tx:#121821; --v3-tx2:#3D4A5A; --v3-mu:#6B7788; --v3-ac:#F37021; --v3-acs:rgba(243,112,33,.10);
+  --v3-ok:#15803D; --v3-warn:#A16207; --v3-warnbg:rgba(234,179,8,.12); --v3-crit:#B91C1C; --v3-critbg:rgba(239,68,68,.10); --v3-info:#2563EB;
+  --v3-rail:208px; --v3-top:56px; --v3-r:8px;
+  background:var(--v3-bg) !important; color:var(--v3-tx);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif !important;
+  padding:var(--v3-top) 0 0 var(--v3-rail) !important; margin:0 !important;
+  font-variant-numeric:tabular-nums;
+}
+body.v3:not(.light-theme){
+  --v3-bg:#0E1116; --v3-card:#151A21; --v3-s2:#1B222B; --v3-s3:#222B36; --v3-bd:#263040; --v3-bd2:#33404F;
+  --v3-tx:#E6EAF0; --v3-tx2:#A9B4C2; --v3-mu:#7C8899; --v3-acs:rgba(243,112,33,.14);
+  --v3-ok:#22C55E; --v3-warn:#EAB308; --v3-crit:#EF4444;
+}
+body.v3 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* ---- hide legacy chrome ---- */
+body.v3 .app-header, body.v3 .bottom-tab-bar, body.v3 footer.scada-app-footer, body.v3 #installAppFab,
+body.v3 #ui2-save-ctx, body.v3 #op-status-strip, body.v3 .hm-bottom-series, body.v3 #stack-cuboid-live-summary,
+body.v3 #stack-legend-panel-shared, body.v3 .td-fill-menu-wrap, body.v3 #td-fill-run-btn, body.v3 #td-voice-fill-btn,
+body.v3 #td-save-btn, body.v3 #tab-burner .legend-actions .scada-save-btn,
+body.v3 #tab-cleaning button[onclick^="exportToExcel"], body.v3 #tab-cleaning button[onclick^="saveTipData"],
+body.v3 .ui2-open-link, body.v3 #v2DirectiveBanner, body.v3 #v2PreviewBanner, body.v3 #v2OfflineBar{display:none !important}
+body.v3:not(.v3-admin) #cleaningClearWrap, body.v3:not(.v3-admin) #td-history-delete-selected,
+body.v3:not(.v3-admin) .tab-panels button[onclick*="deleteTempEntry"], body.v3:not(.v3-admin) #burner-backdate-bar{display:none !important}
+
+/* ---- top bar ---- */
+#v3Bar{display:none}
+body.v3 #v3Bar{position:fixed;top:0;left:0;right:0;height:var(--v3-top);z-index:1200;display:flex;align-items:center;gap:14px;padding:0 20px;
+  background:var(--v3-card);border-bottom:1px solid var(--v3-bd);font-size:13px;color:var(--v3-tx)}
+body.v3 .v3-brand{display:flex;align-items:center;gap:10px;min-width:0}
+body.v3 .v3-brand img{width:32px;height:32px;object-fit:contain;border-radius:6px}
+body.v3 .v3-logo{width:30px;height:30px;border-radius:6px;background:var(--v3-ac);color:#fff;font-weight:700;font-size:11px;display:grid;place-items:center}
+body.v3 .v3-brand b{display:block;font-size:14px;font-weight:600;line-height:1.2}
+body.v3 .v3-brand span{display:block;font-size:11.5px;color:var(--v3-mu);line-height:1.2}
+body.v3 .v3-sp{flex:1}
+body.v3 .v3-tag{display:none;font-size:10px;font-weight:700;letter-spacing:.08em;color:#fff;background:#475569;border-radius:4px;padding:3px 7px}
+body.v3.v3-admin .v3-tag{display:inline-block}
+body.v3 .v3-chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border:1px solid var(--v3-bd);border-radius:6px;background:var(--v3-s2);
+  font:500 12px Inter,system-ui,sans-serif;color:var(--v3-tx2);white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+body.v3 .v3-live{cursor:pointer}
+body.v3 .v3-live i{width:7px;height:7px;border-radius:50%;background:var(--v3-ok);flex:none}
+body.v3 .v3-live[data-s="busy"] i{background:var(--v3-warn)}
+body.v3 .v3-live[data-s="bad"] i{background:var(--v3-crit)}
+body.v3 .v3-ib{height:32px;min-width:32px;padding:0 10px;border:1px solid var(--v3-bd);border-radius:6px;background:var(--v3-s2);color:var(--v3-tx);
+  display:inline-flex;align-items:center;gap:6px;font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer}
+body.v3 .v3-ib:hover, body.v3 .v3-btn:hover{border-color:var(--v3-bd2)}
+body.v3 .v3-badge{background:var(--v3-crit);color:#fff;border-radius:9px;font-size:10px;font-weight:700;padding:0 6px;line-height:16px;min-width:16px;text-align:center}
+body.v3 .v3-um{position:relative}
+body.v3 .v3-menu{display:none;position:absolute;right:0;top:40px;min-width:230px;background:var(--v3-card);border:1px solid var(--v3-bd);border-radius:8px;
+  box-shadow:0 12px 32px rgba(15,23,42,.18);padding:6px;z-index:1300}
+body.v3 .v3-menu.open{display:block}
+body.v3 .v3-menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:9px 10px;font:500 13px Inter,system-ui,sans-serif;color:var(--v3-tx);cursor:pointer}
+body.v3 .v3-menu button:hover{background:var(--v3-s3)}
+body.v3 .v3-mh{padding:8px 10px 10px;font-size:12px;color:var(--v3-mu);border-bottom:1px solid var(--v3-bd);margin-bottom:4px;line-height:1.5}
+
+/* ---- rail ---- */
+#v3Rail{display:none}
+body.v3 #v3Rail{position:fixed;top:var(--v3-top);left:0;bottom:0;width:var(--v3-rail);z-index:1100;display:flex;flex-direction:column;gap:2px;padding:12px 10px;
+  background:var(--v3-card);border-right:1px solid var(--v3-bd);overflow-y:auto}
+body.v3.v3-admin #v3Rail{background:#EEF1F5}
+body.v3.v3-admin:not(.light-theme) #v3Rail{background:#11151B}
+body.v3 .v3-rl{font-size:10.5px;letter-spacing:.08em;color:var(--v3-mu);text-transform:uppercase;padding:8px 10px 6px;font-weight:600}
+body.v3 .v3-ri{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:6px;color:var(--v3-tx2);font:500 13.5px Inter,system-ui,sans-serif;
+  background:none;border:0;width:100%;text-align:left;cursor:pointer}
+body.v3 .v3-ri:hover{background:var(--v3-s3);color:var(--v3-tx)}
+body.v3 .v3-ri.on{background:var(--v3-acs);color:var(--v3-tx);box-shadow:inset 3px 0 0 var(--v3-ac);font-weight:600}
+body.v3 .v3-ri svg{flex:none;opacity:.85}
+body.v3 .v3-ri .v3-badge{margin-left:auto}
+body.v3 .v3-ri:focus-visible, body.v3 .v3-btn:focus-visible, body.v3 .v3-ib:focus-visible, body.v3 .v3-tabs button:focus-visible{outline:2px solid var(--v3-ac);outline-offset:1px}
+body.v3 .v3-rfoot{margin-top:auto;border-top:1px solid var(--v3-bd);padding-top:8px}
+body.v3 .v3-lock{font-size:11.5px;color:var(--v3-mu);padding:6px 10px}
+
+/* ---- page frame ---- */
+#v3Head,#v3Admin,#v3Dir,#v3Preview,#v3Act,#v3Overview,#v3OvCards{display:none}
+body.v3 #v3Head{display:block;padding:20px 24px 0}
+body.v3 .v3-ph{display:flex;align-items:flex-end;gap:12px;margin-bottom:12px}
+body.v3 .v3-ph h1{font:600 20px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.01em;margin:0;color:var(--v3-tx)}
+body.v3 .v3-ph p{margin:3px 0 0;color:var(--v3-mu);font-size:12.5px}
+body.v3 .v3-tabs{display:flex;gap:2px;border-bottom:1px solid var(--v3-bd);margin-bottom:4px}
+body.v3 .v3-tabs button{padding:10px 14px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--v3-tx2);font:500 13px Inter,system-ui,sans-serif;cursor:pointer}
+body.v3 .v3-tabs button.on{color:var(--v3-tx);border-color:var(--v3-ac);font-weight:600}
+body.v3[data-v3-page="overview"]:not(.v3-admin) #v3Head{display:none}
+body.v3 .tab-panels{padding:12px 24px 40px !important;margin:0 !important;max-width:none !important}
+body.v3.v3-has-act .tab-panels{padding-bottom:96px !important}
+body.v3 .tab-panel{padding:0 !important;margin:0 !important}
+
+/* instruction + preview banners */
+body.v3 #v3Dir.on{display:flex;gap:12px;align-items:center;margin:16px 24px 0;padding:10px 14px;border-radius:var(--v3-r);font-size:13px;border:1px solid rgba(37,99,235,.35);background:rgba(37,99,235,.07)}
+body.v3 #v3Dir.on b{color:var(--v3-info);white-space:nowrap}
+body.v3 #v3Dir.sev-caution{border-color:rgba(234,179,8,.5);background:var(--v3-warnbg)} body.v3 #v3Dir.sev-caution b{color:var(--v3-warn)}
+body.v3 #v3Dir.sev-mandatory{border-color:rgba(239,68,68,.5);background:var(--v3-critbg)} body.v3 #v3Dir.sev-mandatory b{color:var(--v3-crit)}
+body.v3.v3-admin #v3Dir{display:none !important}
+body.v3.v3-preview #v3Preview{display:flex;gap:12px;align-items:center;margin:16px 24px 0;padding:10px 14px;border-radius:var(--v3-r);background:#334155;color:#fff;font-size:13px}
+
+/* ---- shared components ---- */
+body.v3 .v3-btn{height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--v3-bd);background:var(--v3-card);color:var(--v3-tx);font:600 12.5px Inter,system-ui,sans-serif;
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+body.v3 .v3-btn.v3-p{background:var(--v3-ac);border-color:var(--v3-ac);color:#fff}
+body.v3 .v3-btn:disabled{opacity:.6;cursor:wait}
+body.v3 .v3-link{background:none;border:0;color:var(--v3-ac);font:600 12px Inter,system-ui,sans-serif;cursor:pointer;padding:0}
+body.v3 .v3-mu{color:var(--v3-mu)} body.v3 .v3-mu.s,body.v3 .s{font-size:12px}
+body.v3 .v3-pill{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:10px;border:1px solid var(--v3-bd);color:var(--v3-tx2);white-space:nowrap}
+body.v3 .v3-pill.v3-ok{color:var(--v3-ok);border-color:rgba(34,197,94,.45)}
+body.v3 .v3-pill.v3-w{color:var(--v3-warn);border-color:rgba(234,179,8,.5)}
+body.v3 .v3-pill.v3-c{color:var(--v3-crit);border-color:rgba(239,68,68,.5)}
+body.v3 .v3-card{background:var(--v3-card);border:1px solid var(--v3-bd);border-radius:var(--v3-r);padding:16px}
+body.v3 .v3-ch{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+body.v3 .v3-ch h3{font:600 13.5px Inter,system-ui,sans-serif;margin:0;color:var(--v3-tx)}
+body.v3 .v3-t{width:100%;border-collapse:collapse;font-size:12.5px}
+body.v3 .v3-t th{text-align:left;font-weight:600;color:var(--v3-mu);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px;border-bottom:1px solid var(--v3-bd)}
+body.v3 .v3-t td{padding:8px;border-bottom:1px solid var(--v3-bd);color:var(--v3-tx2)}
+body.v3 .v3-t .r{text-align:right} body.v3 .v3-t .b{color:var(--v3-tx);font-weight:500}
+body.v3 .v3-t tr:last-child td{border-bottom:0}
+body.v3 .v3-seg{display:inline-flex;border:1px solid var(--v3-bd);border-radius:6px;overflow:hidden;background:var(--v3-s2)}
+body.v3 .v3-seg button{padding:6px 12px;font:500 12px Inter,system-ui,sans-serif;color:var(--v3-tx2);border:0;border-right:1px solid var(--v3-bd);background:none;cursor:pointer}
+body.v3 .v3-seg button:last-child{border-right:0}
+body.v3 .v3-seg button.on{background:var(--v3-card);color:var(--v3-tx);font-weight:600;box-shadow:inset 0 -2px 0 var(--v3-ac)}
+body.v3 .v3-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+body.v3 .v3-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body.v3 .v3-grid2 .full{grid-column:1/-1}
+body.v3 .v3-right{display:flex;justify-content:flex-end;margin-bottom:8px}
+body.v3 .v3-note{margin:4px 0 0}
+body.v3 .v3-form{display:grid;grid-template-columns:1fr 220px;gap:12px;margin-bottom:12px}
+body.v3 .v3-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--v3-mu);font-weight:500}
+body.v3 .v3-form .full{grid-column:1/-1}
+body.v3 .v3-form input,body.v3 .v3-form select,body.v3 .v3-form textarea{font:14px Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--v3-bd);border-radius:6px;background:var(--v3-s2);color:var(--v3-tx)}
+
+/* ---- overview ---- */
+body.v3[data-v3-page="overview"]:not(.v3-admin) #v3Overview{display:block}
+body.v3[data-v3-page="overview"]:not(.v3-admin) #v3OvCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+body.v3 .v3-kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:4px 0 16px}
+body.v3 .v3-k{background:var(--v3-card);border:1px solid var(--v3-bd);border-radius:var(--v3-r);padding:10px 12px;min-width:0}
+body.v3 .v3-k .l{font-size:10.5px;color:var(--v3-mu);text-transform:uppercase;letter-spacing:.06em;font-weight:600;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+body.v3 .v3-k .l .d{width:7px;height:7px;border-radius:50%;background:var(--v3-warn);flex:none}
+body.v3 .v3-k .v{font-size:20px;font-weight:600;margin-top:4px;color:var(--v3-tx);white-space:nowrap}
+body.v3 .v3-k .v small{font-size:11px;color:var(--v3-mu);font-weight:500;margin-left:3px}
+body.v3 .v3-k .lim{height:3px;background:var(--v3-s3);border-radius:2px;margin-top:8px;position:relative;overflow:hidden}
+body.v3 .v3-k .lim b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--v3-bd2)}
+body.v3 .v3-k .h{font-size:10.5px;color:var(--v3-mu);margin-top:5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+body.v3 .v3-k.w{border-color:rgba(234,179,8,.6)} body.v3 .v3-k.w .lim b{background:#EAB308}
+body.v3 .v3-k.c{border-color:rgba(239,68,68,.6)} body.v3 .v3-k.c .lim b{background:#EF4444} body.v3 .v3-k.c .l .d{background:var(--v3-crit)}
+body.v3 .v3-cubhead{display:flex;align-items:center;gap:12px;background:var(--v3-card);border:1px solid var(--v3-bd);border-bottom:0;border-radius:var(--v3-r) var(--v3-r) 0 0;padding:12px 16px}
+body.v3 .v3-cubhead h3{font:600 13.5px Inter,system-ui,sans-serif;margin:0;color:var(--v3-tx)}
+body.v3 .v3-leg{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--v3-tx2);flex-wrap:wrap}
+body.v3 .v3-leg i{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:5px;vertical-align:-1px}
+body.v3 .v3-leg i.v3-off{background:var(--v3-s3);border:1px solid var(--v3-bd2)}
+body.v3 #v3FilterSlot{background:var(--v3-card);border:1px solid var(--v3-bd);border-top:1px solid var(--v3-bd);border-bottom:0;padding:8px 12px}
+body.v3 #v3FilterSlot .csr5-filter{margin:0 !important;position:static !important;background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important;min-height:0 !important}
+body.v3 #v3FilterSlot .csr5-filter *{font-family:Inter,system-ui,sans-serif !important}
+body.v3 #tab-cuboidstack .cuboid-chamber-boundary{background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-top:0 !important;border-radius:0 0 var(--v3-r) var(--v3-r) !important;padding:8px 12px 12px !important;box-shadow:none !important;margin:0 !important}
+body.v3 #tab-cuboidstack .cuboid-twin-control-panel{display:none !important}
+body.v3 #tab-cuboidstack .cuboid-tab-shell{margin:0 !important;box-shadow:none !important}
+body.v3 .v3-hide-shell, body.v3[data-v3-chamber="ab"] #tab-cuboidstack .cuboid-tab-shell.v3-cd, body.v3[data-v3-chamber="cd"] #tab-cuboidstack .cuboid-tab-shell.v3-ab{
+  height:0 !important;min-height:0 !important;overflow:hidden !important;padding:0 !important;margin:0 !important;border:0 !important}
+body.v3 .v3-mv{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid var(--v3-bd);font-size:12.5px;color:var(--v3-tx2)}
+body.v3 .v3-mv:last-child{border-bottom:0}
+body.v3 .v3-mv .n{width:22px;height:22px;border-radius:50%;background:var(--v3-s3);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--v3-tx)}
+body.v3 .v3-two{display:flex;gap:28px}
+body.v3 .big{font-size:22px;font-weight:600;color:var(--v3-tx);margin:2px 0}
+
+/* page scoping inside the dashboard tab */
+body.v3:not([data-v3-page="overview"]) #tab-cuboidstack .cuboid-chamber-boundary,
+body.v3.v3-admin #tab-cuboidstack .cuboid-chamber-boundary{height:0 !important;min-height:0 !important;overflow:hidden !important;padding:0 !important;margin:0 !important;border:0 !important}
+body.v3:not([data-v3-page="overview"]) #v3FilterSlot{display:none}
+body.v3[data-v3-page="overview"] #tab-cuboidstack .cuboid-followup-stack{display:none !important}
+body.v3[data-v3-page="advisor"] #tab-cuboidstack .cuboid-followup-stack > :not(#auraReformerWidget){display:none !important}
+body.v3[data-v3-page="perf"] #tab-cuboidstack .cuboid-followup-stack > :not(#tubeLifeUsage){display:none !important}
+body.v3 #tab-cuboidstack .cuboid-followup-stack{margin:0 !important;padding:0 !important;gap:16px !important;background:transparent !important}
+
+/* ---- shift log / history scoping ---- */
+body.v3[data-v3-page="log"] #td-saved-entries-panel{display:none !important}
+body.v3[data-v3-page="log"] #burner-analytics-panel, body.v3[data-v3-page="log"] #burner-history-panel{display:none !important}
+body.v3[data-v3-page="log"] #cleaning-log-summary-card{display:none !important}
+body.v3[data-v3-page="history"] #tab-tempdata > div > :not(#td-saved-entries-panel){display:none !important}
+body.v3[data-v3-page="history"][data-v3-sub="snap"] #tab-burner > :not(#burner-history-panel){display:none !important}
+body.v3[data-v3-page="history"][data-v3-sub="mix"] #tab-burner > :not(#burner-analytics-panel){display:none !important}
+body.v3[data-v3-page="history"] #tab-cleaning .cleaning-section > :not(#cleaning-log-summary-card){display:none !important}
+body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-analytics-panel, body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="burner"] #burner-history-panel{display:none !important}
+body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="clean"] #cleaning-log-summary-card{display:none !important}
+
+/* ---- sticky action bar ---- */
+body.v3.v3-has-act #v3Act{display:flex;position:fixed;left:var(--v3-rail);right:0;bottom:0;height:60px;z-index:1050;align-items:center;gap:12px;padding:0 24px;
+  background:var(--v3-card);border-top:1px solid var(--v3-bd);box-shadow:0 -6px 18px rgba(15,23,42,.06);font-size:13px}
+
+/* ---- admin console ---- */
+body.v3.v3-admin #v3Admin{display:flex;flex-direction:column;gap:16px;padding:12px 24px 40px}
+body.v3.v3-admin:not([data-v3-adm="fix"]) .tab-panels{display:none !important}
+body.v3.v3-admin[data-v3-adm="fix"] #v3Admin{padding-bottom:0}
+body.v3.v3-admin[data-v3-adm="fix"][data-v3-admsub="book"] .tab-panels{display:none !important}
+body.v3 #v3Admin details{margin:0 !important;border:0 !important;padding:0 !important;background:none !important}
+body.v3 #v3Admin details > summary{font:600 12.5px Inter,system-ui,sans-serif;color:var(--v3-mu);margin-bottom:8px;cursor:pointer}
+body.v3 #v3Admin input:not([type=checkbox]):not([type=radio]), body.v3 #v3Admin select{font:13px Inter,system-ui,sans-serif !important;padding:6px 8px !important;border:1px solid var(--v3-bd) !important;
+  border-radius:6px !important;background:var(--v3-s2) !important;color:var(--v3-tx) !important;min-height:32px;box-shadow:none !important}
+body.v3 #v3Admin .au-form{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;font-size:12.5px;color:var(--v3-tx2)}
+body.v3 #v3Admin .au-form label{display:flex !important;flex-direction:column;gap:4px}
+body.v3 #v3Admin .au-btn2, body.v3 #v3Admin button:not(.v3-btn):not(.v3-link){height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--v3-bd) !important;background:var(--v3-card) !important;
+  color:var(--v3-tx) !important;font:600 12.5px Inter,system-ui,sans-serif !important;cursor:pointer;box-shadow:none !important;text-transform:none !important;letter-spacing:0 !important}
+body.v3 #v3Admin #refdash-comp-save-btn, body.v3 #v3Admin .au-more > button{background:var(--v3-ac) !important;border-color:var(--v3-ac) !important;color:#fff !important}
+body.v3 #v3Admin table{width:100%;border-collapse:collapse}
+body.v3 #v3Admin #tluDesign table td, body.v3 #v3Admin #tluDesign table th{padding:6px 8px;border-bottom:1px solid var(--v3-bd);font-size:12.5px;color:var(--v3-tx2)}
+
+/* ---- restyle reused panels (cards, type) ---- */
+body.v3 .tab-panels, body.v3 .tab-panels *:not(svg):not(svg *):not(i[class*="fa"]){font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif !important}
+body.v3 .tab-panels input, body.v3 .tab-panels td, body.v3 .tab-panels .num{font-variant-numeric:tabular-nums}
+body.v3 .td-entry-card, body.v3 .td-saved-entries-outline, body.v3 .analytics, body.v3 .burner-history-card, body.v3 .cleaning-main-outline,
+body.v3 .cleaning-history-panel, body.v3 #tip-damage-panel, body.v3 .cleaning-log-canvas, body.v3 #auraReformerWidget, body.v3 #tubeLifeUsage,
+body.v3 .refdash-panel, body.v3 .refdash-hero, body.v3 .jobsdash-panel, body.v3 .jobsdash-hero, body.v3 .alarms-section, body.v3 .wall-container > *,
+body.v3 #op-burner-filter-bar, body.v3 #tab-burner .legend, body.v3 #tab-tempdata > div > div:first-child{
+  background:var(--v3-card) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;box-shadow:none !important;background-image:none !important}
+body.v3 .tab-panels h2, body.v3 .tab-panels .scada-panel-title{font-size:15px !important;font-weight:600 !important;color:var(--v3-tx) !important;letter-spacing:0 !important;text-transform:none !important;text-shadow:none !important}
+body.v3 .tab-panels h3{font-size:13.5px !important;font-weight:600 !important;color:var(--v3-tx) !important;text-transform:none !important;letter-spacing:0 !important}
+body.v3 .tab-panels .scada-save-btn, body.v3 .tab-panels .hd-btn-primary, body.v3 .tab-panels .td-toolbar-btn-primary{background:var(--v3-ac) !important;border-color:var(--v3-ac) !important;color:#fff !important;box-shadow:none !important;text-shadow:none !important}
+body.v3 #auraReformerWidget{padding:16px !important}
+body.v3 #auraReformerWidget .au-title{font-size:15px !important;font-weight:600 !important}
+body.v3 .refdash-shell, body.v3 .jobsdash-shell, body.v3 .cleaning-section{background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important}
+body.v3 .refdash-hero{padding:12px 16px !important}
+body.v3 .refdash-hero h2{font-size:15px !important}
+body.v3 .refdash-tabs, body.v3 .refdash-tabbar, body.v3 [class*="refdash-tab-row"]{display:none !important}
+body.v3:not(.v3-admin) #refdash-tabbtn-composition, body.v3:not(.v3-admin) #refdash-comp-save-btn{display:none !important}
+body.v3 .refdash-card, body.v3 .refdash-kpi, body.v3 .refdash-card-grid > *{box-shadow:none !important;border-radius:var(--v3-r) !important}
+body.v3 .alarms-section{padding:16px !important}
+body.v3 .jobsdash-hero{padding:12px 16px !important}
+
+/* ---- dialogs ---- */
+#v3Help{display:none}
+body.v3 #v3Help.open{display:grid;place-items:center;position:fixed;inset:0;z-index:1400;background:rgba(15,23,42,.45)}
+body.v3 .v3-dlg{background:var(--v3-card);color:var(--v3-tx);border-radius:10px;padding:18px;width:min(860px,92vw);max-height:85vh;overflow:auto;border:1px solid var(--v3-bd)}
+
+/* ---- narrower desktops ---- */
+@media (max-width:1280px){
+  body.v3{--v3-rail:64px}
+  body.v3 .v3-ri span:not(.v3-badge), body.v3 .v3-rl, body.v3 .v3-lock{display:none}
+  body.v3 .v3-ri{justify-content:center;padding:0}
+  body.v3 .v3-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.v3 #v3Shift{display:none}
+}
+@media (max-width:1100px){ body.v3[data-v3-page="overview"]:not(.v3-admin) #v3OvCards{grid-template-columns:1fr} body.v3 .v3-grid2{grid-template-columns:1fr} }
+
+/* ---- print: shift brief ---- */
+#v3Print{display:none}
+@media print{
+  body.v3 > *:not(#v3Print){display:none !important}
+  body.v3{padding:0 !important;background:#fff !important}
+  body.v3 #v3Print{display:block;color:#000;font:12px Inter,Arial,sans-serif;padding:16px}
+  #v3Print h2{font-size:17px;margin:0 0 4px} #v3Print h4{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#334155}
+  #v3Print .g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px} #v3Print .g div{border:1px solid #cbd5e1;border-radius:4px;padding:6px}
+  #v3Print .g span{display:block;font-size:10px;color:#475569} #v3Print .g b{font-size:15px}
+}
+
+/* ---- font + table hardening against legacy element rules ---- */
+body.v3 #v3Bar, body.v3 #v3Bar *, body.v3 #v3Rail, body.v3 #v3Rail *, body.v3 #v3Act, body.v3 #v3Act *, body.v3 #v3Head, body.v3 #v3Head *,
+body.v3 #v3Admin, body.v3 #v3Admin *:not(svg):not(svg *), body.v3 #v3Dir, body.v3 #v3Dir *, body.v3 #v3Preview, body.v3 #v3Help *{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif !important}
+body.v3 .v3-t, body.v3 .v3-t tr, body.v3 .v3-t td, body.v3 .v3-t th{background:transparent !important;border-left:0 !important;border-right:0 !important;border-top:0 !important;text-align:left;box-shadow:none !important}
+body.v3 .v3-t td, body.v3 .v3-t th{border-bottom:1px solid var(--v3-bd) !important;padding:8px !important;font-size:12.5px !important;color:var(--v3-tx2) !important}
+body.v3 .v3-t th{font-size:11px !important;color:var(--v3-mu) !important}
+body.v3 .v3-t .r{text-align:right !important} body.v3 .v3-t td.b{color:var(--v3-tx) !important}
+body.v3 .v3-t tr:last-child td{border-bottom:0 !important}
+body.v3 .v3-card p{font-size:12.5px !important;line-height:1.5;margin:0 0 6px}
+body.v3 #v3FilterSlot .csr5-filter{flex-wrap:nowrap !important;gap:10px !important}
+body.v3 #v3FilterSlot .csr5-filter-label-main, body.v3 #v3FilterSlot .csr5-filter-sep:first-of-type{display:none !important}
+body.v3 #v3FilterSlot .csr5-latest-btn{margin-left:auto !important}
+
+/* ---- operator-only hides for admin-owned settings ---- */
+body.v3:not(.v3-admin) #auraReformerWidget .au-more, body.v3:not(.v3-admin) #tluDesign,
+body.v3:not(.v3-admin) #tubeLifeUsage .tlu-h label{display:none !important}
+body.v3 .refdash-hero-nav .refdash-subtab-list{display:none !important}
+body.v3 #tab-tempdata button[onclick^="clearTempData"]{display:none !important}
+body.v3 .jobsdash-hero{display:none !important}
+body.v3 .alarm-group-header{background:transparent !important;color:var(--v3-mu) !important;border:0 !important;font-size:11px !important;letter-spacing:.06em}
+body.v3 .alarm-card{box-shadow:none !important;border-radius:var(--v3-r) !important}
+body.v3 #op-refdash-verdict{background:var(--v3-s3) !important;color:var(--v3-tx2) !important;border:1px solid var(--v3-bd) !important;box-shadow:none !important}
+
+/* ---- admin pages that reuse the Performance panels ---- */
+body.v3.v3-admin[data-v3-adm="basis"] .tab-panels, body.v3.v3-admin[data-v3-adm="dcs"] .tab-panels, body.v3.v3-admin[data-v3-adm="model"] .tab-panels{display:block !important}
+body.v3.v3-admin[data-v3-adm="basis"] #tab-reformerdash .refdash-shell > :not(.refdash-hero):not(#refdash-pane-composition),
+body.v3.v3-admin[data-v3-adm="dcs"] #tab-reformerdash .refdash-shell > :not(#refdash-admin-monitor),
+body.v3.v3-admin[data-v3-adm="model"] #tab-reformerdash .refdash-shell > :not(#refdash-pane-heatduty),
+body.v3.v3-admin[data-v3-adm="model"] #refdash-pane-heatduty > :not(#refdash-admin-calc-section){display:none !important}
+body.v3.v3-admin[data-v3-adm="basis"] .refdash-hero-copy{visibility:hidden}
+body.v3.v3-admin[data-v3-adm="model"] #refdash-admin-calc-section{display:block !important}
