@@ -471,7 +471,11 @@ html body.v3 #auraReformerWidget .au-goals td:nth-child(2){white-space:nowrap !i
 html body.v3 #auraReformerWidget .au-cols{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:14px !important;align-items:stretch !important}
 html body.v3 #auraReformerWidget .au-col{display:flex !important;flex-direction:column !important;min-width:0 !important;background:var(--v3-s2) !important;border:1px solid var(--v3-bd) !important;border-radius:var(--v3-r) !important;padding:12px !important}
 html body.v3 #auraReformerWidget .au-scroll{overflow-x:auto !important;overflow-y:auto !important;max-height:360px !important;width:100% !important}
-html body.v3 #auraReformerWidget .au-scroll table{width:100% !important;min-width:360px !important}
+html body.v3 #auraReformerWidget .au-scroll table{width:100% !important;min-width:360px !important;border-collapse:separate !important;border-spacing:0 !important}
+html body.v3 #auraReformerWidget .au-col thead th,
+html body.v3 #auraReformerWidget .au-scroll thead th{position:sticky !important;top:0 !important;z-index:4 !important;background:var(--v3-s2) !important;border-bottom:1px solid var(--v3-bd) !important;box-shadow:0 1px 0 var(--v3-bd) !important}
+html body.v3 #auraReformerWidget .au-col tbody td,
+html body.v3 #auraReformerWidget .au-scroll tbody td{position:relative !important;z-index:1 !important}
 
 /* ---- 6. Performance: hide redundant hero, compact 4-col KPIs & 3-col gauges, balanced rows ---- */
 html body.v3:not(.v3-admin) #tab-reformerdash .refdash-hero{display:none !important}
@@ -504,7 +508,9 @@ html body.v3 #td-saved-entries-panel .td-saved-table-wrap,
 html body.v3 #td-saved-entries-panel > div:last-child{overflow-x:auto !important;max-width:100% !important;scrollbar-width:thin}
 html body.v3 #td-saved-entries-panel table th,
 html body.v3 #td-saved-entries-panel table td{padding:6px 8px !important;font-size:11.5px !important}
-html body.v3 #burner-history-panel .burner-history-title{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;margin:0 0 4px !important;font-size:15px !important;font-weight:600 !important;color:var(--v3-tx) !important;display:block !important}
+html body.v3 #burner-history-panel .burner-history-title{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;margin:0 0 4px !important;font-size:15px !important;font-weight:600 !important;color:var(--v3-tx) !important;display:block !important;position:static !important}
+html body.v3 #burner-history-panel .burner-history-title::after,
+html body.v3 #burner-history-panel .burner-history-title::before{display:none !important;content:none !important}
 html body.v3 #burner-history-panel table{width:100% !important;max-width:none !important}
 html body.v3 #burner-history-panel table th:first-child,
 html body.v3 #burner-history-panel table td:first-child{text-align:left !important}
