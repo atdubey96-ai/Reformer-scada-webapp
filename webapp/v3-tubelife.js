@@ -159,10 +159,10 @@
         /* 1.00 hr/hr Licensor Limit (970 °C) */
         out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
           + '<text x="' + (W - 14) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
-        /* 0.30 hr/hr Watch (950 °C) */
+        /* 0.30 hr/hr Watch (950 °C) — label left-aligned so it clears right-side data lines */
         if(hi >= 0.45){
           out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>'
-            + '<text x="' + (W - 14) + '" y="' + (Y(0.30) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#d97706;opacity:.9">0.30 hr/hr (950 °C watch)</text>';
+            + '<text x="52" y="' + (Y(0.30) - 4).toFixed(1) + '" text-anchor="start" class="tlu-ax" style="fill:#d97706;opacity:.95">0.30 hr/hr (950 °C watch)</text>';
         }
       } else {
         /* 1:1 Licensor Pace reference line (1.00 design-hr per operating hr) */
@@ -283,31 +283,44 @@
   /* Enhance Advisor Tube Life KPI tile & Goals row to display unified hr/hr burn-rate impact */
   function syncAdvisorTubeLife(){
     var w = document.getElementById("auraReformerWidget"); if(!w) return;
+    var bCur = NaN, bPln = NaN, shCur = NaN, shPln = NaN;
     var fo = window.__furnaceOptLast;
-    if(!fo || !fo.cur || !fo.plan) return;
-    var pCur = Number(fo.cur.e && fo.cur.e.peak), pPln = Number(fo.plan.e && fo.plan.e.peak);
-    if(!isFinite(pCur) || !isFinite(pPln)) return;
-    var bCur = burnRate(pCur), bPln = burnRate(pPln);
-    var shCur = bCur * 8, shPln = bPln * 8, savedH = shCur - shPln;
-    /* Update Tube life KPI tile */
+    if(fo && fo.cur && fo.plan){
+      var pCur = Number((fo.cur.e && fo.cur.e.peak) || fo.cur.peak);
+      var pPln = Number((fo.plan.e && fo.plan.e.peak) || fo.plan.peak);
+      if(isFinite(pCur) && isFinite(pPln)){
+        bCur = burnRate(pCur); bPln = burnRate(pPln);
+        shCur = bCur * 8; shPln = bPln * 8;
+      }
+    }
     var tiles = w.querySelectorAll(".au-tile");
     tiles.forEach(function(tile){
       var sp = tile.querySelector("span");
-      if(sp && /tube life/i.test(sp.textContent || "")){
-        var b = tile.querySelector("b"), i = tile.querySelector("i");
-        if(b) b.textContent = f(bCur, 2) + " → " + f(bPln, 2) + " hr/hr";
-        if(i) i.textContent = f(shCur, 1) + " → " + f(shPln, 1) + " h / 8h shift (" + (savedH >= 0 ? "+" + f(savedH, 1) + " h saved" : f(savedH, 1) + " h") + ")";
+      if(!sp || !/tube life/i.test(sp.textContent || "")) return;
+      var b = tile.querySelector("b"), i = tile.querySelector("i");
+      if((!isFinite(bCur) || !isFinite(bPln)) && i){
+        var m = (i.textContent || "").match(/([\d.]+)\s*h\s*\(plan\s*([\d.]+)\s*h\)/i);
+        if(m){ shCur = Number(m[1]); shPln = Number(m[2]); bCur = shCur / 8; bPln = shPln / 8; }
       }
+      if(!isFinite(bCur) || !isFinite(bPln)) return;
+      var savedH = shCur - shPln;
+      var wantB = f(bCur, 2) + " → " + f(bPln, 2) + " hr/hr";
+      var wantI = f(shCur, 1) + " → " + f(shPln, 1) + " h / 8h shift (" + (savedH >= 0 ? "+" + f(savedH, 1) + " h saved" : f(savedH, 1) + " h") + ")";
+      if(b && b.textContent !== wantB) b.textContent = wantB;
+      if(i && i.textContent !== wantI) i.textContent = wantI;
     });
-    /* Update Goals table row for Tube life */
-    var rows = w.querySelectorAll(".au-goals tbody tr");
+    if(!isFinite(bCur) || !isFinite(bPln)) return;
+    var savedH = shCur - shPln;
+    var rows = w.querySelectorAll(".au-goals tr");
     rows.forEach(function(tr){
       var tds = tr.querySelectorAll("td");
       if(tds.length >= 5 && /tube life/i.test(tds[1].textContent || "")){
-        tds[2].textContent = f(bCur, 2) + " hr/hr";
-        tds[3].textContent = "≤ 1.00 hr/hr (" + getLim() + " °C)";
-        tds[4].textContent = f(bPln, 2) + " hr/hr";
-        if(tds[5]) tds[5].textContent = (savedH >= 0 ? "+" + f(savedH, 1) : f(savedH, 1)) + " h / 8h";
+        var w2 = f(bCur, 2) + " hr/hr", w3 = "≤ 1.00 hr/hr (" + getLim() + " °C)", w4 = f(bPln, 2) + " hr/hr";
+        var w5 = (savedH >= 0 ? "+" + f(savedH, 1) : f(savedH, 1)) + " h / 8h";
+        if(tds[2].textContent !== w2) tds[2].textContent = w2;
+        if(tds[3].textContent !== w3) tds[3].textContent = w3;
+        if(tds[4].textContent !== w4) tds[4].textContent = w4;
+        if(tds[5] && tds[5].textContent !== w5) tds[5].textContent = w5;
       }
     });
   }
