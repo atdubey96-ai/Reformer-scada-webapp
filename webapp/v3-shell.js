@@ -67,20 +67,83 @@
     return { name:name, text: name + " shift · " + ds + " · " + win };
   }
 
+  function svgReformer(){
+    return '<svg class="v3-ref-svg" viewBox="0 0 360 54" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<defs>' +
+        '<radialGradient id="v3Hearth" cx="50%" cy="88%" r="54%">' +
+          '<stop offset="0%" stop-color="#F37021" stop-opacity=".28"/>' +
+          '<stop offset="55%" stop-color="#FB923C" stop-opacity=".10"/>' +
+          '<stop offset="100%" stop-color="#F37021" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '<linearGradient id="v3Steel" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="currentColor" stop-opacity=".16"/>' +
+          '<stop offset="100%" stop-color="currentColor" stop-opacity=".04"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<ellipse cx="180" cy="48" rx="135" ry="18" fill="url(#v3Hearth)"/>' +
+      /* Ground datum line */
+      '<line x1="14" y1="49" x2="346" y2="49" stroke="currentColor" stroke-opacity=".16" stroke-width="1"/>' +
+      /* Left & Right flue stacks */
+      '<path d="M58 49V13h11v36M60 13V7h7v6" fill="url(#v3Steel)" stroke="currentColor" stroke-opacity=".30" stroke-width="1"/>' +
+      '<path d="M291 49V10h12v39M293 10V5h8v5" fill="url(#v3Steel)" stroke="currentColor" stroke-opacity=".30" stroke-width="1"/>' +
+      /* Convection ducts & risers */
+      '<path d="M69 22h21M270 22h21M102 14h156v7H102z" fill="url(#v3Steel)" stroke="currentColor" stroke-opacity=".24" stroke-width="1"/>' +
+      /* Main radiant reformer box */
+      '<rect x="90" y="21" width="180" height="28" rx="1.5" fill="url(#v3Steel)" stroke="currentColor" stroke-opacity=".32" stroke-width="1.1"/>' +
+      /* Structural bays & walkways */
+      '<path d="M120 21v28M150 21v28M180 21v28M210 21v28M240 21v28" stroke="currentColor" stroke-opacity=".16" stroke-width=".9"/>' +
+      '<line x1="86" y1="21" x2="274" y2="21" stroke="currentColor" stroke-opacity=".35" stroke-width="1.2"/>' +
+      '<line x1="86" y1="17" x2="274" y2="17" stroke="currentColor" stroke-opacity=".18" stroke-width=".8" stroke-dasharray="3 3"/>' +
+      '<line x1="88" y1="35" x2="272" y2="35" stroke="currentColor" stroke-opacity=".22" stroke-width=".9"/>' +
+      /* Subtle side-fired radiant burner rows (warm Saffron embers) */
+      '<g fill="#F37021">' +
+        '<circle cx="105" cy="43" r="2.2" opacity=".88"/><circle cx="135" cy="43" r="2.2" opacity=".92"/><circle cx="165" cy="43" r="2.2" opacity=".95"/>' +
+        '<circle cx="195" cy="43" r="2.2" opacity=".95"/><circle cx="225" cy="43" r="2.2" opacity=".92"/><circle cx="255" cy="43" r="2.2" opacity=".88"/>' +
+        '<circle cx="105" cy="29" r="1.5" opacity=".50"/><circle cx="135" cy="29" r="1.5" opacity=".55"/><circle cx="165" cy="29" r="1.5" opacity=".58"/>' +
+        '<circle cx="195" cy="29" r="1.5" opacity=".58"/><circle cx="225" cy="29" r="1.5" opacity=".55"/><circle cx="255" cy="29" r="1.5" opacity=".50"/>' +
+      '</g>' +
+      /* Side piping silhouettes fading outward */
+      '<path d="M24 49V37h34M303 37h33v12M36 49V42h22M303 42h20v7" stroke="currentColor" stroke-opacity=".16" stroke-width=".9"/>' +
+    '</svg>';
+  }
+
+  function updateHeaderPulse(){
+    var el = $("#v3Pulse"); if(!el) return;
+    var feed = tagVal("GJA.2041fic2405.pv"), mode = hguMode().indexOf("ng") === 0 ? "ng" : "naphtha";
+    var load = feed != null ? feed / (mode === "ng" ? 24485 : 26636) * 100 : null;
+    var ab = tagVal("GJA.2041ti2503b.pv"), cd = tagVal("GJA.2041ti2503c.pv");
+    var pk = peakTst(latestSurvey());
+    var pkCls = pk ? (pk.v >= 970 ? "c" : pk.v >= 950 ? "w" : "") : "";
+    el.innerHTML =
+      '<span>Load <b class="num">' + (load != null ? fmt(load, 1) + '%' : '—') + '</b></span>' +
+      '<i class="v3-psep">·</i>' +
+      '<span>COT <b class="num">' + (ab != null ? fmt(ab, 0) : '—') + ' / ' + (cd != null ? fmt(cd, 0) : '—') + ' °C</b></span>' +
+      '<i class="v3-psep">·</i>' +
+      '<span class="' + pkCls + '">Peak TST <b class="num">' + (pk ? fmt(pk.v, 0) + ' °C' : '—') + '</b></span>';
+  }
+
   function buildShell(){
     if($("#v3Bar")) return;
     var bar = document.createElement("header");
     bar.id = "v3Bar";
     bar.innerHTML =
-      '<div class="v3-brand">' + (logoSrc() ? '<img src="' + esc(logoSrc()) + '" alt="IndianOil">' : '<span class="v3-logo">IOC</span>') +
-        '<div><b>' + APP + '</b><span>' + APP_SUB + '</span></div></div>' +
-      '<span class="v3-sp"></span>' +
-      '<span class="v3-tag" id="v3AdmTag">ADMIN CONSOLE</span>' +
-      '<span class="v3-chip num" id="v3Shift"></span>' +
-      '<button type="button" class="v3-chip v3-live" id="v3Live" title="Refresh data"><i></i><span>Connecting…</span></button>' +
-      '<span class="v3-sp"></span>' +
-      '<button type="button" class="v3-ib" id="v3Bell" title="Alarms">' + svgBell() + '<span class="v3-badge" id="v3BellN">0</span></button>' +
-      '<div class="v3-um"><button type="button" class="v3-ib v3-user" id="v3UserBtn"><span id="v3UserTxt">—</span> ▾</button><div class="v3-menu" id="v3Menu"></div></div>';
+      '<div class="v3-topband">' +
+        '<span class="v3-corp"><b>Indian Oil Corporation Limited</b> · Gujarat Refinery · Unit 2041</span>' +
+        '<span class="v3-tag" id="v3AdmTag">ADMIN CONSOLE</span>' +
+        '<span class="v3-sp"></span>' +
+        '<span class="v3-tb-shift num" id="v3Shift"></span>' +
+        '<button type="button" class="v3-tb-live v3-live" id="v3Live" title="Refresh data"><i></i><span>Connecting…</span></button>' +
+      '</div>' +
+      '<div class="v3-mainbar">' +
+        '<div class="v3-brand">' + (logoSrc() ? '<img src="' + esc(logoSrc()) + '" alt="IndianOil">' : '<span class="v3-logo">IOC</span>') +
+          '<div class="v3-btxt"><div class="v3-btitle">HGU-3 <em>REFORMER</em></div><div class="v3-bsub">' + APP_SUB + '</div></div>' +
+        '</div>' +
+        '<div class="v3-ref-art" aria-hidden="true">' + svgReformer() + '</div>' +
+        '<span class="v3-sp"></span>' +
+        '<div class="v3-pulse" id="v3Pulse"></div>' +
+        '<button type="button" class="v3-ib" id="v3Bell" title="Alarms">' + svgBell() + '<span class="v3-badge" id="v3BellN">0</span></button>' +
+        '<div class="v3-um"><button type="button" class="v3-ib v3-user" id="v3UserBtn"><span id="v3UserTxt">—</span> ▾</button><div class="v3-menu" id="v3Menu"></div></div>' +
+      '</div>';
     body.insertBefore(bar, body.firstChild);
 
     var rail = document.createElement("nav");
@@ -700,6 +763,7 @@
     var u = $("#v3UserTxt");
     if(u) u.textContent = isAdmin() ? "Admin " + (($("#operatorEmpId") || {}).textContent || "").replace(/^EMP-/, "") : (($("#operatorEmpId") || {}).textContent || "Operator");
     syncAlarmCount();
+    updateHeaderPulse();
     if(state.page === "log") syncActBar();
     if(isAdmin()){
       var rem = Math.max(0, Math.ceil((IDLE_MIN * 60000 - (Date.now() - lastActivity)) / 60000));
