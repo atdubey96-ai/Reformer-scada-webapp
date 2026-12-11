@@ -1,0 +1,478 @@
+/* ==========================================================================
+   IndianOil HGU-3 Reformer SCADA — V2 Minimalist Overhaul Layer (ui-system.css)
+   Built cleanly AROUND the existing setup:
+   - Zero impact on <=900px mobile-v2.js shell
+   - Zero impact on 3D Reformer Cuboids iframes
+   - Strict separation between Operator Operations Portal & Dedicated Admin Console
+   ========================================================================== */
+
+:root {
+  --v2-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --v2-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --v2-accent: #ea580c;
+  --v2-accent-soft: rgba(234, 88, 12, 0.10);
+  --v2-navy: #0f2744;
+  --v2-surface: #ffffff;
+  --v2-canvas: #f4f6f9;
+  --v2-border: #e2e8f0;
+  --v2-text: #0f172a;
+  --v2-muted: #64748b;
+  --v2-ok: #059669;
+  --v2-warn: #d97706;
+  --v2-bad: #dc2626;
+  --v2-radius: 12px;
+  --v2-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --v2-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+body[data-v2-shell="1"]:not(.light-theme) {
+  --v2-surface: #111c30;
+  --v2-canvas: #09101d;
+  --v2-border: rgba(148, 163, 184, 0.16);
+  --v2-text: #f1f5f9;
+  --v2-muted: #94a3b8;
+  --v2-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --v2-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Desktop Scope Only (Keep <=900px Mobile Shell 100% Untouched) ---------- */
+@media (min-width: 901px) {
+  body[data-v2-shell="1"] {
+    font-family: var(--v2-font-sans);
+    background: var(--v2-canvas) !important;
+    color: var(--v2-text);
+  }
+
+  /* Tabular numerals across all KPI, table, and advisor numbers */
+  body[data-v2-shell="1"] .au-tile b,
+  body[data-v2-shell="1"] .au-lg-t b,
+  body[data-v2-shell="1"] .au-goals td,
+  body[data-v2-shell="1"] .cuboid-twin-live-summary,
+  body[data-v2-shell="1"] table td,
+  body[data-v2-shell="1"] input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Clean minimalist header refinement */
+  body[data-v2-shell="1"] .app-header {
+    background: var(--v2-surface) !important;
+    border-bottom: 1px solid var(--v2-border) !important;
+    box-shadow: var(--v2-shadow-sm) !important;
+    padding: 8px 20px !important;
+  }
+
+  body[data-v2-shell="1"] #syncDebugChip {
+    display: none !important;
+  }
+
+  /* Clean V2 header utility pills (Shift Brief, TV Mode, Preview badge) */
+  .v2-hd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--v2-border);
+    background: var(--v2-surface);
+    color: var(--v2-text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    white-space: nowrap;
+  }
+  .v2-hd-pill:hover {
+    border-color: var(--v2-accent);
+    background: var(--v2-accent-soft);
+  }
+  .v2-hd-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: var(--v2-accent-soft);
+    color: var(--v2-accent);
+    border: 1px solid rgba(234, 88, 12, 0.25);
+    text-decoration: none;
+  }
+
+  /* Pinned Management / Admin Plant Directive Banner (Operator View) */
+  #v2DirectiveBanner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px 18px 2px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    border: 1px solid rgba(37, 99, 235, 0.25);
+    background: rgba(37, 99, 235, 0.07);
+    color: var(--v2-text);
+  }
+  #v2DirectiveBanner.is-visible { display: flex; }
+  #v2DirectiveBanner.sev-caution {
+    border-color: rgba(217, 119, 6, 0.35);
+    background: rgba(245, 158, 11, 0.10);
+  }
+  #v2DirectiveBanner.sev-mandatory {
+    border-color: rgba(220, 38, 38, 0.35);
+    background: rgba(239, 68, 68, 0.10);
+  }
+  .v2-dir-tag {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 6px;
+    margin-right: 8px;
+    background: rgba(15, 39, 68, 0.12);
+    color: var(--v2-text);
+  }
+  #v2DirectiveBanner.sev-caution .v2-dir-tag { background: rgba(217, 119, 6, 0.20); color: #b45309; }
+  #v2DirectiveBanner.sev-mandatory .v2-dir-tag { background: rgba(220, 38, 38, 0.20); color: #b91c1c; }
+  .v2-dir-meta { font-size: 11px; color: var(--v2-muted); white-space: nowrap; }
+
+  /* Offline / Degraded Network Strip */
+  #v2OfflineBar {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background: #fef3c7;
+    color: #92400e;
+    border-bottom: 1px solid #f59e0b;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  #v2OfflineBar.is-offline { display: flex; }
+
+  /* Operator Mode Decluttering: Remove Duplicated Widgets from Dashboard
+     (Each keeps its single clean home in Burners / Cleaning / TST Data / Performance) */
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-burner-analytics-panel,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-saved-entries-panel,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-burner-history-panel,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #stack-cleaning-summary-panel,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #tube-life-inputs,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #auraReformerWidget .au-more,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #refdash-tabbtn-composition,
+  body[data-v2-shell="1"]:not(.v2-admin-console-active) #refdash-comp-save-btn {
+    display: none !important;
+  }
+
+  /* Crisp card consistency across Operator screens */
+  body[data-v2-shell="1"] #auraReformerWidget,
+  body[data-v2-shell="1"] #tube-life-card,
+  body[data-v2-shell="1"] .refdash-panel,
+  body[data-v2-shell="1"] .td-card,
+  body[data-v2-shell="1"] .jobsdash-shell {
+    border-radius: var(--v2-radius) !important;
+    border-color: var(--v2-border) !important;
+    box-shadow: var(--v2-shadow-sm) !important;
+  }
+
+  /* Subtle floating bottom tab bar refinement */
+  body[data-v2-shell="1"] .bottom-tab-bar {
+    box-shadow: var(--v2-shadow-md) !important;
+    border: 1px solid var(--v2-border) !important;
+  }
+
+  /* Highlight pulse when deep-linking an AI burner move into Burners tab */
+  @keyframes v2PulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.75); }
+    70% { box-shadow: 0 0 0 12px rgba(234, 88, 12, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0); }
+  }
+  .v2-burner-highlight {
+    outline: 2.5px solid #ea580c !important;
+    animation: v2PulseRing 1.3s ease-out 3;
+    border-radius: 8px;
+  }
+
+  /* Clickable AI move chip styling */
+  .v2-move-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--v2-accent-soft);
+    color: var(--v2-accent);
+    font-weight: 700;
+    font-size: 11.5px;
+    cursor: pointer;
+    border: 1px solid rgba(234, 88, 12, 0.25);
+    margin: 0 3px 2px 0;
+  }
+  .v2-move-link:hover { background: rgba(234, 88, 12, 0.18); }
+
+  /* ---------- Control-Room Fullscreen TV Mode ---------- */
+  body[data-v2-shell="1"].v2-tv-mode .bottom-tab-bar,
+  body[data-v2-shell="1"].v2-tv-mode #auraReformerWidget,
+  body[data-v2-shell="1"].v2-tv-mode #tube-life-card,
+  body[data-v2-shell="1"].v2-tv-mode #stack-ai-card,
+  body[data-v2-shell="1"].v2-tv-mode #tubeLifeUsage {
+    display: none !important;
+  }
+  #v2TvExitBtn {
+    display: none;
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 9999;
+    padding: 9px 15px;
+    border-radius: 999px;
+    background: #0f2744;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  body[data-v2-shell="1"].v2-tv-mode #v2TvExitBtn { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ---------- Dedicated Admin Engineering Console (Strict Role Separation) ---------- */
+  body[data-v2-shell="1"].v2-admin-console-active .tab-panels,
+  body[data-v2-shell="1"].v2-admin-console-active .bottom-tab-bar,
+  body[data-v2-shell="1"].v2-admin-console-active #v2DirectiveBanner,
+  body[data-v2-shell="1"].v2-admin-console-active #v2ShiftBriefBtn,
+  body[data-v2-shell="1"].v2-admin-console-active #v2TvModeBtn {
+    display: none !important;
+  }
+
+  #v2AdminConsole {
+    display: none;
+    min-height: calc(100vh - 68px);
+    background: var(--v2-canvas);
+    color: var(--v2-text);
+  }
+  body[data-v2-shell="1"].v2-admin-console-active #v2AdminConsole {
+    display: grid;
+    grid-template-columns: 248px 1fr;
+    gap: 0;
+  }
+
+  .v2-adm-nav {
+    background: var(--v2-surface);
+    border-right: 1px solid var(--v2-border);
+    padding: 18px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .v2-adm-nav-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--v2-muted);
+    padding: 4px 10px 10px;
+  }
+  .v2-adm-nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--v2-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .v2-adm-nav-btn:hover {
+    background: var(--v2-accent-soft);
+  }
+  .v2-adm-nav-btn.is-active {
+    background: var(--v2-accent-soft);
+    border-color: rgba(234, 88, 12, 0.30);
+    color: var(--v2-accent);
+    font-weight: 700;
+  }
+  .v2-adm-nav-foot {
+    margin-top: auto;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--v2-border);
+    font-size: 11.5px;
+    color: var(--v2-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .v2-adm-main {
+    padding: 20px 26px 40px;
+    max-width: 1380px;
+    width: 100%;
+  }
+  .v2-adm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--v2-border);
+  }
+  .v2-adm-head h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--v2-text);
+  }
+  .v2-adm-head p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--v2-muted);
+  }
+  .v2-adm-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .v2-adm-pane { display: none; }
+  .v2-adm-pane.is-active { display: block; }
+
+  .v2-adm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: 16px;
+  }
+  .v2-adm-card {
+    background: var(--v2-surface);
+    border: 1px solid var(--v2-border);
+    border-radius: var(--v2-radius);
+    padding: 16px 18px;
+    box-shadow: var(--v2-shadow-sm);
+  }
+  .v2-adm-card-full { grid-column: 1 / -1; }
+  .v2-adm-card h3 {
+    margin: 0 0 4px;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--v2-text);
+  }
+  .v2-adm-card-sub {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--v2-muted);
+  }
+
+  /* Ensure relocated live widgets display cleanly inside Admin Console */
+  #v2AdminConsole details.au-more,
+  #v2AdminConsole details#tube-life-inputs {
+    display: block !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #v2AdminConsole #refdash-pane-composition {
+    display: block !important;
+  }
+  #v2AdminConsole #burner-backdate-bar,
+  #v2AdminConsole #td-plant-admin-monitor,
+  #v2AdminConsole #refdash-admin-monitor,
+  #v2AdminConsole #refdash-admin-calc-section {
+    display: block !important;
+  }
+
+  /* Admin Directive Form Controls */
+  .v2-form-row { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .v2-form-row label { font-size: 11.5px; font-weight: 700; color: var(--v2-muted); }
+  .v2-form-row input,
+  .v2-form-row select,
+  .v2-form-row textarea {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--v2-border);
+    background: var(--v2-canvas);
+    color: var(--v2-text);
+    font-family: var(--v2-font-sans);
+    font-size: 13px;
+  }
+  .v2-btn-primary {
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: none;
+    background: var(--v2-accent);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .v2-btn-primary:hover { filter: brightness(0.94); }
+  .v2-btn-ghost {
+    padding: 8px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--v2-border);
+    background: var(--v2-surface);
+    color: var(--v2-text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .v2-btn-ghost:hover { border-color: var(--v2-accent); color: var(--v2-accent); }
+
+  /* Read-Only Preview Banner when Admin previews Operator View */
+  #v2PreviewBanner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 18px;
+    background: #0f2744;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  body[data-v2-shell="1"].v2-admin-preview-op #v2PreviewBanner { display: flex; }
+}
+
+/* ---------- 1-Click Printable Shift Handover Brief ---------- */
+#v2PrintSheet { display: none; }
+@media print {
+  body[data-v2-shell="1"] > *:not(#v2PrintSheet) { display: none !important; }
+  #v2PrintSheet {
+    display: block !important;
+    font-family: "Inter", Arial, sans-serif;
+    color: #0f172a;
+    padding: 12px;
+  }
+  .v2-pr-head {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 2px solid #0f2744;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+  .v2-pr-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .v2-pr-kpi {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 7px 9px;
+  }
+  .v2-pr-kpi span { display: block; font-size: 10px; color: #475569; text-transform: uppercase; }
+  .v2-pr-kpi b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .v2-pr-sec { margin-bottom: 10px; page-break-inside: avoid; }
+  .v2-pr-sec h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; color: #0f2744; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
+  .v2-pr-sec p, .v2-pr-sec li { font-size: 11px; margin: 2px 0; line-height: 1.4; }
+}
