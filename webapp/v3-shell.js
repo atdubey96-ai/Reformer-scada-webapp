@@ -504,7 +504,7 @@
       : '<p class="v3-mu">' + esc((($("#stack-adjustment-list") || {}).textContent || "No moves yet. The advisor runs every 15 minutes.").replace(/\s+/g, " ").trim()) + '</p>';
     var tl = $$("#tluMain .tlu-t > div");
     var tval = function(i){ var d = tl[i]; return d ? { b:((d.querySelector("b") || {}).textContent || "—").replace(/\s*used$/i, ""), i:(d.querySelector("i") || {}).textContent || "" } : { b:"—", i:"" }; };
-    var t0 = tval(0), t2 = tval(2);
+    var t0 = tval(0), t1 = tval(1);
     var savedAt = sv && sv.dt ? String(sv.dt).replace("T", " ") : "";
     var si = shiftInfo();
     var thisShift = sv && sv.shift === si.name && String(sv.dt).slice(0, 10) === new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000 - (si.name === "Night" && new Date().getHours() < 6 ? 86400000 : 0)).toISOString().slice(0, 10);
@@ -514,8 +514,8 @@
     el.innerHTML =
       '<div class="v3-card"><div class="v3-ch"><h3>Shift actions</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-advisor">Open advisor →</button></div>' + acts + '</div>' +
       '<div class="v3-card"><div class="v3-ch"><h3>Tube life</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-tube">Details →</button></div>' +
-        '<div class="v3-two"><div><div class="v3-mu s">Worst tube used</div><div class="num big">' + esc(t0.b) + '</div><div class="v3-mu s">' + esc(t0.i) + '</div></div>' +
-        '<div><div class="v3-mu s">Years left (worst)</div><div class="num big">' + esc(t2.b) + '</div><div class="v3-mu s">' + esc(t2.i) + '</div></div></div></div>' +
+        '<div class="v3-two"><div><div class="v3-mu s">Worst burn rate</div><div class="num big">' + esc(t0.b) + '</div><div class="v3-mu s">' + esc(t0.i) + '</div></div>' +
+        '<div><div class="v3-mu s">Design life used</div><div class="num big">' + esc(t1.b) + '</div><div class="v3-mu s">' + esc(t1.i) + '</div></div></div></div>' +
       '<div class="v3-card"><div class="v3-ch"><h3>This shift</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-log">Open shift log →</button></div>' +
         '<table class="v3-t"><tr><td>TST survey</td><td class="r">' + (thisShift ? '<span class="v3-pill v3-ok">Saved ' + esc(savedAt.slice(11, 16)) + '</span>' : '<span class="v3-pill v3-w">Not saved yet</span>') + '</td></tr>' +
         '<tr><td>Burner state</td><td class="r">' + (burnerDirty ? '<span class="v3-pill v3-w">Changes not saved</span>' : '<span class="v3-pill">No pending changes</span>') + '</td></tr>' +
