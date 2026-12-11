@@ -172,22 +172,36 @@
   /* Build numbered action cards from live v2.askMoves + Fuel/COT + O2 */
   function buildActions(D){
     var v2 = D.v2, lim = D.lim, moves = Array.isArray(v2.askMoves) ? v2.askMoves : [];
+    var rawMoves = (D.fo && D.fo.plans && D.fo.plans[D.fo.bestIdx || 0] && D.fo.plans[D.fo.bestIdx || 0].p && D.fo.plans[D.fo.bestIdx || 0].p.moves) || [];
     var fuelName = { B:"Both", N:"NG", O:"Off-gas", C:"Closed" };
     var list = [], num = 1;
-    moves.forEach(function(m){
-      var isCut = m.cat === "cut";
-      var f0 = fuelName[m.s] || m.s || "", f1 = fuelName[m.sTo] || m.sTo || "";
-      var chg = (m.sTo && m.sTo !== m.s) ? (f0 + " → " + f1) : (f0 + " " + (m.from != null ? m.from + "% → " + m.to + "%" : ""));
-      if(m.to === 0) chg += " (off)";
+    moves.forEach(function(m, idx){
+      var rm = rawMoves[idx] || {};
+      var s0 = m.s0 || rm.s || m.s || "";
+      var s1 = m.s || rm.sTo || s0;
+      var o0 = isNum(m.o0) ? Number(m.o0) : (isNum(rm.from) ? Number(rm.from) : (isNum(m.from) ? Number(m.from) : null));
+      var o1 = isNum(m.open) ? Number(m.open) : (isNum(rm.to) ? Number(rm.to) : (isNum(m.to) ? Number(m.to) : null));
+      var isCut = rm.cat ? (rm.cat === "cut") : ((s0 === "B" && s1 !== "B") || (o0 !== null && o1 !== null && o1 < o0));
+      var f0 = fuelName[s0] || s0, f1 = fuelName[s1] || s1;
+      var chg = "";
+      if(s0 && s1 && s0 !== s1){
+        chg = f0 + " → " + f1;
+        if(o0 !== null && o1 !== null && o0 !== o1) chg += " (" + o0 + "% → " + o1 + "%)";
+      } else if(o0 !== null && o1 !== null){
+        chg = f1 + " " + o0 + "% → " + o1 + "%" + (o1 === 0 ? " (off)" : "");
+      } else {
+        chg = f1;
+      }
       var phLbl = (m.w || "") + " R" + m.r + " B" + m.b;
+      var dT = isNum(rm.dT) ? Number(rm.dT) : (isNum(m.dT) ? Number(m.dT) : NaN);
       var code = isCut ? ((v2.peak0 >= lim) ? "TST-HARD" : "TST-WATCH") : "HEAT-KEEP";
       var side = isCut ? ["LIFE"] : ["FUEL-ONE"];
-      var effTxt = isCut ? (isNum(m.dT) ? "−" + f(Math.abs(m.dT), 0) + " °C" : "Cut heat") : (isNum(m.dT) ? "+" + f(Math.abs(m.dT), 0) + " °C" : "Balance");
+      var effTxt = isCut ? (isFinite(dT) ? "−" + f(Math.abs(dT), 0) + " °C" : "Cut heat") : (isFinite(dT) ? "+" + f(Math.abs(dT), 0) + " °C" : "Add heat");
       var why = isCut
         ? "Hot zone facing " + phLbl + " is pushing peak TST (" + f(v2.peak0, 0) + " °C, " + f(burnRate(v2.peak0), 2) + " h/h). Stepping this burner down relieves local tube skin temperature."
         : "Cooler tube zone takes up heat removed by hot-zone cuts so total reformer duty and HGU load remain balanced.";
       list.push({
-        id: "m-" + (m.k || (m.w + m.r + m.b)),
+        id: "m-" + (m.w + "" + m.r + "-" + m.b),
         n: num++, hold: false,
         title: "Wall " + m.w + " · Row " + m.r + " · Burner " + m.b + " — " + chg,
         eff: effTxt, effSub: isCut ? "Hot tube relief" : "Cool zone balance",
@@ -589,15 +603,22 @@
     var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
     var Y = function(v){ return H - B - (v - lo) / Math.max(1, hi - lo) * (H - Tm - B); };
     var line = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + Y(p[key]).toFixed(1); }).join(" "); };
+    var yO = pts.length ? (Y(pts[pts.length - 1].o) + 4) : 20;
+    var yA = pts.length ? (Y(pts[pts.length - 1].a) + 4) : 40;
+    var yR = pts.length ? (Y(pts[pts.length - 1].r) + 4) : 60;
+    /* Prevent right-edge SVG label overlap when Achieved and Real are close */
+    var lbls = [{ k:"o", y:yO, t:"Offered", c:"#64748b", w:"500" }, { k:"a", y:yA, t:"Achieved", c:"#15803d", w:"600" }, { k:"r", y:yR, t:"Real", c:"#f37021", w:"600" }];
+    lbls.sort(function(a, b){ return a.y - b.y; });
+    for(var li = 1; li < lbls.length; li++){
+      if(lbls[li].y - lbls[li - 1].y < 14) lbls[li].y = lbls[li - 1].y + 14;
+    }
     var svg = pts.length >= 2 ? (
       '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px">' +
         '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="rgba(148,163,184,.28)"/>' +
         '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + line("o") + '"/>' +
         '<polyline fill="none" stroke="#15803d" stroke-width="2.2" points="' + line("a") + '"/>' +
         '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + line("r") + '"/>' +
-        '<text x="' + (W - R + 6) + '" y="' + (Y(pts[pts.length - 1].o) + 4).toFixed(1) + '" font-size="10.5" fill="#64748b">Offered</text>' +
-        '<text x="' + (W - R + 6) + '" y="' + (Y(pts[pts.length - 1].a) + 4).toFixed(1) + '" font-size="10.5" fill="#15803d" font-weight="600">Achieved</text>' +
-        '<text x="' + (W - R + 6) + '" y="' + (Y(pts[pts.length - 1].r) + 4).toFixed(1) + '" font-size="10.5" fill="#f37021" font-weight="600">Real</text>' +
+        lbls.map(function(lb){ return '<text x="' + (W - R + 6) + '" y="' + Math.min(H - 18, Math.max(12, lb.y)).toFixed(1) + '" font-size="10.5" fill="' + lb.c + '" font-weight="' + lb.w + '">' + lb.t + '</text>'; }).join("") +
         '<text x="' + L + '" y="' + (H - 6) + '" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[0].dt).slice(0, 6)) + '</text>' +
         '<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[pts.length - 1].dt).slice(0, 6)) + '</text>' +
       '</svg>'
