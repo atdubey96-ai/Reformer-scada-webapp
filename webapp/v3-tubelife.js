@@ -134,133 +134,212 @@
   function drawPair(){
     var box = document.getElementById("tluPair"); if(!box || !LAST) return;
     var R = LAST, H = R.hist, uH = R.usedH, dh = R.dh;
+    if(!H || !H.length) return;
     var zis = (FIL.ch === "AB" ? [0, 1] : [2, 3]).filter(function(zi){ return FIL.lv === "both" || (FIL.lv === "bot" ? zi % 2 === 0 : zi % 2 === 1); });
     var ks = []; zis.forEach(function(zi){ for(var i = 0; i < 15; i++) if(!FIL.ph || FIL.ph === i + 1) ks.push(zi * 15 + i); });
     var hot = ks.slice().sort(function(a, b){ return uH[b] - uH[a]; }).slice(0, 3);
-    var cols = ["#ef4444","#f97316","#8b5cf6"];
-    var W = 540, Hh = 240, Lm = 58, Rm = 14, Tm = 14, Bm = 32, t0 = R.START, t1 = H[H.length - 1].t;
-    var X = function(t){ return Lm + (t - t0) / Math.max(1, t1 - t0) * (W - Lm - Rm); };
-    var xTickTs = [0, 0.25, 0.5, 0.75, 1].map(function(q){ return t0 + q * (t1 - t0); });
-    window.__v3TluHoverCfg = { H:H, hot:hot, cols:cols, W:W, Hh:Hh, L:Lm, R:Rm, Tm:Tm, B:Bm, t0:t0, t1:t1, lim:R.lim, charts:{} };
+    var cols = ["#EF4444", "#F97316", "#7C3AED"];
+    var fills = ["rgba(239,68,68,0.08)", "rgba(249,115,22,0.06)", "rgba(124,58,237,0.06)"];
 
-    function svg(isBurn){
-      var key = isBurn ? "burn" : "cum";
-      var vals = [];
-      ks.forEach(function(k){ H.forEach(function(p){ vals.push(isBurn ? p.br[k] : p.uH[k]); }); });
-      if(!isBurn) vals.push(R.elapsedH);
-      vals = vals.filter(isFinite);
-      var lo = 0;
-      var hi = isBurn ? Math.max(1.2, Math.max.apply(null, vals) * 1.12) : Math.max(10, Math.max.apply(null, vals) * 1.1);
-      var Y = function(v){ return Hh - Bm - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - Tm - Bm); };
-      window.__v3TluHoverCfg.charts[key] = { lo:lo, hi:hi, isBurn:isBurn };
-      var out = '<div class="v3a-chart-in"><svg id="tluSvg_' + key + '" viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:' + Hh + 'px;display:block">';
-      [0, 0.25, 0.5, 0.75, 1].forEach(function(q){
-        var v = lo + q * (hi - lo), y = Y(v).toFixed(1);
-        out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.2)" stroke-dasharray="' + (q === 0 ? "" : "3 3") + '"/>'
-          + '<line x1="' + (Lm - 4) + '" x2="' + Lm + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>'
-          + '<text x="' + (Lm - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" class="tlu-ax">' + (isBurn ? f(v, 2) : f(v, 0) + ' h') + '</text>';
-      });
-      out += '<line x1="' + Lm + '" x2="' + Lm + '" y1="' + Tm + '" y2="' + (Hh - Bm) + '" stroke="rgba(148,163,184,.45)"/>'
-        + '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + (Hh - Bm) + '" y2="' + (Hh - Bm) + '" stroke="rgba(148,163,184,.45)"/>';
-      xTickTs.forEach(function(ts, idx){
-        var x = X(ts).toFixed(1);
-        out += '<line x1="' + x + '" x2="' + x + '" y1="' + (Hh - Bm) + '" y2="' + (Hh - Bm + 4) + '" stroke="rgba(148,163,184,.55)"/>'
-          + '<text x="' + x + '" y="' + (Hh - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === 4 ? "end" : "middle") + '" class="tlu-ax">' + esc(fmtDateShort(ts)) + '</text>';
-      });
-      if(isBurn){
-        /* 1.00 hr/hr Licensor Limit (970 °C) */
-        out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
-          + '<text x="' + (W - Rm - 2) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
-        if(hi >= 0.45){
-          out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
-        }
-      } else {
-        /* 1:1 Licensor Pace reference line (1.00 design-hr per operating hr) */
-        var refPts = [X(t0).toFixed(1) + "," + Y(0).toFixed(1)].concat(H.map(function(p){ return X(p.t).toFixed(1) + "," + Y(p.elH).toFixed(1); }));
-        out += '<polyline fill="none" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3" points="' + refPts.join(" ") + '"/>'
-          + '<text x="' + (W - Rm - 2) + '" y="' + Math.max(14, Y(R.elapsedH) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1:1 pace (' + f(R.elapsedH, 0) + ' h)</text>';
-      }
-      var order = ks.filter(function(k){ return hot.indexOf(k) < 0; }).concat(hot.slice().reverse());
-      order.forEach(function(k){
-        var hi3 = hot.indexOf(k), c = hi3 >= 0 ? cols[hi3] : "rgba(148,163,184,.42)", w = hi3 >= 0 || ks.length === 1 ? 2.2 : 1.0, pts = [];
-        if(isBurn){
-          H.forEach(function(p){
-            if(isFinite(p.br[k])){
-              pts.push(X(p.t0).toFixed(1) + "," + Y(p.br[k]).toFixed(1));
-              pts.push(X(p.t).toFixed(1) + "," + Y(p.br[k]).toFixed(1));
-            }
-          });
-        } else {
-          pts.push(X(t0).toFixed(1) + "," + Y(0).toFixed(1));
-          H.forEach(function(p){ pts.push(X(p.t).toFixed(1) + "," + Y(p.uH[k]).toFixed(1)); });
-        }
-        out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"/>';
-      });
-      out += '<line id="tluXh_' + key + '" x1="0" x2="0" y1="' + Tm + '" y2="' + (Hh - Bm) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>'
-        + hot.map(function(_, j){ return '<circle id="tluDot_' + key + '_' + j + '" r="3.8" fill="' + cols[j] + '" stroke="#fff" stroke-width="1.4" style="display:none"/>'; }).join("")
-        + '<rect id="tluHit_' + key + '" x="' + Lm + '" y="' + Tm + '" width="' + (W - Lm - Rm) + '" height="' + (Hh - Tm - Bm) + '" fill="transparent" style="cursor:crosshair"/>'
-        + '</svg><div id="tluTip_' + key + '" class="v3a-tip" style="display:none"></div></div>';
-      return out;
-    }
-
-    var leg = hot.map(function(k, j){
-      return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' · ' + f(R.brNow[k], 2) + ' hr/hr (' + f(uH[k], 0) + ' h used)</span>';
-    }).join("") + '<span><i style="background:#ef4444"></i>1.00 hr/hr (' + R.lim + ' °C limit)</span><span><i style="background:#f59e0b"></i>0.30 hr/hr (950 °C watch)</span>' + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes</span>' : '');
     box.innerHTML =
       '<div class="tlu-g">' +
-        '<div><div class="tlu-s">Cumulative design hours used vs 1:1 licensor pace (of 100,000 h)</div>' + svg(false) + '</div>' +
-        '<div><div class="tlu-s">Tube life burn rate per operating hour (hr / hr)</div>' + svg(true) + '</div>' +
-      '</div><div class="tlu-lg">' + leg + '</div>';
-    bindTluHover("cum");
-    bindTluHover("burn");
-  }
+        '<div class="v3a-cjs-card"><div class="tlu-s">Cumulative design hours used vs 1:1 licensor pace (of ' + f(dh, 0) + ' h)</div><div class="v3a-cjs-wrap" style="height:290px"><canvas id="tluCumCanvas"></canvas></div></div>' +
+        '<div class="v3a-cjs-card"><div class="tlu-s">Tube life burn rate per operating hour (hr / hr)</div><div class="v3a-cjs-wrap" style="height:290px"><canvas id="tluBurnCanvas"></canvas></div></div>' +
+      '</div>';
 
-  function bindTluHover(key){
-    var cfg = window.__v3TluHoverCfg;
-    if(!cfg || !cfg.charts[key]) return;
-    var ch = cfg.charts[key], H = cfg.H;
-    var svg = document.getElementById("tluSvg_" + key), hit = document.getElementById("tluHit_" + key);
-    var xh = document.getElementById("tluXh_" + key), tip = document.getElementById("tluTip_" + key);
-    if(!svg || !hit || !xh || !tip || !H.length) return;
-    var X = function(t){ return cfg.L + (t - cfg.t0) / Math.max(1, cfg.t1 - cfg.t0) * (cfg.W - cfg.L - cfg.R); };
-    var Y = function(v){ return cfg.Hh - cfg.B - (v - ch.lo) / Math.max(1e-9, ch.hi - ch.lo) * (cfg.Hh - cfg.Tm - cfg.B); };
-    hit.addEventListener("mousemove", function(ev){
-      var rc = svg.getBoundingClientRect();
-      var sx = (ev.clientX - rc.left) * (cfg.W / Math.max(1, rc.width));
-      var frac = Math.max(0, Math.min(1, (sx - cfg.L) / Math.max(1, cfg.W - cfg.L - cfg.R)));
-      var tHover = cfg.t0 + frac * (cfg.t1 - cfg.t0);
-      var best = H[0], bestD = Infinity;
-      for(var i = 0; i < H.length; i++){
-        var d = Math.abs(H[i].t - tHover);
-        if(d < bestD){ bestD = d; best = H[i]; }
+    if(typeof window.Chart !== "function") return;
+    if(window.__tluCumInst){ try{ window.__tluCumInst.destroy(); }catch(e){} window.__tluCumInst = null; }
+    if(window.__tluBurnInst){ try{ window.__tluBurnInst.destroy(); }catch(e){} window.__tluBurnInst = null; }
+
+    var isDark = !document.body.classList.contains("light-theme");
+    var gridCol = isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.08)";
+    var txtCol = isDark ? "#94A3B8" : "#475569";
+
+    var labels = H.map(function(p){
+      var d = new Date(p.t);
+      return d.toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + " " + d.toTimeString().slice(0, 5);
+    });
+
+    /* Chart 1: Cumulative Design Hours Used vs 1:1 Licensor Pace */
+    var cumDatasets = [
+      {
+        label: "1:1 Licensor Pace (" + R.lim + " °C)",
+        data: H.map(function(p){ return Number(p.elH.toFixed(1)); }),
+        borderColor: "#DC2626",
+        borderDash: [6, 4],
+        borderWidth: 1.8,
+        fill: false,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0
       }
-      var px = X(best.t);
-      xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); xh.style.display = "";
-      var rows = "";
-      if(!ch.isBurn) rows += '<div><span>1:1 pace</span><b class="num">' + f(best.elH, 0) + ' h</b></div>';
-      cfg.hot.forEach(function(k, j){
-        var dot = document.getElementById("tluDot_" + key + "_" + j);
-        var val = ch.isBurn ? best.br[k] : best.uH[k];
-        if(dot && isFinite(val)){
-          dot.setAttribute("cx", px.toFixed(1));
-          dot.setAttribute("cy", Y(val).toFixed(1));
-          dot.style.display = "";
-        }
-        rows += '<div><span style="color:' + cfg.cols[j] + '">' + esc(lbl(k)) + '</span><b class="num">' +
-          (ch.isBurn ? (f(val, 2) + ' hr/hr (' + f(best.T[k], 0) + '°C)') : (f(val, 0) + ' h')) + '</b></div>';
+    ];
+    hot.forEach(function(k, j){
+      cumDatasets.push({
+        label: lbl(k) + " (" + f(uH[k], 0) + " h)",
+        data: H.map(function(p){ return Number((p.uH[k] || 0).toFixed(1)); }),
+        borderColor: cols[j],
+        backgroundColor: fills[j],
+        borderWidth: 2.3,
+        fill: j === 0,
+        pointRadius: 0,
+        pointHoverRadius: 4.5,
+        tension: 0.2
       });
-      var dObj = new Date(best.t);
-      var dtStr = dObj.toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + " " + dObj.toTimeString().slice(0, 5);
-      tip.innerHTML = '<div class="v3a-tip-h">' + esc(dtStr) + '</div>' + rows;
-      tip.style.display = "block";
-      var leftPct = px / cfg.W * 100;
-      tip.style.left = (leftPct > 55 ? Math.max(2, leftPct - 42) : (leftPct + 2)) + "%";
-      tip.style.top = "8px";
     });
-    hit.addEventListener("mouseleave", function(){
-      xh.style.display = "none"; tip.style.display = "none";
-      cfg.hot.forEach(function(_, j){ var d = document.getElementById("tluDot_" + key + "_" + j); if(d) d.style.display = "none"; });
+    if(ks.length > 3){
+      cumDatasets.push({
+        label: "Selection Median",
+        data: H.map(function(p){ return Number((med(ks.map(function(k){ return p.uH[k]; })) || 0).toFixed(1)); }),
+        borderColor: "#64748B",
+        borderDash: [3, 3],
+        borderWidth: 1.6,
+        fill: false,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.2
+      });
+    }
+
+    var cumCanvas = document.getElementById("tluCumCanvas");
+    if(cumCanvas){
+      window.__tluCumInst = new window.Chart(cumCanvas.getContext("2d"), {
+        type: "line",
+        data: { labels: labels, datasets: cumDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 220 },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              position: "bottom",
+              align: "start",
+              labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 12, color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11.5, weight:"600" } }
+            },
+            tooltip: {
+              backgroundColor: "rgba(15,23,42,0.95)",
+              titleColor: "#E2E8F0",
+              bodyColor: "#F8FAFC",
+              borderColor: "rgba(148,163,184,0.28)",
+              borderWidth: 1,
+              padding: 10,
+              callbacks: {
+                label: function(ctx){ return " " + ctx.dataset.label.replace(/\s*\(\d.*?\)/, "") + ": " + f(ctx.parsed.y, 0) + " h (" + f(ctx.parsed.y / dh * 100, 2) + "%)"; }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: txtCol, maxTicksLimit: 7, maxRotation: 0,
+                font: { family:"Inter, system-ui, sans-serif", size:11 },
+                callback: function(val){ var s = this.getLabelForValue(val); return s ? s.slice(0, 6) : ""; }
+              }
+            },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: "Design Hours Used (h)", color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11, weight:"600" } },
+              grid: { color: gridCol },
+              ticks: { color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11 }, callback: function(v){ return f(v, 0) + " h"; } }
+            }
+          }
+        }
+      });
+    }
+
+    /* Chart 2: Tube Life Burn Rate per Operating Hour (hr / hr) */
+    var burnDatasets = [
+      {
+        label: "1.00 hr/hr (" + R.lim + " °C Limit)",
+        data: H.map(function(){ return 1.0; }),
+        borderColor: "#DC2626",
+        borderDash: [6, 4],
+        borderWidth: 1.6,
+        fill: false,
+        pointRadius: 0,
+        pointHoverRadius: 0
+      },
+      {
+        label: "0.30 hr/hr (950 °C Watch)",
+        data: H.map(function(){ return 0.30; }),
+        borderColor: "#D97706",
+        borderDash: [4, 4],
+        borderWidth: 1.3,
+        fill: false,
+        pointRadius: 0,
+        pointHoverRadius: 0
+      }
+    ];
+    hot.forEach(function(k, j){
+      burnDatasets.push({
+        label: lbl(k) + " (" + f(R.brNow[k], 2) + " hr/hr)",
+        _phIdx: k,
+        data: H.map(function(p){ return isFinite(p.br[k]) ? Number(p.br[k].toFixed(3)) : null; }),
+        borderColor: cols[j],
+        backgroundColor: fills[j],
+        borderWidth: 2,
+        fill: false,
+        pointRadius: 0,
+        pointHoverRadius: 4.5,
+        tension: 0.18
+      });
     });
+
+    var burnCanvas = document.getElementById("tluBurnCanvas");
+    if(burnCanvas){
+      window.__tluBurnInst = new window.Chart(burnCanvas.getContext("2d"), {
+        type: "line",
+        data: { labels: labels, datasets: burnDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 220 },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              position: "bottom",
+              align: "start",
+              labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 12, color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11.5, weight:"600" } }
+            },
+            tooltip: {
+              backgroundColor: "rgba(15,23,42,0.95)",
+              titleColor: "#E2E8F0",
+              bodyColor: "#F8FAFC",
+              borderColor: "rgba(148,163,184,0.28)",
+              borderWidth: 1,
+              padding: 10,
+              filter: function(item){ return item.datasetIndex >= 2; },
+              callbacks: {
+                label: function(ctx){
+                  var k = ctx.dataset._phIdx, p = H[ctx.dataIndex];
+                  var tStr = (p && p.T && isFinite(p.T[k])) ? (" (" + f(p.T[k], 0) + " °C)") : "";
+                  return " " + lbl(k) + ": " + f(ctx.parsed.y, 2) + " hr/hr" + tStr;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                color: txtCol, maxTicksLimit: 7, maxRotation: 0,
+                font: { family:"Inter, system-ui, sans-serif", size:11 },
+                callback: function(val){ var s = this.getLabelForValue(val); return s ? s.slice(0, 6) : ""; }
+              }
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: 1.2,
+              title: { display: true, text: "Burn Rate (hr / hr)", color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11, weight:"600" } },
+              grid: { color: gridCol },
+              ticks: { color: txtCol, font: { family:"Inter, system-ui, sans-serif", size:11 }, callback: function(v){ return f(v, 2); } }
+            }
+          }
+        }
+      });
+    }
   }
 
   function renderV3TubeLife(){

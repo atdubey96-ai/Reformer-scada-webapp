@@ -698,75 +698,11 @@
     });
     var lostNum = Math.max(0, cOff - cAch);
 
-    /* Dual-Axis Cumulative SVG chart: Primary Left (Offered & Real) + Secondary Right (Achieved) */
-    var W = 920, H = 248, L = 74, R = 74, Tm = 26, B = 32;
-    function niceAxis(rawLo, rawHi){
-      var sp = Math.max(100, rawHi - rawLo);
-      var mg = Math.pow(10, Math.floor(Math.log(sp / 4) / Math.LN10));
-      var nm = (sp / 4) / mg;
-      var st = (nm <= 1 ? 1 : nm <= 2 ? 2 : nm <= 5 ? 5 : 10) * mg;
-      var lo0 = Math.floor(rawLo / st) * st, hi0 = Math.ceil(rawHi / st) * st;
-      if(hi0 <= lo0) hi0 = lo0 + st;
-      var tk = [];
-      for(var v = lo0; v <= hi0 + st * 0.01; v += st) tk.push(Math.round(v));
-      return { lo:lo0, hi:hi0, ticks:tk };
-    }
-    var primV = [0], secV = [0];
-    pts.forEach(function(p){ primV.push(p.o, p.r); secV.push(p.a); });
-    var axL = niceAxis(Math.min.apply(null, primV), Math.max(1000, Math.max.apply(null, primV)));
-    var axR = niceAxis(0, Math.max(1000, Math.max.apply(null, secV)));
-    var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
-    var YL = function(v){ return H - B - (v - axL.lo) / Math.max(1, axL.hi - axL.lo) * (H - Tm - B); };
-    var YR = function(v){ return H - B - (v - axR.lo) / Math.max(1, axR.hi - axR.lo) * (H - Tm - B); };
-    var lineL = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + YL(p[key]).toFixed(1); }).join(" "); };
-    var lineR = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + YR(p[key]).toFixed(1); }).join(" "); };
-    var xIdxs = pts.length <= 5 ? pts.map(function(_, i){ return i; }) : [0, 0.25, 0.5, 0.75, 1].map(function(q){ return Math.round(q * (pts.length - 1)); });
-    window.__v3AdvChartPts = { pts:pts, W:W, H:H, L:L, R:R, Tm:Tm, B:B, loL:axL.lo, hiL:axL.hi, loR:axR.lo, hiR:axR.hi };
-    var svg = pts.length >= 2 ? (
-      '<div class="v3a-chart-in">' +
-        '<svg id="v3AdvChartSvg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">' +
-          /* Top compact legend identifying Primary (Left) vs Secondary (Right) axes */
-          '<g font-size="10.8" font-weight="600">' +
-            '<line x1="' + L + '" x2="' + (L + 16) + '" y1="10" y2="10" stroke="#94a3b8" stroke-dasharray="4 3" stroke-width="2"/>' +
-            '<text x="' + (L + 21) + '" y="13.5" fill="#64748b">Offered (Left axis)</text>' +
-            '<line x1="' + (L + 148) + '" x2="' + (L + 164) + '" y1="10" y2="10" stroke="#f37021" stroke-width="2.2"/>' +
-            '<text x="' + (L + 169) + '" y="13.5" fill="#f37021">Real (Left axis)</text>' +
-            '<line x1="' + (W - R - 148) + '" x2="' + (W - R - 132) + '" y1="10" y2="10" stroke="#15803d" stroke-width="2.4"/>' +
-            '<text x="' + (W - R - 127) + '" y="13.5" fill="#15803d">Achieved (Right axis)</text>' +
-          '</g>' +
-          /* Primary Left Y-axis ticks & horizontal gridlines */
-          axL.ticks.map(function(v){
-            var y = YL(v).toFixed(1), isZero = Math.abs(v) < 1;
-            return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="' + (isZero ? "rgba(71,85,105,.5)" : "rgba(148,163,184,.22)") + '" stroke-width="' + (isZero ? "1.2" : "1") + '" stroke-dasharray="' + (isZero ? "" : "3 3") + '"/>' +
-              '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>' +
-              '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="' + (isZero ? "#334155" : "#64748b") + '" font-weight="' + (isZero ? "700" : "400") + '" class="num">' + (isZero ? "₹ 0" : esc(rsFmt(v))) + '</text>';
-          }).join("") +
-          /* Secondary Right Y-axis ticks (Achieved, green) */
-          axR.ticks.map(function(v){
-            var y = YR(v).toFixed(1);
-            return '<line x1="' + (W - R) + '" x2="' + (W - R + 4) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(21,128,61,.55)"/>' +
-              '<text x="' + (W - R + 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="start" font-size="10.5" fill="#15803d" font-weight="600" class="num">' + (v === 0 ? "₹ 0" : esc(rsFmt(v))) + '</text>';
-          }).join("") +
-          '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.45)"/>' +
-          '<line x1="' + (W - R) + '" x2="' + (W - R) + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(21,128,61,.45)"/>' +
-          '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.45)"/>' +
-          xIdxs.map(function(idx){
-            var x = X(idx).toFixed(1);
-            return '<line x1="' + x + '" x2="' + x + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" stroke="rgba(148,163,184,.55)"/>' +
-              '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle") + '" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[idx].dt).slice(0, 6)) + '</text>';
-          }).join("") +
-          '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + lineL("o") + '"/>' +
-          '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + lineL("r") + '"/>' +
-          '<polyline fill="none" stroke="#15803d" stroke-width="2.4" points="' + lineR("a") + '"/>' +
-          '<line id="v3AdvXhair" x1="0" x2="0" y1="' + Tm + '" y2="' + (H - B) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>' +
-          '<circle id="v3AdvDotO" r="3.8" fill="#64748b" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
-          '<circle id="v3AdvDotA" r="4.2" fill="#15803d" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
-          '<circle id="v3AdvDotR" r="4" fill="#f37021" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
-          '<rect id="v3AdvHit" x="' + L + '" y="' + Tm + '" width="' + (W - L - R) + '" height="' + (H - Tm - B) + '" fill="transparent" style="cursor:crosshair"/>' +
-        '</svg>' +
-        '<div id="v3AdvTip" class="v3a-tip" style="display:none"></div>' +
-      '</div>'
-    ) : '<div class="v3-mu s">Not enough shifts in selected range for cumulative chart.</div>';
+    /* Store series for Chart.js dual-axis study chart (mounted right after DOM insert) */
+    window.__v3AdvChartPts = { pts:pts };
+    var svg = pts.length >= 2
+      ? '<div class="v3a-cjs-wrap" style="height:295px"><canvas id="v3AdvChartCanvas"></canvas></div>'
+      : '<div class="v3-mu s">Not enough shifts in selected range for cumulative chart.</div>';
 
     var tblRows = filtered.slice(0, 120).map(function(r){
       var stCls = /running/i.test(r.verdict) ? "run" : /no tst|no dcs/i.test(r.verdict) ? "nr" : "ver";
@@ -922,34 +858,131 @@
   }
 
   function bindLedgerHover(){
-    var hit = $("#v3AdvHit"), svg = $("#v3AdvChartSvg"), tip = $("#v3AdvTip");
+    var canvas = $("#v3AdvChartCanvas");
     var cfg = window.__v3AdvChartPts;
-    if(!hit || !svg || !tip || !cfg || !cfg.pts || cfg.pts.length < 2) return;
-    var xh = $("#v3AdvXhair"), dO = $("#v3AdvDotO"), dA = $("#v3AdvDotA"), dR = $("#v3AdvDotR");
-    var X = function(i){ return cfg.L + (cfg.W - cfg.L - cfg.R) * i / Math.max(1, cfg.pts.length - 1); };
-    var YL = function(v){ return cfg.H - cfg.B - (v - cfg.loL) / Math.max(1, cfg.hiL - cfg.loL) * (cfg.H - cfg.Tm - cfg.B); };
-    var YR = function(v){ return cfg.H - cfg.B - (v - cfg.loR) / Math.max(1, cfg.hiR - cfg.loR) * (cfg.H - cfg.Tm - cfg.B); };
-    hit.addEventListener("mousemove", function(ev){
-      var rc = svg.getBoundingClientRect();
-      var sx = (ev.clientX - rc.left) * (cfg.W / Math.max(1, rc.width));
-      var frac = Math.max(0, Math.min(1, (sx - cfg.L) / Math.max(1, cfg.W - cfg.L - cfg.R)));
-      var idx = Math.round(frac * (cfg.pts.length - 1));
-      var p = cfg.pts[idx], px = X(idx);
-      xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); xh.style.display = "";
-      dO.setAttribute("cx", px.toFixed(1)); dO.setAttribute("cy", YL(p.o).toFixed(1)); dO.style.display = "";
-      dA.setAttribute("cx", px.toFixed(1)); dA.setAttribute("cy", YR(p.a).toFixed(1)); dA.style.display = "";
-      dR.setAttribute("cx", px.toFixed(1)); dR.setAttribute("cy", YL(p.r).toFixed(1)); dR.style.display = "";
-      tip.innerHTML = '<div class="v3a-tip-h">' + esc(fmtDt(p.dt)) + '</div>' +
-        '<div><span>Offered</span><b class="num">' + esc(rsFmt(p.o)) + '</b></div>' +
-        '<div><span style="color:#15803d">Achieved</span><b class="num" style="color:#15803d">' + esc(rsFmt(p.a)) + '</b></div>' +
-        '<div><span style="color:#f37021">Real</span><b class="num" style="color:#f37021">' + esc(rsFmt(p.r)) + '</b></div>';
-      tip.style.display = "block";
-      var leftPct = px / cfg.W * 100;
-      tip.style.left = (leftPct > 68 ? (leftPct - 24) : (leftPct + 2)) + "%";
-      tip.style.top = "10px";
-    });
-    hit.addEventListener("mouseleave", function(){
-      xh.style.display = dO.style.display = dA.style.display = dR.style.display = tip.style.display = "none";
+    if(!canvas || !cfg || !cfg.pts || cfg.pts.length < 2 || typeof window.Chart !== "function") return;
+    if(window.__v3AdvChartInst){ try{ window.__v3AdvChartInst.destroy(); }catch(e){} window.__v3AdvChartInst = null; }
+    var pts = cfg.pts;
+    var isDark = !document.body.classList.contains("light-theme");
+    var gridCol = isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.08)";
+    var zeroCol = isDark ? "rgba(226,232,240,0.42)" : "rgba(15,23,42,0.35)";
+    var txtCol = isDark ? "#94A3B8" : "#475569";
+    var labels = pts.map(function(p){ return fmtDt(p.dt); });
+    window.__v3AdvChartInst = new window.Chart(canvas.getContext("2d"), {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: "Offered (Left ₹)",
+            data: pts.map(function(p){ return p.o; }),
+            yAxisID: "y",
+            borderColor: "#64748B",
+            backgroundColor: "rgba(100,116,139,0.07)",
+            borderDash: [6, 4],
+            borderWidth: 2,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 4.5,
+            tension: 0.2
+          },
+          {
+            label: "Real Measured (Left ₹)",
+            data: pts.map(function(p){ return p.r; }),
+            yAxisID: "y",
+            borderColor: "#F37021",
+            backgroundColor: "rgba(243,112,33,0.08)",
+            borderWidth: 2.2,
+            fill: false,
+            pointRadius: 0,
+            pointHoverRadius: 4.5,
+            tension: 0.15
+          },
+          {
+            label: "Achieved (Right ₹)",
+            data: pts.map(function(p){ return p.a; }),
+            yAxisID: "y1",
+            borderColor: "#15803D",
+            backgroundColor: "rgba(21,128,61,0.12)",
+            borderWidth: 2.4,
+            fill: true,
+            stepped: true,
+            pointRadius: 0,
+            pointHoverRadius: 5
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 220 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            position: "top",
+            align: "start",
+            labels: {
+              usePointStyle: true,
+              boxWidth: 8,
+              boxHeight: 8,
+              padding: 16,
+              color: txtCol,
+              font: { family: "Inter, system-ui, sans-serif", size: 12, weight: "600" }
+            }
+          },
+          tooltip: {
+            backgroundColor: "rgba(15,23,42,0.95)",
+            titleColor: "#E2E8F0",
+            bodyColor: "#F8FAFC",
+            borderColor: "rgba(148,163,184,0.28)",
+            borderWidth: 1,
+            padding: 10,
+            titleFont: { family: "Inter, system-ui, sans-serif", size: 11.5, weight: "700" },
+            bodyFont: { family: "Inter, system-ui, sans-serif", size: 12 },
+            callbacks: {
+              label: function(ctx){ return " " + ctx.dataset.label.replace(/\s*\(.*?\)/, "") + ": " + rsFmt(ctx.parsed.y); }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: txtCol,
+              maxTicksLimit: 9,
+              maxRotation: 0,
+              font: { family: "Inter, system-ui, sans-serif", size: 11 },
+              callback: function(val){ var s = this.getLabelForValue(val); return s ? s.slice(0, 6) : ""; }
+            }
+          },
+          y: {
+            type: "linear",
+            position: "left",
+            title: { display: true, text: "Offered & Real (₹)", color: txtCol, font: { family: "Inter, system-ui, sans-serif", size: 11, weight: "600" } },
+            grid: {
+              color: function(ctx){ return ctx.tick && Math.abs(ctx.tick.value) < 1 ? zeroCol : gridCol; },
+              lineWidth: function(ctx){ return ctx.tick && Math.abs(ctx.tick.value) < 1 ? 1.4 : 1; }
+            },
+            ticks: {
+              color: txtCol,
+              font: { family: "Inter, system-ui, sans-serif", size: 11 },
+              callback: function(v){ return Math.abs(v) < 1 ? "₹ 0" : rsFmt(v); }
+            }
+          },
+          y1: {
+            type: "linear",
+            position: "right",
+            beginAtZero: true,
+            title: { display: true, text: "Achieved (₹)", color: "#15803D", font: { family: "Inter, system-ui, sans-serif", size: 11, weight: "600" } },
+            grid: { drawOnChartArea: false },
+            ticks: {
+              color: "#15803D",
+              font: { family: "Inter, system-ui, sans-serif", size: 11, weight: "600" },
+              callback: function(v){ return v === 0 ? "₹ 0" : rsFmt(v); }
+            }
+          }
+        }
+      }
     });
   }
 
