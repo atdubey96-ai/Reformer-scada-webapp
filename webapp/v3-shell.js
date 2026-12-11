@@ -135,10 +135,10 @@
         '<button type="button" class="v3-tb-live v3-live" id="v3Live" title="Refresh data"><i></i><span>Connecting…</span></button>' +
       '</div>' +
       '<div class="v3-mainbar">' +
+        '<div class="v3-ref-bg" aria-hidden="true"></div>' +
         '<div class="v3-brand">' + (logoSrc() ? '<img src="' + esc(logoSrc()) + '" alt="IndianOil">' : '<span class="v3-logo">IOC</span>') +
-          '<div class="v3-btxt"><div class="v3-btitle">HGU-3 <em>REFORMER</em></div><div class="v3-bsub">' + APP_SUB + '</div></div>' +
+          '<div class="v3-btxt"><div class="v3-btitle">IOCL REFORMER <em>SCADA</em> <span class="v3-b360">360</span></div><div class="v3-bsub">HGU-3 Live Telemetry, Burner APC &amp; Integrity</div></div>' +
         '</div>' +
-        '<div class="v3-ref-art" aria-hidden="true"><img class="v3-ref-img" src="./reformer-header.png?v=127" alt=""></div>' +
         '<span class="v3-sp"></span>' +
         '<div class="v3-pulse" id="v3Pulse"></div>' +
         '<button type="button" class="v3-ib" id="v3Bell" title="Alarms">' + svgBell() + '<span class="v3-badge" id="v3BellN">0</span></button>' +
