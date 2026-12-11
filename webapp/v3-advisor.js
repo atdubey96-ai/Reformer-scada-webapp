@@ -198,7 +198,7 @@
       var side = isCut ? ["LIFE"] : ["FUEL-ONE"];
       var effTxt = isCut ? (isFinite(dT) ? "−" + f(Math.abs(dT), 0) + " °C" : "Cut heat") : (isFinite(dT) ? "+" + f(Math.abs(dT), 0) + " °C" : "Take heat");
       var why = isCut
-        ? "Hot zone facing " + phLbl + " is pushing peak TST (" + f(v2.peak0, 0) + " °C, " + f(burnRate(v2.peak0), 2) + " h/h). Reducing NG / switching fuel relieves local tube skin temperature without pinching Off-gas."
+        ? "Hot zone facing " + phLbl + " is pushing peak TST (" + f(v2.peak0, 0) + " °C, " + f(burnRate(v2.peak0), 2) + " h life / op. h). Reducing NG / switching fuel relieves local tube skin temperature without pinching Off-gas."
         : "Cooler tube zone takes up heat removed from hot tubes (Off-gas stays at 100%, never pinched) so total reformer duty stays balanced.";
       list.push({
         id: "m-" + (m.w + "" + m.r + "-" + m.b),
@@ -356,7 +356,7 @@
         act: isNum(nxtZ.ab) ? f(nxtZ.ab, 0) + " °C" : "—",
         movedBy: cutCnt ? (cutCnt + " burner cuts") : "—",
         code: (curZ.ab >= lim) ? "TST-HARD" : (curZ.ab >= 950 ? "TST-WATCH" : "LIFE"),
-        why: curZ.ab >= 950 ? ("Hot tube above 950 °C watch line (" + f(burnRate(curZ.ab), 2) + " h/h). Cuts target facing burners to pull peak TST down.") : "Within 950 °C watch line; minor balancing trims only.",
+        why: curZ.ab >= 950 ? ("Hot tube above 950 °C watch line (" + f(burnRate(curZ.ab), 2) + " h life / op. h). Cuts target facing burners to pull peak TST down.") : "Within 950 °C watch line; minor balancing trims only.",
         room: isNum(v2.peak1) ? (f(lim - v2.peak1, 0) + " °C to " + lim) : "—"
       },
       {
@@ -470,14 +470,14 @@
         room: o2.untrusted ? "Untrusted" : (isNum(o2.to) ? ("Target " + f(o2.to, 1) + "%") : "—")
       },
       {
-        val: "Hottest tube life use",
-        now: isNum(bNow) ? f(bNow, 2) + " h/h" : "—",
-        pred: isNum(bPln) ? f(bPln, 2) + " h/h" : "—",
-        act: isNum(bAct) ? f(bAct, 2) + " h/h" : "—",
+        val: "Hottest tube life used",
+        now: isNum(bNow) ? f(bNow, 2) + " h life / op. h" : "—",
+        pred: isNum(bPln) ? f(bPln, 2) + " h life / op. h" : "—",
+        act: isNum(bAct) ? f(bAct, 2) + " h life / op. h" : "—",
         movedBy: cutCnt ? (cutCnt + " hot-zone cuts") : "—",
         code: (bNow >= 1.0) ? "TST-HARD" : "LIFE",
-        why: "Licensor basis: " + lim + " °C = 100,000 h (1.00 h/h, C = 20). Plan uses " + f((bPln || 0) * 8, 1) + " design-h per 8h shift vs " + f((bNow || 0) * 8, 1) + " h now.",
-        room: isNum(bPln) ? (f(Math.max(0, 1.0 - bPln), 2) + " h/h to 1.00") : "—"
+        why: "Licensor basis: " + lim + " °C = 100,000 h (1.00 h tube life used per hour of plant operation, C = 20). Plan uses " + f(bPln || 0, 2) + " vs " + f(bNow || 0, 2) + " h life / op. h.",
+        room: isNum(bPln) ? (f(Math.max(0, 1.0 - bPln), 2) + " to 1.00") : "—"
       }
     ];
   }
@@ -567,13 +567,13 @@
             '<tr><td>COT AB / CD</td><td class="r num">' + f(cot.a0, 0) + ' / ' + f(cot.c0, 0) + '</td><td class="r num b">' + f(cot.a1, 0) + ' / ' + f(cot.c1, 0) + ' °C</td></tr>' +
             '<tr><td>CH₄ slip</td><td class="r num">' + f(v2.slip0, 2) + '%</td><td class="r num b">' + f(v2.slip1, 2) + ' %</td></tr>' +
             '<tr><td>Pre-reformer bed</td><td class="r num">' + f(bed0, 0) + '</td><td class="r num b">' + f(bed0, 0) + ' °C</td></tr>' +
-            '<tr><td>Hottest tube life use</td><td class="r num">' + f(bNow, 2) + '</td><td class="r num g">' + f(bPln, 2) + ' h/h</td></tr>' +
+            '<tr><td>Tube life used (h life / op. h)</td><td class="r num">' + f(bNow, 2) + '</td><td class="r num g">' + f(bPln, 2) + '</td></tr>' +
           '</table></div>' +
         '<div class="v3a-scard"><h4>Value of this plan (per 8 h shift)</h4>' +
           '<div class="v3a-val ' + (shiftCash >= 0 ? "ok" : "neg") + '">' + (shiftCash >= 0 ? "+" : "") + rsFmt(shiftCash) + ' <small>cash</small></div>' +
           '<div class="v3a-sub">' + (isNum(v2.rsCash) ? rsFmt(v2.rsCash) + " / h · fuel + feed + air" : "No DCS data") + '</div>' +
-          '<div class="v3a-val2">' + (eqSaved >= 0 ? "+" : "") + f(eqSaved, 1) + ' eq. h</div>' +
-          '<div class="v3a-sub">equivalent design hours (non-cash)</div>' +
+          '<div class="v3a-val2">' + (isNum(bNow) && isNum(bPln) ? ((bNow - bPln >= 0 ? "−" : "+") + f(Math.abs(bNow - bPln), 2)) : "—") + ' <small style="font-size:12px;font-weight:600">h life / op. h</small></div>' +
+          '<div class="v3a-sub">hours tube life used per hour of plant operation (' + (eqSaved >= 0 ? "+" : "") + f(eqSaved, 1) + ' h saved / 8h shift)</div>' +
         '</div>' +
         '<div class="v3a-scard"><h4>Model confidence</h4>' +
           '<div class="v3a-conf">TST peak ± 4 °C · COT ± 2 °C</div>' +
@@ -610,7 +610,7 @@
       kcard("COT AB", cot.a0, cot.a1, cotAbA, " °C", 0) +
       kcard("CH₄ slip %", v2.slip0, v2.slip1, slipA, " %", 2) +
       kcard("Bed °C", bed0, bed0, bedA, " °C", 0) +
-      kcard("Life use h/h", bNow, bPln, bAct, "", 2) +
+      kcard("Tube life (h life / op. h)", bNow, bPln, bAct, "", 2) +
     '</div>';
 
     var rows = buildDecisionRows(D);
@@ -736,7 +736,7 @@
         '<div class="v3a-lt"><span>2 · Achieved</span><b class="num g">' + esc(state.range === "all" ? achVal : rsFmt(cAch)) + '</b><i>' + esc(state.range === "all" ? achSub : "advice followed") + '</i></div>' +
         '<div class="v3a-lt"><span>3 · Lost opportunity</span><b class="num r">' + rsFmt(lostNum) + '</b><i>advice not executed</i></div>' +
         '<div class="v3a-lt"><span>4 · Real (measured)</span><b class="num">' + esc(state.range === "all" ? realVal : rsFmt(cReal)) + '</b><i>' + esc(state.range === "all" ? realSub : "DCS cost, same load") + '</i></div>' +
-        '<div class="v3a-lt"><span>Tube life saved (non-cash)</span><b class="num pk">' + f(cLifeH, 0) + ' eq. h</b><i>equivalent design hours saved</i></div>' +
+        '<div class="v3a-lt"><span>Tube life saved (non-cash)</span><b class="num pk">' + f(cLifeH / Math.max(1, filtered.length * 8), 2) + ' h life / op. h</b><i>avg reduction · ' + f(cLifeH, 0) + ' h total tube life saved</i></div>' +
       '</div>' +
       '<div class="v3a-chart">' + svg + '</div>' +
       '<div class="v3a-ltbl-wrap"><table class="v3a-tbl"><thead><tr><th>Shift</th><th>Status</th><th class="r">Offered</th><th class="r">Followed</th><th class="r">Achieved</th><th class="r">Lost</th><th class="r">Real</th><th class="r">Peak TST</th><th>Main limit</th></tr></thead><tbody>' + tblRows + '</tbody></table></div>';
