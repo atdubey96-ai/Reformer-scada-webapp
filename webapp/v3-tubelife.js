@@ -138,10 +138,10 @@
     var ks = []; zis.forEach(function(zi){ for(var i = 0; i < 15; i++) if(!FIL.ph || FIL.ph === i + 1) ks.push(zi * 15 + i); });
     var hot = ks.slice().sort(function(a, b){ return uH[b] - uH[a]; }).slice(0, 3);
     var cols = ["#ef4444","#f97316","#8b5cf6"];
-    var W = 540, Hh = 240, L = 58, R = 14, Tm = 14, B = 32, t0 = R.START, t1 = H[H.length - 1].t;
-    var X = function(t){ return L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R); };
+    var W = 540, Hh = 240, Lm = 58, Rm = 14, Tm = 14, Bm = 32, t0 = R.START, t1 = H[H.length - 1].t;
+    var X = function(t){ return Lm + (t - t0) / Math.max(1, t1 - t0) * (W - Lm - Rm); };
     var xTickTs = [0, 0.25, 0.5, 0.75, 1].map(function(q){ return t0 + q * (t1 - t0); });
-    window.__v3TluHoverCfg = { H:H, hot:hot, cols:cols, W:W, Hh:Hh, L:L, R:R, Tm:Tm, B:B, t0:t0, t1:t1, lim:R.lim, charts:{} };
+    window.__v3TluHoverCfg = { H:H, hot:hot, cols:cols, W:W, Hh:Hh, L:Lm, R:Rm, Tm:Tm, B:Bm, t0:t0, t1:t1, lim:R.lim, charts:{} };
 
     function svg(isBurn){
       var key = isBurn ? "burn" : "cum";
@@ -151,34 +151,34 @@
       vals = vals.filter(isFinite);
       var lo = 0;
       var hi = isBurn ? Math.max(1.2, Math.max.apply(null, vals) * 1.12) : Math.max(10, Math.max.apply(null, vals) * 1.1);
-      var Y = function(v){ return Hh - B - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - Tm - B); };
+      var Y = function(v){ return Hh - Bm - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - Tm - Bm); };
       window.__v3TluHoverCfg.charts[key] = { lo:lo, hi:hi, isBurn:isBurn };
       var out = '<div class="v3a-chart-in"><svg id="tluSvg_' + key + '" viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:' + Hh + 'px;display:block">';
       [0, 0.25, 0.5, 0.75, 1].forEach(function(q){
         var v = lo + q * (hi - lo), y = Y(v).toFixed(1);
-        out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.2)" stroke-dasharray="' + (q === 0 ? "" : "3 3") + '"/>'
-          + '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>'
-          + '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" class="tlu-ax">' + (isBurn ? f(v, 2) : f(v, 0) + ' h') + '</text>';
+        out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.2)" stroke-dasharray="' + (q === 0 ? "" : "3 3") + '"/>'
+          + '<line x1="' + (Lm - 4) + '" x2="' + Lm + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>'
+          + '<text x="' + (Lm - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" class="tlu-ax">' + (isBurn ? f(v, 2) : f(v, 0) + ' h') + '</text>';
       });
-      out += '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (Hh - B) + '" stroke="rgba(148,163,184,.45)"/>'
-        + '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (Hh - B) + '" y2="' + (Hh - B) + '" stroke="rgba(148,163,184,.45)"/>';
+      out += '<line x1="' + Lm + '" x2="' + Lm + '" y1="' + Tm + '" y2="' + (Hh - Bm) + '" stroke="rgba(148,163,184,.45)"/>'
+        + '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + (Hh - Bm) + '" y2="' + (Hh - Bm) + '" stroke="rgba(148,163,184,.45)"/>';
       xTickTs.forEach(function(ts, idx){
         var x = X(ts).toFixed(1);
-        out += '<line x1="' + x + '" x2="' + x + '" y1="' + (Hh - B) + '" y2="' + (Hh - B + 4) + '" stroke="rgba(148,163,184,.55)"/>'
+        out += '<line x1="' + x + '" x2="' + x + '" y1="' + (Hh - Bm) + '" y2="' + (Hh - Bm + 4) + '" stroke="rgba(148,163,184,.55)"/>'
           + '<text x="' + x + '" y="' + (Hh - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === 4 ? "end" : "middle") + '" class="tlu-ax">' + esc(fmtDateShort(ts)) + '</text>';
       });
       if(isBurn){
         /* 1.00 hr/hr Licensor Limit (970 °C) */
-        out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
-          + '<text x="' + (W - R - 2) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
+        out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
+          + '<text x="' + (W - Rm - 2) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
         if(hi >= 0.45){
-          out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
+          out += '<line x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
         }
       } else {
         /* 1:1 Licensor Pace reference line (1.00 design-hr per operating hr) */
         var refPts = [X(t0).toFixed(1) + "," + Y(0).toFixed(1)].concat(H.map(function(p){ return X(p.t).toFixed(1) + "," + Y(p.elH).toFixed(1); }));
         out += '<polyline fill="none" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3" points="' + refPts.join(" ") + '"/>'
-          + '<text x="' + (W - R - 2) + '" y="' + Math.max(14, Y(R.elapsedH) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1:1 pace (' + f(R.elapsedH, 0) + ' h)</text>';
+          + '<text x="' + (W - Rm - 2) + '" y="' + Math.max(14, Y(R.elapsedH) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1:1 pace (' + f(R.elapsedH, 0) + ' h)</text>';
       }
       var order = ks.filter(function(k){ return hot.indexOf(k) < 0; }).concat(hot.slice().reverse());
       order.forEach(function(k){
@@ -196,9 +196,9 @@
         }
         out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"/>';
       });
-      out += '<line id="tluXh_' + key + '" x1="0" x2="0" y1="' + Tm + '" y2="' + (Hh - B) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>'
+      out += '<line id="tluXh_' + key + '" x1="0" x2="0" y1="' + Tm + '" y2="' + (Hh - Bm) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>'
         + hot.map(function(_, j){ return '<circle id="tluDot_' + key + '_' + j + '" r="3.8" fill="' + cols[j] + '" stroke="#fff" stroke-width="1.4" style="display:none"/>'; }).join("")
-        + '<rect id="tluHit_' + key + '" x="' + L + '" y="' + Tm + '" width="' + (W - L - R) + '" height="' + (Hh - Tm - B) + '" fill="transparent" style="cursor:crosshair"/>'
+        + '<rect id="tluHit_' + key + '" x="' + Lm + '" y="' + Tm + '" width="' + (W - Lm - Rm) + '" height="' + (Hh - Tm - Bm) + '" fill="transparent" style="cursor:crosshair"/>'
         + '</svg><div id="tluTip_' + key + '" class="v3a-tip" style="display:none"></div></div>';
       return out;
     }
