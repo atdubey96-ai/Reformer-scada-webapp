@@ -138,36 +138,47 @@
     var ks = []; zis.forEach(function(zi){ for(var i = 0; i < 15; i++) if(!FIL.ph || FIL.ph === i + 1) ks.push(zi * 15 + i); });
     var hot = ks.slice().sort(function(a, b){ return uH[b] - uH[a]; }).slice(0, 3);
     var cols = ["#ef4444","#f97316","#8b5cf6"];
-    var W = 520, Hh = 225, t0 = R.START, t1 = H[H.length - 1].t;
-    var X = function(t){ return 48 + (t - t0) / Math.max(1, t1 - t0) * (W - 60); };
+    var W = 540, Hh = 240, L = 58, R = 14, Tm = 14, B = 32, t0 = R.START, t1 = H[H.length - 1].t;
+    var X = function(t){ return L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R); };
+    var xTickTs = [0, 0.25, 0.5, 0.75, 1].map(function(q){ return t0 + q * (t1 - t0); });
+    window.__v3TluHoverCfg = { H:H, hot:hot, cols:cols, W:W, Hh:Hh, L:L, R:R, Tm:Tm, B:B, t0:t0, t1:t1, lim:R.lim, charts:{} };
 
     function svg(isBurn){
+      var key = isBurn ? "burn" : "cum";
       var vals = [];
       ks.forEach(function(k){ H.forEach(function(p){ vals.push(isBurn ? p.br[k] : p.uH[k]); }); });
       if(!isBurn) vals.push(R.elapsedH);
       vals = vals.filter(isFinite);
       var lo = 0;
       var hi = isBurn ? Math.max(1.2, Math.max.apply(null, vals) * 1.12) : Math.max(10, Math.max.apply(null, vals) * 1.1);
-      var Y = function(v){ return Hh - 24 - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - 38); };
-      var out = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:' + Hh + 'px">';
-      [0, 0.5, 1].forEach(function(q){
-        var v = lo + q * (hi - lo);
-        out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="rgba(148,163,184,.2)"/>'
-          + '<text x="2" y="' + (Y(v) + 4).toFixed(1) + '" class="tlu-ax">' + (isBurn ? f(v, 2) : f(v, 0) + ' h') + '</text>';
+      var Y = function(v){ return Hh - B - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - Tm - B); };
+      window.__v3TluHoverCfg.charts[key] = { lo:lo, hi:hi, isBurn:isBurn };
+      var out = '<div class="v3a-chart-in"><svg id="tluSvg_' + key + '" viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:' + Hh + 'px;display:block">';
+      [0, 0.25, 0.5, 0.75, 1].forEach(function(q){
+        var v = lo + q * (hi - lo), y = Y(v).toFixed(1);
+        out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.2)" stroke-dasharray="' + (q === 0 ? "" : "3 3") + '"/>'
+          + '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>'
+          + '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" class="tlu-ax">' + (isBurn ? f(v, 2) : f(v, 0) + ' h') + '</text>';
+      });
+      out += '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (Hh - B) + '" stroke="rgba(148,163,184,.45)"/>'
+        + '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (Hh - B) + '" y2="' + (Hh - B) + '" stroke="rgba(148,163,184,.45)"/>';
+      xTickTs.forEach(function(ts, idx){
+        var x = X(ts).toFixed(1);
+        out += '<line x1="' + x + '" x2="' + x + '" y1="' + (Hh - B) + '" y2="' + (Hh - B + 4) + '" stroke="rgba(148,163,184,.55)"/>'
+          + '<text x="' + x + '" y="' + (Hh - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === 4 ? "end" : "middle") + '" class="tlu-ax">' + esc(fmtDateShort(ts)) + '</text>';
       });
       if(isBurn){
         /* 1.00 hr/hr Licensor Limit (970 °C) */
-        out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
-          + '<text x="' + (W - 14) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
-        /* 0.30 hr/hr Watch (950 °C) dashed line (labelled cleanly in legend below so it never collides with curves) */
+        out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
+          + '<text x="' + (W - R - 2) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
         if(hi >= 0.45){
-          out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
+          out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
         }
       } else {
         /* 1:1 Licensor Pace reference line (1.00 design-hr per operating hr) */
         var refPts = [X(t0).toFixed(1) + "," + Y(0).toFixed(1)].concat(H.map(function(p){ return X(p.t).toFixed(1) + "," + Y(p.elH).toFixed(1); }));
         out += '<polyline fill="none" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3" points="' + refPts.join(" ") + '"/>'
-          + '<text x="' + (W - 14) + '" y="' + Math.max(14, Y(R.elapsedH) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1:1 pace (' + f(R.elapsedH, 0) + ' h)</text>';
+          + '<text x="' + (W - R - 2) + '" y="' + Math.max(14, Y(R.elapsedH) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1:1 pace (' + f(R.elapsedH, 0) + ' h)</text>';
       }
       var order = ks.filter(function(k){ return hot.indexOf(k) < 0; }).concat(hot.slice().reverse());
       order.forEach(function(k){
@@ -183,20 +194,73 @@
           pts.push(X(t0).toFixed(1) + "," + Y(0).toFixed(1));
           H.forEach(function(p){ pts.push(X(p.t).toFixed(1) + "," + Y(p.uH[k]).toFixed(1)); });
         }
-        out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"><title>' + esc(lbl(k)) + ' · now ' + f(R.brNow[k], 2) + ' hr/hr (' + f(R.Tl[k], 0) + ' °C) · used ' + f(uH[k], 0) + ' / ' + f(dh, 0) + ' h</title></polyline>';
+        out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"/>';
       });
-      out += '<text x="48" y="' + (Hh - 5) + '" class="tlu-ax">' + esc(fmtDateShort(t0)) + '</text><text x="' + (W - 58) + '" y="' + (Hh - 5) + '" class="tlu-ax">' + esc(fmtDateShort(t1)) + '</text></svg>';
+      out += '<line id="tluXh_' + key + '" x1="0" x2="0" y1="' + Tm + '" y2="' + (Hh - B) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>'
+        + hot.map(function(_, j){ return '<circle id="tluDot_' + key + '_' + j + '" r="3.8" fill="' + cols[j] + '" stroke="#fff" stroke-width="1.4" style="display:none"/>'; }).join("")
+        + '<rect id="tluHit_' + key + '" x="' + L + '" y="' + Tm + '" width="' + (W - L - R) + '" height="' + (Hh - Tm - B) + '" fill="transparent" style="cursor:crosshair"/>'
+        + '</svg><div id="tluTip_' + key + '" class="v3a-tip" style="display:none"></div></div>';
       return out;
     }
 
     var leg = hot.map(function(k, j){
       return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' · ' + f(R.brNow[k], 2) + ' hr/hr (' + f(uH[k], 0) + ' h used)</span>';
-    }).join("") + '<span><i style="background:#ef4444"></i>1.00 hr/hr (' + R.lim + ' °C limit)</span><span><i style="background:#f59e0b"></i>0.30 hr/hr (950 °C watch)</span>' + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover)</span>' : '');
+    }).join("") + '<span><i style="background:#ef4444"></i>1.00 hr/hr (' + R.lim + ' °C limit)</span><span><i style="background:#f59e0b"></i>0.30 hr/hr (950 °C watch)</span>' + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes</span>' : '');
     box.innerHTML =
       '<div class="tlu-g">' +
         '<div><div class="tlu-s">Cumulative design hours used vs 1:1 licensor pace (of 100,000 h)</div>' + svg(false) + '</div>' +
         '<div><div class="tlu-s">Tube life burn rate per operating hour (hr / hr)</div>' + svg(true) + '</div>' +
       '</div><div class="tlu-lg">' + leg + '</div>';
+    bindTluHover("cum");
+    bindTluHover("burn");
+  }
+
+  function bindTluHover(key){
+    var cfg = window.__v3TluHoverCfg;
+    if(!cfg || !cfg.charts[key]) return;
+    var ch = cfg.charts[key], H = cfg.H;
+    var svg = document.getElementById("tluSvg_" + key), hit = document.getElementById("tluHit_" + key);
+    var xh = document.getElementById("tluXh_" + key), tip = document.getElementById("tluTip_" + key);
+    if(!svg || !hit || !xh || !tip || !H.length) return;
+    var X = function(t){ return cfg.L + (t - cfg.t0) / Math.max(1, cfg.t1 - cfg.t0) * (cfg.W - cfg.L - cfg.R); };
+    var Y = function(v){ return cfg.Hh - cfg.B - (v - ch.lo) / Math.max(1e-9, ch.hi - ch.lo) * (cfg.Hh - cfg.Tm - cfg.B); };
+    hit.addEventListener("mousemove", function(ev){
+      var rc = svg.getBoundingClientRect();
+      var sx = (ev.clientX - rc.left) * (cfg.W / Math.max(1, rc.width));
+      var frac = Math.max(0, Math.min(1, (sx - cfg.L) / Math.max(1, cfg.W - cfg.L - cfg.R)));
+      var tHover = cfg.t0 + frac * (cfg.t1 - cfg.t0);
+      var best = H[0], bestD = Infinity;
+      for(var i = 0; i < H.length; i++){
+        var d = Math.abs(H[i].t - tHover);
+        if(d < bestD){ bestD = d; best = H[i]; }
+      }
+      var px = X(best.t);
+      xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); xh.style.display = "";
+      var rows = "";
+      if(!ch.isBurn) rows += '<div><span>1:1 pace</span><b class="num">' + f(best.elH, 0) + ' h</b></div>';
+      cfg.hot.forEach(function(k, j){
+        var dot = document.getElementById("tluDot_" + key + "_" + j);
+        var val = ch.isBurn ? best.br[k] : best.uH[k];
+        if(dot && isFinite(val)){
+          dot.setAttribute("cx", px.toFixed(1));
+          dot.setAttribute("cy", Y(val).toFixed(1));
+          dot.style.display = "";
+        }
+        rows += '<div><span style="color:' + cfg.cols[j] + '">' + esc(lbl(k)) + '</span><b class="num">' +
+          (ch.isBurn ? (f(val, 2) + ' hr/hr (' + f(best.T[k], 0) + '°C)') : (f(val, 0) + ' h')) + '</b></div>';
+      });
+      var dObj = new Date(best.t);
+      var dtStr = dObj.toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + " " + dObj.toTimeString().slice(0, 5);
+      tip.innerHTML = '<div class="v3a-tip-h">' + esc(dtStr) + '</div>' + rows;
+      tip.style.display = "block";
+      var leftPct = px / cfg.W * 100;
+      tip.style.left = (leftPct > 55 ? Math.max(2, leftPct - 42) : (leftPct + 2)) + "%";
+      tip.style.top = "8px";
+    });
+    hit.addEventListener("mouseleave", function(){
+      xh.style.display = "none"; tip.style.display = "none";
+      cfg.hot.forEach(function(_, j){ var d = document.getElementById("tluDot_" + key + "_" + j); if(d) d.style.display = "none"; });
+    });
   }
 
   function renderV3TubeLife(){
@@ -234,11 +298,9 @@
     var bankedH = R.elapsedH - uH[wu];
     var brTone = br[wk] >= 1.0 ? "#ef4444" : (br[wk] >= 0.6 ? "#f97316" : (br[wk] >= 0.3 ? "#d97706" : "#15803d"));
 
-    var tiles = '<div class="tlu-t">' +
+    var tiles = '<div class="tlu-t tlu-t2">' +
       '<div><span>Worst tube burn rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' hr/hr</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · ' + f(br[wk] * 8, 1) + ' h per 8h shift</i></div>' +
       '<div><span>Design life used (worst)</span><b>' + f(uH[wu], 0) + ' h <small style="font-size:12px;opacity:.65">/ ' + f(dh, 0) + ' h</small></b><i>' + esc(lbl(wu)) + ' · ' + f(uH[wu] / dh * 100, 2) + '% · ' + (bankedH >= 0 ? '+' + f(bankedH, 0) + ' h banked' : f(Math.abs(bankedH), 0) + ' h over') + '</i></div>' +
-      '<div><span>Remaining life (worst)</span><b>' + f(Math.min(99, yrsAtPace), 1) + ' yrs</b><i>' + f(remH, 0) + ' design-h left at ' + f(br[wk], 2) + ' hr/hr pace</i></div>' +
-      '<div><span>Furnace avg burn rate</span><b>' + f(avgBr, 2) + ' hr/hr</b><i>Avg ' + f(avgUsedH, 0) + ' h used · ' + overCount + ' over 1.0 · ' + watchCount + ' watch</i></div>' +
     '</div>';
 
     var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){
@@ -251,11 +313,10 @@
     }).join("") + '<div class="tlu-n">Cell = current burn rate in <b>design-hr / operating-hr</b> (green &lt;0.30 · amber 0.30–0.60 · orange 0.60–1.00 · red &gt;1.00 = above ' + R.lim + ' °C). Hover any cell for cumulative hours used.</div></div>';
 
     var fast = br.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 8);
-    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Burn rate (hr/hr)</th><th>Used / 8h shift</th><th>Used (h / 100k)</th><th>Banked / Over</th><th>Est. yrs left</th><th>Burners facing</th></tr>' +
+    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Burn rate (hr/hr)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
       fast.map(function(x){
         var k = x[1], r = x[0], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
-        var bk = R.elapsedH - uH[k], yL = r > 0 ? Math.max(0, dh - uH[k]) / (8760 * r) : 99;
-        return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' hr/hr</td><td>' + f(r * 8, 1) + ' h</td><td>' + f(uH[k], 0) + ' h (' + f(uH[k] / dh * 100, 2) + '%)</td><td>' + (bk >= 0 ? '+' + f(bk, 0) + ' h' : '−' + f(Math.abs(bk), 0) + ' h') + '</td><td>' + f(Math.min(99, yL), 1) + ' yrs</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
+        return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' hr/hr</td><td>' + f(r * 8, 1) + ' h</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
       }).join("") + '</table><div class="tlu-n">1.00 hr/hr = exact Licensor design pace (' + R.lim + ' °C = ' + f(dh, 0) + ' h). Cutting firing on these burners directly reduces hr/hr burn rate.</div>';
 
     var tbl = '<details><summary>Per survey (design hours used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Run hrs</th><th>Peak TST</th><th>Peak burn (hr/hr)</th><th>Avg used (h)</th><th>Worst tube used (h)</th></tr>' +

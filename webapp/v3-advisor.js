@@ -216,14 +216,17 @@
     var askTxt = String(v2.askText || "").trim();
     if(askTxt && (Math.abs(dcAB) >= 0.5 || Math.abs(dcCD) >= 0.5 || /FIC|fuel/i.test(askTxt))){
       var fuelRs = isNum(v2.parts && v2.parts.fuel) ? v2.parts.fuel : 0;
+      var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?%)/i);
+      var shortFuel = (mFic ? ("Fuel FIC-6311 " + mFic[1]) : "Adjust Fuel FIC-6311")
+        + (isNum(cot.a1) && isNum(cot.c1) ? (" · Target COT AB " + f(cot.a1, 0) + " / CD " + f(cot.c1, 0) + " °C") : "");
       list.push({
         id: "cot-fuel", n: num++, hold: false,
-        title: askTxt.length > 110 ? askTxt.slice(0, 108) + "…" : askTxt,
+        title: shortFuel,
         eff: fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C"),
         effSub: "Fuel & COT",
         code: Math.abs(dcAB) < 1 && moves.length ? "HEAT-KEEP" : "ECON",
         side: ["FUEL-ONE"],
-        why: "Net fuel adjustment compensates for the burner redistribution above and targets COT AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps."
+        why: askTxt
       });
     } else if(isNum(cot.a0)){
       list.push({
@@ -472,7 +475,7 @@
           '<div class="v3a-val ' + (shiftCash >= 0 ? "ok" : "neg") + '">' + (shiftCash >= 0 ? "+" : "") + rsFmt(shiftCash) + ' <small>cash</small></div>' +
           '<div class="v3a-sub">' + (isNum(v2.rsCash) ? rsFmt(v2.rsCash) + " / h · fuel + feed + air" : "No DCS data") + '</div>' +
           '<div class="v3a-val2">' + (eqSaved >= 0 ? "+" : "") + f(eqSaved, 1) + ' eq. h</div>' +
-          '<div class="v3a-sub">tube life saved ≈ ' + rsFmt(Math.abs(eqSaved) * 18) + ' (non-cash · ₹18/tube-h)</div>' +
+          '<div class="v3a-sub">equivalent design hours (non-cash)</div>' +
         '</div>' +
         '<div class="v3a-scard"><h4>Model confidence</h4>' +
           '<div class="v3a-conf">TST peak ± 4 °C · COT ± 2 °C</div>' +
@@ -480,8 +483,7 @@
         '</div>' +
       '</div>';
 
-    return '<div class="v3a-goal"><div><b>Goal this shift:</b> ' + esc(goalTxt) + '</div><button type="button" class="v3-btn" data-v3a-print="1">Print for log book</button></div>' +
-      '<div class="v3a-quals">' + quals.join("") + '</div>' +
+    return '<div class="v3a-quals">' + quals.join("") + '</div>' +
       '<div class="v3a-t1"><div class="v3a-list">' + cardsHtml + '</div>' + sideHtml + '</div>';
   }
 
@@ -533,8 +535,8 @@
       '<div><b>' + esc(fmtDt(D.curEntry && D.curEntry.dt)) + (D.curEntry && D.curEntry.shift ? " · " + esc(D.curEntry.shift) : "") + '</b>' +
         '<span>' + (D.nextEntry ? (" · closed by next TST " + esc(fmtDt(D.nextEntry.dt))) : " · live shift (awaiting next TST)") + '</span></div>' +
       '<div class="v3a-seg">' +
-        [["now","Now"],["pred","Predicted"],["vs","Predicted vs actual"]].map(function(o){
-          return '<button type="button" class="' + (vm === o[0] ? "on" : "") + '" data-v3a-vm="' + o[0] + '">' + o[1] + '</button>';
+        [["now","At TST","Values when this TST survey arrived"],["pred","Predicted","Model target after advice"],["vs","Next TST Result","Predicted vs actual when next TST arrived"]].map(function(o){
+          return '<button type="button" class="' + (vm === o[0] ? "on" : "") + '" data-v3a-vm="' + o[0] + '" title="' + o[2] + '">' + o[1] + '</button>';
         }).join("") +
       '</div></div>';
 
@@ -595,33 +597,55 @@
     });
     var lostNum = Math.max(0, cOff - cAch);
 
-    /* Cumulative SVG chart */
-    var W = 900, H = 190, L = 56, R = 64, Tm = 16, B = 24;
+    /* Cumulative SVG chart with Y-axis ticks, X-axis date ticks & interactive hover crosshair */
+    var W = 920, H = 228, L = 68, R = 68, Tm = 16, B = 32;
     var allV = [0];
     pts.forEach(function(p){ allV.push(p.o, p.a, p.r); });
     var lo = Math.min.apply(null, allV), hi = Math.max(1000, Math.max.apply(null, allV));
+    if(lo < 0) lo = lo * 1.1;
+    hi = hi * 1.06;
     var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
     var Y = function(v){ return H - B - (v - lo) / Math.max(1, hi - lo) * (H - Tm - B); };
     var line = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + Y(p[key]).toFixed(1); }).join(" "); };
+    var yTicks = [0, 0.25, 0.5, 0.75, 1].map(function(q){ return lo + q * (hi - lo); });
+    var xIdxs = pts.length <= 5 ? pts.map(function(_, i){ return i; }) : [0, 0.25, 0.5, 0.75, 1].map(function(q){ return Math.round(q * (pts.length - 1)); });
     var yO = pts.length ? (Y(pts[pts.length - 1].o) + 4) : 20;
     var yA = pts.length ? (Y(pts[pts.length - 1].a) + 4) : 40;
     var yR = pts.length ? (Y(pts[pts.length - 1].r) + 4) : 60;
-    /* Prevent right-edge SVG label overlap when Achieved and Real are close */
     var lbls = [{ k:"o", y:yO, t:"Offered", c:"#64748b", w:"500" }, { k:"a", y:yA, t:"Achieved", c:"#15803d", w:"600" }, { k:"r", y:yR, t:"Real", c:"#f37021", w:"600" }];
     lbls.sort(function(a, b){ return a.y - b.y; });
     for(var li = 1; li < lbls.length; li++){
       if(lbls[li].y - lbls[li - 1].y < 14) lbls[li].y = lbls[li - 1].y + 14;
     }
+    window.__v3AdvChartPts = { pts:pts, W:W, H:H, L:L, R:R, Tm:Tm, B:B, lo:lo, hi:hi };
     var svg = pts.length >= 2 ? (
-      '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px">' +
-        '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" stroke="rgba(148,163,184,.28)"/>' +
-        '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + line("o") + '"/>' +
-        '<polyline fill="none" stroke="#15803d" stroke-width="2.2" points="' + line("a") + '"/>' +
-        '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + line("r") + '"/>' +
-        lbls.map(function(lb){ return '<text x="' + (W - R + 6) + '" y="' + Math.min(H - 18, Math.max(12, lb.y)).toFixed(1) + '" font-size="10.5" fill="' + lb.c + '" font-weight="' + lb.w + '">' + lb.t + '</text>'; }).join("") +
-        '<text x="' + L + '" y="' + (H - 6) + '" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[0].dt).slice(0, 6)) + '</text>' +
-        '<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[pts.length - 1].dt).slice(0, 6)) + '</text>' +
-      '</svg>'
+      '<div class="v3a-chart-in">' +
+        '<svg id="v3AdvChartSvg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">' +
+          yTicks.map(function(v){
+            var y = Y(v).toFixed(1);
+            return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.22)" stroke-dasharray="' + (Math.abs(v) < 1 ? "" : "3 3") + '"/>' +
+              '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.5)"/>' +
+              '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="#64748b" class="num">' + esc(rsFmt(v)) + '</text>';
+          }).join("") +
+          '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
+          '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
+          xIdxs.map(function(idx){
+            var x = X(idx).toFixed(1);
+            return '<line x1="' + x + '" x2="' + x + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" stroke="rgba(148,163,184,.5)"/>' +
+              '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle") + '" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[idx].dt).slice(0, 6)) + '</text>';
+          }).join("") +
+          '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + line("o") + '"/>' +
+          '<polyline fill="none" stroke="#15803d" stroke-width="2.2" points="' + line("a") + '"/>' +
+          '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + line("r") + '"/>' +
+          lbls.map(function(lb){ return '<text x="' + (W - R + 6) + '" y="' + Math.min(H - B, Math.max(14, lb.y)).toFixed(1) + '" font-size="10.5" fill="' + lb.c + '" font-weight="' + lb.w + '">' + lb.t + '</text>'; }).join("") +
+          '<line id="v3AdvXhair" x1="0" x2="0" y1="' + Tm + '" y2="' + (H - B) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>' +
+          '<circle id="v3AdvDotO" r="3.8" fill="#64748b" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
+          '<circle id="v3AdvDotA" r="4" fill="#15803d" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
+          '<circle id="v3AdvDotR" r="4" fill="#f37021" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
+          '<rect id="v3AdvHit" x="' + L + '" y="' + Tm + '" width="' + (W - L - R) + '" height="' + (H - Tm - B) + '" fill="transparent" style="cursor:crosshair"/>' +
+        '</svg>' +
+        '<div id="v3AdvTip" class="v3a-tip" style="display:none"></div>' +
+      '</div>'
     ) : '<div class="v3-mu s">Not enough shifts in selected range for cumulative chart.</div>';
 
     var tblRows = filtered.slice(0, 120).map(function(r){
@@ -656,7 +680,7 @@
         '<div class="v3a-lt"><span>2 · Achieved</span><b class="num g">' + esc(state.range === "all" ? achVal : rsFmt(cAch)) + '</b><i>' + esc(state.range === "all" ? achSub : "advice followed") + '</i></div>' +
         '<div class="v3a-lt"><span>3 · Lost opportunity</span><b class="num r">' + rsFmt(lostNum) + '</b><i>advice not executed</i></div>' +
         '<div class="v3a-lt"><span>4 · Real (measured)</span><b class="num">' + esc(state.range === "all" ? realVal : rsFmt(cReal)) + '</b><i>' + esc(state.range === "all" ? realSub : "DCS cost, same load") + '</i></div>' +
-        '<div class="v3a-lt"><span>Tube life saved (non-cash)</span><b class="num pk">' + f(cLifeH, 0) + ' eq. h</b><i>≈ ' + rsFmt(cLifeH * 18) + ' at ₹18 / tube-h</i></div>' +
+        '<div class="v3a-lt"><span>Tube life saved (non-cash)</span><b class="num pk">' + f(cLifeH, 0) + ' eq. h</b><i>equivalent design hours saved</i></div>' +
       '</div>' +
       '<div class="v3a-chart">' + svg + '</div>' +
       '<div class="v3a-ltbl-wrap"><table class="v3a-tbl"><thead><tr><th>Shift</th><th>Status</th><th class="r">Offered</th><th class="r">Followed</th><th class="r">Achieved</th><th class="r">Lost</th><th class="r">Real</th><th class="r">Peak TST</th><th>Main limit</th></tr></thead><tbody>' + tblRows + '</tbody></table></div>';
@@ -689,6 +713,38 @@
       : renderTab3(D);
 
     root.innerHTML = nav + '<div class="v3a-body">' + bodyHtml + '</div>';
+    if(state.tab === "ledger") bindLedgerHover();
+  }
+
+  function bindLedgerHover(){
+    var hit = $("#v3AdvHit"), svg = $("#v3AdvChartSvg"), tip = $("#v3AdvTip");
+    var cfg = window.__v3AdvChartPts;
+    if(!hit || !svg || !tip || !cfg || !cfg.pts || cfg.pts.length < 2) return;
+    var xh = $("#v3AdvXhair"), dO = $("#v3AdvDotO"), dA = $("#v3AdvDotA"), dR = $("#v3AdvDotR");
+    var X = function(i){ return cfg.L + (cfg.W - cfg.L - cfg.R) * i / Math.max(1, cfg.pts.length - 1); };
+    var Y = function(v){ return cfg.H - cfg.B - (v - cfg.lo) / Math.max(1, cfg.hi - cfg.lo) * (cfg.H - cfg.Tm - cfg.B); };
+    hit.addEventListener("mousemove", function(ev){
+      var rc = svg.getBoundingClientRect();
+      var sx = (ev.clientX - rc.left) * (cfg.W / Math.max(1, rc.width));
+      var frac = Math.max(0, Math.min(1, (sx - cfg.L) / Math.max(1, cfg.W - cfg.L - cfg.R)));
+      var idx = Math.round(frac * (cfg.pts.length - 1));
+      var p = cfg.pts[idx], px = X(idx);
+      xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); xh.style.display = "";
+      dO.setAttribute("cx", px.toFixed(1)); dO.setAttribute("cy", Y(p.o).toFixed(1)); dO.style.display = "";
+      dA.setAttribute("cx", px.toFixed(1)); dA.setAttribute("cy", Y(p.a).toFixed(1)); dA.style.display = "";
+      dR.setAttribute("cx", px.toFixed(1)); dR.setAttribute("cy", Y(p.r).toFixed(1)); dR.style.display = "";
+      tip.innerHTML = '<div class="v3a-tip-h">' + esc(fmtDt(p.dt)) + '</div>' +
+        '<div><span>Offered</span><b class="num">' + esc(rsFmt(p.o)) + '</b></div>' +
+        '<div><span style="color:#15803d">Achieved</span><b class="num" style="color:#15803d">' + esc(rsFmt(p.a)) + '</b></div>' +
+        '<div><span style="color:#f37021">Real</span><b class="num" style="color:#f37021">' + esc(rsFmt(p.r)) + '</b></div>';
+      tip.style.display = "block";
+      var leftPct = px / cfg.W * 100;
+      tip.style.left = (leftPct > 68 ? (leftPct - 24) : (leftPct + 2)) + "%";
+      tip.style.top = "10px";
+    });
+    hit.addEventListener("mouseleave", function(){
+      xh.style.display = dO.style.display = dA.style.display = dR.style.display = tip.style.display = "none";
+    });
   }
 
   document.addEventListener("click", function(e){
