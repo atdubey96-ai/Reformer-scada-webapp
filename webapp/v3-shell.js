@@ -32,13 +32,13 @@
   /* ---------- page map ---------- */
   var OPS = [
     { id:"overview", label:"Overview", desc:"Live reformer state for this shift.", tab:"cuboidstack" },
-    { id:"log", label:"Shift Logs Entry", desc:"Record shift TST survey, burner state, and cleaning logs with saved history below.",
-      subs:[["tst","1 · TST survey","tempdata"],["burner","2 · Burner state","burner"],["clean","3 · Cleaning & tips","cleaning"]] },
     { id:"advisor", label:"Advisor", desc:"Recommended burner and fuel moves for this shift. Runs every 15 minutes.", tab:"cuboidstack" },
-    { id:"perf", label:"Energy Balance", desc:"Live efficiency and heat duty from DCS values.",
-      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"]] },
     { id:"analytics", label:"Analytics", desc:"Process trends, TST trends, tube creep life, burner mix and cleaning log.",
       subs:[["trends","Trends","reformerdash"],["tst","TST trends","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
+    { id:"perf", label:"Energy Balance", desc:"Live efficiency and heat duty from DCS values.",
+      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"]] },
+    { id:"log", label:"Shift Logs Entry", desc:"Record shift TST survey, burner state, and cleaning logs with saved history below.",
+      subs:[["tst","1 · TST survey","tempdata"],["burner","2 · Burner state","burner"],["clean","3 · Cleaning & tips","cleaning"]] },
     { id:"jobs", label:"Jobs", desc:"Shutdown, routine and maintenance jobs on the reformer.", tab:"jobsreformer" },
     { id:"alarms", label:"Alarms", desc:"Active alarms and acknowledgement.", tab:"alarms" }
   ];
