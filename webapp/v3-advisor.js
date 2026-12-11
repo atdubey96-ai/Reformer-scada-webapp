@@ -713,7 +713,92 @@
       : renderTab3(D);
 
     root.innerHTML = nav + '<div class="v3a-body">' + bodyHtml + '</div>';
+    syncHeaderPicker(D);
     if(state.tab === "ledger") bindLedgerHover();
+  }
+
+  function shiftKeyOf(entry){
+    if(!entry) return "";
+    var s = String(entry.shift || "").toLowerCase();
+    if(s.indexOf("morn") >= 0) return "Morning";
+    if(s.indexOf("eve") >= 0) return "Evening";
+    if(s.indexOf("night") >= 0) return "Night";
+    var hh = Number(String(entry.dt || "").slice(11, 13));
+    if(hh >= 4 && hh < 12) return "Morning";
+    if(hh >= 12 && hh < 20) return "Evening";
+    return "Night";
+  }
+
+  function syncHeaderPicker(D){
+    var w = $("#auraReformerWidget"); if(!w) return;
+    var actBox = $(".au-head > div:nth-of-type(2)", w) || $(".au-head", w);
+    if(!actBox) return;
+    var surveys = D.surveys || [];
+    if(!surveys.length) return;
+    var cur = D.curEntry || surveys[surveys.length - 1];
+    var latest = surveys[surveys.length - 1];
+    var curDate = String(cur.dt || "").slice(0, 10);
+    var curShift = shiftKeyOf(cur);
+    var minDate = String(surveys[0].dt || "").slice(0, 10);
+    var maxDate = String(latest.dt || "").slice(0, 10);
+
+    var byDate = {};
+    surveys.forEach(function(e){
+      var d = String(e.dt || "").slice(0, 10);
+      if(!byDate[d]) byDate[d] = {};
+      byDate[d][shiftKeyOf(e)] = e;
+    });
+    window.__v3AdvByDate = byDate;
+    window.__v3AdvSurveys = surveys;
+
+    var host = $("#v3AdvPicker");
+    if(!host){
+      host = document.createElement("div");
+      host.id = "v3AdvPicker";
+      host.className = "v3a-picker";
+      actBox.insertBefore(host, actBox.firstChild);
+    }
+    var avail = byDate[curDate] || {};
+    var isLatest = String(cur.dt) === String(latest.dt);
+    var shifts = ["Morning", "Evening", "Night"];
+    host.innerHTML =
+      '<div class="v3a-dp-wrap" title="Pick survey date">' +
+        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' +
+        '<input type="date" id="v3AdvDate" value="' + esc(curDate) + '" min="' + esc(minDate) + '" max="' + esc(maxDate) + '">' +
+      '</div>' +
+      '<div class="v3a-seg v3a-shseg" role="group" aria-label="Shift">' +
+        shifts.map(function(sh){
+          var has = !!avail[sh];
+          var on = has && curShift === sh;
+          return '<button type="button" class="' + (on ? "on" : "") + (has ? "" : " is-off") + '" data-v3a-sh="' + sh + '"' + (has ? "" : ' disabled title="No saved survey for ' + sh + ' on ' + curDate + '"') + '>' + sh + '</button>';
+        }).join("") +
+      '</div>' +
+      (!isLatest ? '<button type="button" class="v3a-latest-btn" data-v3a-latest="1" title="Jump to latest saved survey">Latest</button>' : '');
+
+    var inp = $("#v3AdvDate", host);
+    if(inp){
+      inp.onchange = function(){
+        var d = inp.value;
+        if(!d) return;
+        var map = window.__v3AdvByDate || {};
+        var dayMap = map[d];
+        var pick = null;
+        if(dayMap){
+          pick = dayMap[curShift] || dayMap["Evening"] || dayMap["Morning"] || dayMap["Night"];
+        } else {
+          /* Snap to nearest saved survey date if user picked a day with no TST */
+          var targetMs = Date.parse(d + "T12:00:00+05:30"), bestD = Infinity;
+          (window.__v3AdvSurveys || []).forEach(function(e){
+            var em = Date.parse(String(e.dt || "").replace(" ", "T") + "+05:30");
+            if(isFinite(em) && Math.abs(em - targetMs) < bestD){ bestD = Math.abs(em - targetMs); pick = e; }
+          });
+        }
+        if(pick && typeof window.auraPickSurvey === "function"){
+          window.auraPickSurvey(pick.dt);
+          setTimeout(render, 220);
+        }
+      };
+    }
   }
 
   function bindLedgerHover(){
@@ -780,6 +865,25 @@
       setTimeout(render, 250);
       return;
     }
+    var shb = t.closest("[data-v3a-sh]");
+    if(shb && !shb.disabled){
+      var sh = shb.getAttribute("data-v3a-sh");
+      var inp = $("#v3AdvDate");
+      var d = inp ? inp.value : "";
+      var dayMap = (window.__v3AdvByDate || {})[d];
+      if(dayMap && dayMap[sh] && typeof window.auraPickSurvey === "function"){
+        window.auraPickSurvey(dayMap[sh].dt);
+        setTimeout(render, 220);
+      }
+      return;
+    }
+    if(t.closest("[data-v3a-latest]")){
+      if(typeof window.auraPickSurvey === "function"){
+        window.auraPickSurvey("");
+        setTimeout(render, 220);
+      }
+      return;
+    }
     if(t.closest("[data-v3a-print]")){ window.print(); return; }
   });
 
@@ -790,7 +894,7 @@
       w.__v3AdvObs = true;
       var tmr = null;
       new MutationObserver(function(muts){
-        var insideRoot = muts.every(function(m){ return m.target && m.target.closest && m.target.closest("#v3AdvRoot"); });
+        var insideRoot = muts.every(function(m){ return m.target && m.target.closest && (m.target.closest("#v3AdvRoot") || m.target.closest("#v3AdvPicker")); });
         if(insideRoot) return;
         clearTimeout(tmr);
         tmr = setTimeout(render, 140);
