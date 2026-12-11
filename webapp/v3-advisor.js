@@ -214,24 +214,60 @@
       });
     });
 
-    /* COT / Fuel step or Hold card */
+    /* Helper: resolve exact FIC-6311 NG fuel flow (Nm3/h) for a survey entry */
+    function ngFlowAt(entry, isLive){
+      if(entry && isNum(entry.naphthaTipP) && Number(entry.naphthaTipP) > 50) return Number(entry.naphthaTipP);
+      try{
+        var by = typeof window.__foDcs === "function" ? window.__foDcs() : null;
+        if(by && by.fuelNg && entry && entry.dt){
+          var t0 = Date.parse(String(entry.dt).replace(" ", "T") + "+05:30");
+          if(isFinite(t0)){
+            var bestV = NaN, bestD = 4 * 3600000;
+            Object.keys(by.fuelNg).forEach(function(k){
+              var d = Math.abs(Number(k) - t0), v = Number(by.fuelNg[k]);
+              if(isFinite(v) && v > 50 && d < bestD){ bestD = d; bestV = v; }
+            });
+            if(isFinite(bestV)) return bestV;
+          }
+        }
+      }catch(e){}
+      if(isLive){
+        var sh = D.fo && D.fo.surveyHeat;
+        if(sh && isNum(sh.ngFuelFlow) && Number(sh.ngFuelFlow) > 50) return Number(sh.ngFuelFlow);
+        var rd = window.__reformerDashState;
+        if(rd && rd.metrics && isNum(rd.metrics.ngFuelFlow) && Number(rd.metrics.ngFuelFlow) > 50) return Number(rd.metrics.ngFuelFlow);
+      }
+      return NaN;
+    }
+
+    /* COT / Fuel step or Hold card (absolute Nm3/h, no % shown) */
     var cot = v2.cot || {};
     var dcAB = isNum(cot.a1) && isNum(cot.a0) ? cot.a1 - cot.a0 : 0;
     var dcCD = isNum(cot.c1) && isNum(cot.c0) ? cot.c1 - cot.c0 : 0;
     var askTxt = String(v2.askText || "").trim();
     if(askTxt && (Math.abs(dcAB) >= 0.5 || Math.abs(dcCD) >= 0.5 || /FIC|fuel/i.test(askTxt))){
       var fuelRs = isNum(v2.parts && v2.parts.fuel) ? v2.parts.fuel : 0;
-      var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?%)/i);
-      var shortFuel = (mFic ? ("Fuel FIC-6311 " + mFic[1]) : "Adjust Fuel FIC-6311")
+      var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
+      var pctNum = mFic ? parseFloat(mFic[1].replace("−", "-")) : NaN;
+      var ngNow = ngFlowAt(D.curEntry, !D.lr.isHist);
+      var ngDelta = (isFinite(ngNow) && isFinite(pctNum)) ? Math.round(ngNow * pctNum / 100) : NaN;
+      var ngTgt = (isFinite(ngNow) && isFinite(ngDelta)) ? Math.round(ngNow + ngDelta) : NaN;
+      var ficPart = isFinite(ngTgt)
+        ? ("Fuel FIC-6311: " + f(ngNow, 0) + " → " + f(ngTgt, 0) + " Nm³/h (" + (ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h)")
+        : "Adjust Fuel FIC-6311";
+      var shortFuel = ficPart
         + (isNum(cot.a1) && isNum(cot.c1) ? (" · Target COT AB " + f(cot.a1, 0) + " / CD " + f(cot.c1, 0) + " °C") : "");
+      var whyAbs = isFinite(ngTgt)
+        ? ("Move Fuel FIC-6311 from " + f(ngNow, 0) + " to " + f(ngTgt, 0) + " Nm³/h (" + (ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h) to balance burner cuts and hold COT target AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.")
+        : askTxt.replace(/[+\-−]?\d+(?:\.\d+)?%/g, function(){ return "step"; });
       list.push({
         id: "cot-fuel", n: num++, hold: false,
         title: shortFuel,
-        eff: fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C"),
-        effSub: "Fuel & COT",
+        eff: isFinite(ngDelta) ? ((ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h") : (fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C")),
+        effSub: fuelRs !== 0 ? (rsFmt(fuelRs) + "/h · Fuel & COT") : "Fuel & COT",
         code: Math.abs(dcAB) < 1 && moves.length ? "HEAT-KEEP" : "ECON",
         side: ["FUEL-ONE"],
-        why: askTxt
+        why: whyAbs
       });
     } else if(isNum(cot.a0)){
       list.push({
@@ -294,6 +330,20 @@
     var bedA = isNum(nxt.preRefMin) ? Number(nxt.preRefMin) : NaN;
     var flue0 = isNum(cur.flueGas) ? Number(cur.flueGas) : NaN;
     var flueA = isNum(nxt.flueGas) ? Number(nxt.flueGas) : NaN;
+    var mFic2 = String(v2.askText || "").match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
+    var pct2 = mFic2 ? parseFloat(mFic2[1].replace("−", "-")) : NaN;
+    var ngCur = isNum(cur.naphthaTipP) && Number(cur.naphthaTipP) > 50 ? Number(cur.naphthaTipP) : NaN;
+    if(!isFinite(ngCur)){
+      try{
+        var by2 = typeof window.__foDcs === "function" ? window.__foDcs() : null;
+        if(by2 && by2.fuelNg && cur && cur.dt){
+          var t0b = Date.parse(String(cur.dt).replace(" ", "T") + "+05:30"), bd2 = 4 * 3600000;
+          Object.keys(by2.fuelNg).forEach(function(k){ var d = Math.abs(Number(k) - t0b), v = Number(by2.fuelNg[k]); if(isFinite(v) && v > 50 && d < bd2){ bd2 = d; ngCur = v; } });
+        }
+      }catch(e){}
+    }
+    var ngNxt = isNum(nxt.naphthaTipP) && Number(nxt.naphthaTipP) > 50 ? Number(nxt.naphthaTipP) : NaN;
+    var ngPln = (isFinite(ngCur) && isFinite(pct2)) ? Math.round(ngCur * (1 + pct2 / 100)) : ngCur;
     var feedG = g["feed naphtha (same h₂)"] || {};
     var fuelG = g["fuel fired"] || {};
     var effG = g["energy efficiency"] || {};
@@ -390,13 +440,13 @@
         room: isNum(flue0) ? (f(1110 - flue0, 0) + " °C to 1110") : "—"
       },
       {
-        val: "Fuel fired",
-        now: fuelG.now || "—",
-        pred: fuelG.after || "—",
-        act: "—",
-        movedBy: "Make-up + O₂ trim",
+        val: "Fuel FIC-6311 (NG)",
+        now: isFinite(ngCur) ? f(ngCur, 0) + " Nm³/h" : (fuelG.now || "—"),
+        pred: isFinite(ngPln) ? f(ngPln, 0) + " Nm³/h" : (fuelG.after || "—"),
+        act: isFinite(ngNxt) ? f(ngNxt, 0) + " Nm³/h" : "—",
+        movedBy: (isFinite(ngCur) && isFinite(ngPln) && ngPln !== Math.round(ngCur)) ? ((ngPln > ngCur ? "+" : "−") + f(Math.abs(ngPln - Math.round(ngCur)), 0) + " Nm³/h") : "Make-up",
         code: "HEAT-KEEP",
-        why: "Combines burner-cut heat make-up, COT target shift, and excess-air stack heat recovery.",
+        why: "Combines burner-cut heat make-up and COT target shift in absolute Nm³/h on FIC-6311.",
         room: fuelG.rs || "—"
       },
       {
