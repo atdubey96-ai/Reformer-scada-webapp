@@ -185,8 +185,12 @@
       var f0 = fuelName[s0] || s0, f1 = fuelName[s1] || s1;
       var fuelLbl = (s0 && s1 && s0 !== s1) ? (f0 + " → " + f1) : f1;
       var actLbl = "";
-      if(s0 && s1 && s0 !== s1){
-        actLbl = isCut ? ("Switch to " + f1) : ("Switch to " + f1);
+      if(s0 === "C" && s1 === "N"){
+        actLbl = "Light NG (100%)";
+      } else if(s0 === "O" && s1 === "B"){
+        actLbl = "Add NG (Both)";
+      } else if(s0 && s1 && s0 !== s1){
+        actLbl = "Switch to " + f1;
       } else if(o0 !== null && o1 !== null){
         actLbl = (isCut ? "Cut " : "Open ") + f1 + " " + o0 + "% → " + o1 + "%" + (o1 === 0 ? " (off)" : "");
       } else {

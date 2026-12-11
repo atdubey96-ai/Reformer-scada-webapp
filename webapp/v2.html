@@ -26981,16 +26981,30 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         var others = list.filter(function(x){ return x !== fd; }), rest = others.reduce(function(s, x){ return s + x.v; }, 0), k = rest > 0 ? (tot - fd.v) / rest : 1;
         others.forEach(function(x){ x.v *= k; });
         return { undo:function(){ list.forEach(function(x, i){ x.v = save[i]; }); fd.open = so; }, k:k, side:"furnace" }; }
-      /* fuel relocation: swap fuel type between a hot burner (Both/NG) and a lower-heat burner at a cool tube on the same side.
-         Same duty, same number of off-gas burners (off-gas stays at 100% full flow, never pinched). */
+      /* fuel relocation & paired NG Cut+Take:
+         - Swap fuel between hot Both/NG and cool lower-heat burner (Off-gas stays at 100%).
+         - Paired full NG move: Cut hot NG (100% -> 0% off) + Take on cool Closed (Closed -> NG 100%) or cool Off-gas (Off-gas -> Both 100%). */
       var swapC = null, coolNear = near(flat.slice(-12));
       downs.forEach(function(d){ var fd = f[d.w][d.r][d.b]; if(!(fd.s === "B" || fd.s === "N")) return;
         coolNear.forEach(function(u){ if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; var fu = f[u.w][u.r][u.b];
-          if(fu === fd || fu.s === "C" || !(FUEL_W[fu.s] < FUEL_W[fd.s])) return;
-          var k0s = ogK(f), sd = fd.s, su = fu.s; fd.s = su; fu.s = sd; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.v = FUEL_W[fu.s] * fu.open / 100;
-          var Tn = temps(f), j = ogOk(f, k0s) ? J(Tn) : Infinity;
-          fd.s = sd; fu.s = su; fd.v = FUEL_W[sd] * fd.open / 100; fu.v = FUEL_W[su] * fu.open / 100;
-          if(j < best - 0.2 && (!swapC || j < swapC.j)) swapC = { d:d, u:u, j:j, T:Tn, kind:"swap" }; }); });
+          if(fu === fd) return;
+          if(fu.s !== "C" && FUEL_W[fu.s] < FUEL_W[fd.s]){
+            var k0s = ogK(f), sd = fd.s, su = fu.s; fd.s = su; fu.s = sd; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.v = FUEL_W[fu.s] * fu.open / 100;
+            var Tn = temps(f), j = ogOk(f, k0s) ? J(Tn) : Infinity;
+            fd.s = sd; fu.s = su; fd.v = FUEL_W[sd] * fd.open / 100; fu.v = FUEL_W[su] * fu.open / 100;
+            if(j < best - 0.2 && (!swapC || j < swapC.j)) swapC = { d:d, u:u, j:j, T:Tn, kind:"swap" };
+          }
+          if(fd.s === "N" && fd.open === 100 && (fu.s === "C" || (fu.s === "O" && fu.open === 100))){
+            var sd2 = fd.s, od2 = fd.open, vd2 = fd.v, su2 = fu.s, ou2 = fu.open, vu2 = fu.v;
+            var newSu = su2 === "C" ? "N" : "B";
+            fd.open = 0; fd.v = 0;
+            fu.s = newSu; fu.open = 100; fu.v = FUEL_W[newSu];
+            var okNg = patternOk(f, d) && patternOk(f, u) && !(bedDef(f) > 0 && bedOf(f) < bedOf0);
+            var Tn2 = temps(f), j2 = okNg ? J(Tn2) - (CLEAN(u) ? 0.3 : 0) + (CLEAN(d) ? 0.3 : 0) : Infinity;
+            fd.s = sd2; fd.open = od2; fd.v = vd2; fu.s = su2; fu.open = ou2; fu.v = vu2;
+            if(j2 < best - 0.2 && (!swapC || j2 < swapC.j)) swapC = { d:d, u:u, j:j2, T:Tn2, kind:"ngpair", newSu:newSu };
+          }
+        }); });
       if(swapC && (!cand || swapC.j < cand.j)) cand = swapC;
       if(!cand || evalT(T).over > 0){
         /* best NG cut on each side separately when no paired Cut+Take swap beats it */
@@ -27011,6 +27025,13 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
         moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:sa, sTo:sb, from:a.open, to:a.open });
         moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:sb, sTo:sa, from:bb.open, to:bb.open });
         a.s = sb; bb.s = sa; a.v = FUEL_W[a.s] * a.open / 100; bb.v = FUEL_W[bb.s] * bb.open / 100; best = cand.j; T = cand.T; continue; }
+      if(cand.kind === "ngpair"){
+        var sb0 = bb.s, ob0 = bb.open;
+        moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:"N", from:100, to:0 });
+        moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:sb0, sTo:cand.newSu, from:sb0 === "C" ? 0 : ob0, to:100 });
+        a.open = 0; a.v = 0; bb.s = cand.newSu; bb.open = 100; bb.v = FUEL_W[cand.newSu];
+        best = cand.j; T = cand.T; continue;
+      }
       moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:a.s, from:a.open, to:a.open - STEP });
       moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:bb.s, from:bb.open, to:bb.open + STEP });
       a.open -= STEP; a.v = FUEL_W[a.s] * a.open / 100; bb.open += STEP; bb.v = FUEL_W[bb.s] * bb.open / 100;
@@ -48753,6 +48774,6 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
 </script>
 <script src="./v3-shell.js?v=152" defer></script>
 <script src="./v3-tubelife.js?v=152" defer></script>
-<script src="./v3-advisor.js?v=152" defer></script>
+<script src="./v3-advisor.js?v=153" defer></script>
 </body>
 </html>
