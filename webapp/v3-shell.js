@@ -107,19 +107,20 @@
     '</svg>';
   }
 
+  function istClockStr(){
+    var d = new Date(Date.now() + (330 + new Date().getTimezoneOffset()) * 60000);
+    var p2 = function(n){ return (n < 10 ? "0" : "") + n; };
+    return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds()) + " IST";
+  }
+
   function updateHeaderPulse(){
     var el = $("#v3Pulse"); if(!el) return;
-    var feed = tagVal("GJA.2041fic2405.pv"), mode = hguMode().indexOf("ng") === 0 ? "ng" : "naphtha";
-    var load = feed != null ? feed / (mode === "ng" ? 24485 : 26636) * 100 : null;
-    var ab = tagVal("GJA.2041ti2503b.pv"), cd = tagVal("GJA.2041ti2503c.pv");
     var pk = peakTst(latestSurvey());
-    var pkCls = pk ? (pk.v >= 970 ? "c" : pk.v >= 950 ? "w" : "") : "";
+    var pkCls = pk ? (pk.v >= 970 ? "c" : pk.v >= 950 ? "w" : "ok") : "";
     el.innerHTML =
-      '<span>Load <b class="num">' + (load != null ? fmt(load, 1) + '%' : '—') + '</b></span>' +
+      '<button type="button" class="v3-pkbtn ' + pkCls + '" data-act="go-tube" title="Open Tube life details"><i class="v3-pkdot"></i>Peak TST <b class="num">' + (pk ? fmt(pk.v, 0) + ' °C' : '—') + '</b></button>' +
       '<i class="v3-psep">·</i>' +
-      '<span>COT <b class="num">' + (ab != null ? fmt(ab, 0) : '—') + ' / ' + (cd != null ? fmt(cd, 0) : '—') + ' °C</b></span>' +
-      '<i class="v3-psep">·</i>' +
-      '<span class="' + pkCls + '">Peak TST <b class="num">' + (pk ? fmt(pk.v, 0) + ' °C' : '—') + '</b></span>';
+      '<span class="v3-clk num" id="v3Clk">' + istClockStr() + '</span>';
   }
 
   function buildShell(){
@@ -837,6 +838,7 @@
     if(mq.addEventListener) mq.addEventListener("change", apply);
     fetchDirective();
     setInterval(tick, 3000); tick();
+    setInterval(function(){ var c = $("#v3Clk"); if(c && body.classList.contains("v3")) c.textContent = istClockStr(); }, 1000);
     var wasOn = body.classList.contains("v3");
     setInterval(function(){ var want = mq.matches && loggedIn(); if(want !== body.classList.contains("v3")) apply(); }, 1000);
     setInterval(function(){ if(body.classList.contains("v3") && state.page === "overview" && (!isAdmin() || state.preview)) renderOverview(); }, 30000);
