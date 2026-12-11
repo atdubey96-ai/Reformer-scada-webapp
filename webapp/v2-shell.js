@@ -438,6 +438,13 @@
     split.appendChild(analytics);
   }
 
+  function bindBottomTabScrollReset(){
+    document.addEventListener("click", function(e){
+      var b = e.target && e.target.closest ? e.target.closest(".bottom-tab-bar .btab") : null;
+      if(b) setTimeout(function(){ window.scrollTo(0, 0); }, 0);
+    });
+  }
+
   /* ---------- Boot ---------- */
   function boot(){
     if(!localStorage.getItem("scada-theme") && !document.body.classList.contains("light-theme")){
@@ -448,6 +455,7 @@
     injectTopBars();
     injectHeaderControls();
     bindKeyboardTstEntry();
+    bindBottomTabScrollReset();
     enhanceBurnerSplitLayout();
     fetchPlantDirective();
     syncRoleShell();

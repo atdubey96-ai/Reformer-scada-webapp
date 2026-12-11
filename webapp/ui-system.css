@@ -261,6 +261,48 @@ body[data-v2-shell="1"]:not(.light-theme) {
     margin-top: 16px !important;
   }
 
+  /* Fix 1: Un-stick Dashboard Shift/Date bar & TST sticky toolbar so ONLY the 56px top bar stays sticky (zero overlap on scroll) */
+  html body[data-v2-shell="1"].ui2 #tab-cuboidstack > .ui2-dash-filter,
+  html body[data-v2-shell="1"] .csr5-filter-bar,
+  html body[data-v2-shell="1"] .csr5-shift-bar,
+  html body[data-v2-shell="1"].ui2 #tab-tempdata .td-toolbar,
+  html body[data-v2-shell="1"].ui2 #tab-tempdata .td-head-sticky,
+  html body[data-v2-shell="1"].ui2 #tab-tempdata > .td-card > .td-header {
+    position: static !important;
+    top: auto !important;
+    z-index: auto !important;
+  }
+
+  /* Fix 2: Center Shift select text ("All Shifts") vertically with the reset icon */
+  html body[data-v2-shell="1"] #stack-cuboid-shift-select,
+  html body[data-v2-shell="1"] .csr5-select {
+    display: inline-flex !important;
+    align-items: center !important;
+    height: 34px !important;
+    line-height: 32px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    vertical-align: middle !important;
+  }
+  html body[data-v2-shell="1"] .csr5-select-wrap {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  /* Fix 3: Prevent Legend horizontal clipping at 1024px-1280px laptop widths */
+  html body[data-v2-shell="1"] #stack-legend-panel-shared {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    gap: 10px 16px !important;
+    align-items: center !important;
+  }
+  html body[data-v2-shell="1"] #stack-legend-panel-shared > * {
+    flex: 1 1 auto !important;
+    min-width: 170px !important;
+  }
+
   /* Modernize APC Advisor Ledger V2 & Hero Tiles */
   body[data-v2-shell="1"] #auraReformerWidget .au-lg-t > div,
   body[data-v2-shell="1"] #auraReformerWidget .au-tile {
