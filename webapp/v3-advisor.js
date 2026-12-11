@@ -699,9 +699,9 @@
     var D = loadData();
     var actCnt = buildActions(D).filter(function(a){ return !a.hold; }).length;
     var tabs = [
-      ["actions", "1 · Actions", actCnt + " to do"],
-      ["why", "2 · Shift values & why", "13 predictions"],
-      ["ledger", "3 · Ledger", D.surveys.length + " shifts"]
+      ["actions", "1 · Actions to be Taken", actCnt + " to do"],
+      ["why", "2 · Shift Predictions & Logic", "13 parameters"],
+      ["ledger", "3 · Cumulative Savings", D.surveys.length + " shifts"]
     ];
     var nav = '<div class="v3a-tabs" role="tablist">' + tabs.map(function(t){
       return '<button type="button" role="tab" class="' + (state.tab === t[0] ? "on" : "") + '" data-v3a-tab="' + t[0] + '">' +
