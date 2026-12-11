@@ -365,23 +365,25 @@
 
   function renderOvCards(sv){
     var el = $("#v3OvCards"); if(!el) return;
-    var items = $$("#stack-adjustment-list > *").filter(function(n){
-      if(n.classList.contains("hm-adjust-empty")) return false;
+    var detailNodes = $$("#stack-adjustment-list details");
+    var rawNodes = detailNodes.length ? detailNodes : $$("#stack-adjustment-list > *");
+    var items = rawNodes.filter(function(n){
+      if(n.classList.contains("hm-adjust-empty") || n.classList.contains("au-notes")) return false;
       var t = (n.textContent || "").replace(/\s+/g, " ").trim();
-      return t && !/^(then|next|after|or|and)$/i.test(t);
+      return t && !/^(then|next|after|or|and)$/i.test(t) && !/^Do the cuts and takes together/i.test(t);
     }).slice(0, 3);
     var acts = items.length ? items.map(function(n, i){
       var tbl = n.querySelector("table");
       var sum = n.querySelector("summary, .au-sec-t, .au-cut-h, h4, h3, strong");
       var title = "";
       if(sum){
-        title = (sum.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim();
+        title = (sum.textContent || "").replace(/^\s*[▼▶▾▸▲•·]+\s*/, "").replace(/\s+/g, " ").trim();
       } else if(tbl){
         var clone = n.cloneNode(true);
         Array.prototype.slice.call(clone.querySelectorAll("table")).forEach(function(t){ t.remove(); });
-        title = (clone.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 90);
+        title = (clone.textContent || "").replace(/^\s*[▼▶▾▸▲•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 90);
       } else {
-        title = (n.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 110);
+        title = (n.textContent || "").replace(/^\s*[▼▶▾▸▲•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 110);
       }
       var rows = tbl ? Array.prototype.slice.call(tbl.querySelectorAll("tbody tr")).slice(0, 2).map(function(tr){
         var tds = Array.prototype.slice.call(tr.querySelectorAll("td")).map(function(td){ return (td.textContent || "").replace(/\s+/g, " ").trim(); }).filter(function(x){ return x && x !== "—" && x !== "-"; });
