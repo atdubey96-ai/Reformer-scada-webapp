@@ -365,19 +365,30 @@
 
   function renderOvCards(sv){
     var el = $("#v3OvCards"); if(!el) return;
-    var items = $$("#stack-adjustment-list > *").filter(function(n){ return !n.classList.contains("hm-adjust-empty"); }).slice(0, 3);
+    var items = $$("#stack-adjustment-list > *").filter(function(n){
+      if(n.classList.contains("hm-adjust-empty")) return false;
+      var t = (n.textContent || "").replace(/\s+/g, " ").trim();
+      return t && !/^(then|next|after|or|and)$/i.test(t);
+    }).slice(0, 3);
     var acts = items.length ? items.map(function(n, i){
-      var sum = n.querySelector("summary");
+      var tbl = n.querySelector("table");
+      var sum = n.querySelector("summary, .au-sec-t, .au-cut-h, h4, h3, strong");
+      var title = "";
       if(sum){
-        var title = (sum.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim();
-        var rows = Array.prototype.slice.call(n.querySelectorAll("tbody tr")).slice(0, 2).map(function(tr){
-          var tds = Array.prototype.slice.call(tr.querySelectorAll("td")).map(function(td){ return (td.textContent || "").replace(/\s+/g, " ").trim(); }).filter(function(x){ return x && x !== "—" && x !== "-"; });
-          return tds.slice(0, 2).join(" · ");
-        }).filter(Boolean);
-        var sub = rows.length ? '<div class="v3-mu s v3-mv-sub">' + esc(rows.join("  |  ")) + '</div>' : '';
-        return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body"><div class="b">' + esc(title) + '</div>' + sub + '</div></div>';
+        title = (sum.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim();
+      } else if(tbl){
+        var clone = n.cloneNode(true);
+        Array.prototype.slice.call(clone.querySelectorAll("table")).forEach(function(t){ t.remove(); });
+        title = (clone.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 90);
+      } else {
+        title = (n.textContent || "").replace(/^\s*[▼▶▾▸•·]+\s*/, "").replace(/\s+/g, " ").trim().slice(0, 110);
       }
-      return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body">' + esc(n.textContent.replace(/\s+/g, " ").trim().slice(0, 120)) + '</div></div>';
+      var rows = tbl ? Array.prototype.slice.call(tbl.querySelectorAll("tbody tr")).slice(0, 2).map(function(tr){
+        var tds = Array.prototype.slice.call(tr.querySelectorAll("td")).map(function(td){ return (td.textContent || "").replace(/\s+/g, " ").trim(); }).filter(function(x){ return x && x !== "—" && x !== "-"; });
+        return tds.slice(0, 2).join(" · ");
+      }).filter(Boolean) : [];
+      var sub = rows.length ? '<div class="v3-mu s v3-mv-sub">' + esc(rows.join("  |  ")) + '</div>' : '';
+      return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body"><div class="b">' + esc(title) + '</div>' + sub + '</div></div>';
     }).join("")
       : '<p class="v3-mu">' + esc((($("#stack-adjustment-list") || {}).textContent || "No moves yet. The advisor runs every 15 minutes.").replace(/\s+/g, " ").trim()) + '</p>';
     var tl = $$("#tluMain .tlu-t > div");
