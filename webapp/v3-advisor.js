@@ -609,56 +609,69 @@
     });
     var lostNum = Math.max(0, cOff - cAch);
 
-    /* Cumulative SVG chart with nice round Y-axis ticks (always including exact ₹ 0), X-axis date ticks & hover crosshair */
-    var W = 920, H = 232, L = 68, R = 68, Tm = 16, B = 32;
-    var allV = [0];
-    pts.forEach(function(p){ allV.push(p.o, p.a, p.r); });
-    var rawLo = Math.min.apply(null, allV), rawHi = Math.max(1000, Math.max.apply(null, allV));
-    var span = Math.max(1000, rawHi - rawLo);
-    var mag = Math.pow(10, Math.floor(Math.log(span / 4) / Math.LN10));
-    var norm = (span / 4) / mag;
-    var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
-    var lo = Math.floor(rawLo / step) * step;
-    var hi = Math.ceil(rawHi / step) * step;
-    if(hi <= lo) hi = lo + step;
-    var yTicks = [];
-    for(var tv = lo; tv <= hi + step * 0.01; tv += step) yTicks.push(Math.round(tv));
-    var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
-    var Y = function(v){ return H - B - (v - lo) / Math.max(1, hi - lo) * (H - Tm - B); };
-    var line = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + Y(p[key]).toFixed(1); }).join(" "); };
-    var xIdxs = pts.length <= 5 ? pts.map(function(_, i){ return i; }) : [0, 0.25, 0.5, 0.75, 1].map(function(q){ return Math.round(q * (pts.length - 1)); });
-    var yO = pts.length ? (Y(pts[pts.length - 1].o) + 4) : 20;
-    var yA = pts.length ? (Y(pts[pts.length - 1].a) + 4) : 40;
-    var yR = pts.length ? (Y(pts[pts.length - 1].r) + 4) : 60;
-    var lbls = [{ k:"o", y:yO, t:"Offered", c:"#64748b", w:"500" }, { k:"a", y:yA, t:"Achieved", c:"#15803d", w:"600" }, { k:"r", y:yR, t:"Real", c:"#f37021", w:"600" }];
-    lbls.sort(function(a, b){ return a.y - b.y; });
-    for(var li = 1; li < lbls.length; li++){
-      if(lbls[li].y - lbls[li - 1].y < 14) lbls[li].y = lbls[li - 1].y + 14;
+    /* Dual-Axis Cumulative SVG chart: Primary Left (Offered & Real) + Secondary Right (Achieved) */
+    var W = 920, H = 248, L = 74, R = 74, Tm = 26, B = 32;
+    function niceAxis(rawLo, rawHi){
+      var sp = Math.max(100, rawHi - rawLo);
+      var mg = Math.pow(10, Math.floor(Math.log(sp / 4) / Math.LN10));
+      var nm = (sp / 4) / mg;
+      var st = (nm <= 1 ? 1 : nm <= 2 ? 2 : nm <= 5 ? 5 : 10) * mg;
+      var lo0 = Math.floor(rawLo / st) * st, hi0 = Math.ceil(rawHi / st) * st;
+      if(hi0 <= lo0) hi0 = lo0 + st;
+      var tk = [];
+      for(var v = lo0; v <= hi0 + st * 0.01; v += st) tk.push(Math.round(v));
+      return { lo:lo0, hi:hi0, ticks:tk };
     }
-    window.__v3AdvChartPts = { pts:pts, W:W, H:H, L:L, R:R, Tm:Tm, B:B, lo:lo, hi:hi };
+    var primV = [0], secV = [0];
+    pts.forEach(function(p){ primV.push(p.o, p.r); secV.push(p.a); });
+    var axL = niceAxis(Math.min.apply(null, primV), Math.max(1000, Math.max.apply(null, primV)));
+    var axR = niceAxis(0, Math.max(1000, Math.max.apply(null, secV)));
+    var X = function(i){ return L + (W - L - R) * i / Math.max(1, pts.length - 1); };
+    var YL = function(v){ return H - B - (v - axL.lo) / Math.max(1, axL.hi - axL.lo) * (H - Tm - B); };
+    var YR = function(v){ return H - B - (v - axR.lo) / Math.max(1, axR.hi - axR.lo) * (H - Tm - B); };
+    var lineL = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + YL(p[key]).toFixed(1); }).join(" "); };
+    var lineR = function(key){ return pts.map(function(p, i){ return X(i).toFixed(1) + "," + YR(p[key]).toFixed(1); }).join(" "); };
+    var xIdxs = pts.length <= 5 ? pts.map(function(_, i){ return i; }) : [0, 0.25, 0.5, 0.75, 1].map(function(q){ return Math.round(q * (pts.length - 1)); });
+    window.__v3AdvChartPts = { pts:pts, W:W, H:H, L:L, R:R, Tm:Tm, B:B, loL:axL.lo, hiL:axL.hi, loR:axR.lo, hiR:axR.hi };
     var svg = pts.length >= 2 ? (
       '<div class="v3a-chart-in">' +
         '<svg id="v3AdvChartSvg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:' + H + 'px;display:block">' +
-          yTicks.map(function(v){
-            var y = Y(v).toFixed(1), isZero = Math.abs(v) < 1;
+          /* Top compact legend identifying Primary (Left) vs Secondary (Right) axes */
+          '<g font-size="10.8" font-weight="600">' +
+            '<line x1="' + L + '" x2="' + (L + 16) + '" y1="10" y2="10" stroke="#94a3b8" stroke-dasharray="4 3" stroke-width="2"/>' +
+            '<text x="' + (L + 21) + '" y="13.5" fill="#64748b">Offered (Left axis)</text>' +
+            '<line x1="' + (L + 148) + '" x2="' + (L + 164) + '" y1="10" y2="10" stroke="#f37021" stroke-width="2.2"/>' +
+            '<text x="' + (L + 169) + '" y="13.5" fill="#f37021">Real (Left axis)</text>' +
+            '<line x1="' + (W - R - 148) + '" x2="' + (W - R - 132) + '" y1="10" y2="10" stroke="#15803d" stroke-width="2.4"/>' +
+            '<text x="' + (W - R - 127) + '" y="13.5" fill="#15803d">Achieved (Right axis)</text>' +
+          '</g>' +
+          /* Primary Left Y-axis ticks & horizontal gridlines */
+          axL.ticks.map(function(v){
+            var y = YL(v).toFixed(1), isZero = Math.abs(v) < 1;
             return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="' + (isZero ? "rgba(71,85,105,.5)" : "rgba(148,163,184,.22)") + '" stroke-width="' + (isZero ? "1.2" : "1") + '" stroke-dasharray="' + (isZero ? "" : "3 3") + '"/>' +
-              '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.5)"/>' +
+              '<line x1="' + (L - 4) + '" x2="' + L + '" y1="' + y + '" y2="' + y + '" stroke="rgba(148,163,184,.55)"/>' +
               '<text x="' + (L - 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="' + (isZero ? "#334155" : "#64748b") + '" font-weight="' + (isZero ? "700" : "400") + '" class="num">' + (isZero ? "₹ 0" : esc(rsFmt(v))) + '</text>';
           }).join("") +
-          '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
-          '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.4)"/>' +
+          /* Secondary Right Y-axis ticks (Achieved, green) */
+          axR.ticks.map(function(v){
+            var y = YR(v).toFixed(1);
+            return '<line x1="' + (W - R) + '" x2="' + (W - R + 4) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(21,128,61,.55)"/>' +
+              '<text x="' + (W - R + 7) + '" y="' + (Number(y) + 3.5).toFixed(1) + '" text-anchor="start" font-size="10.5" fill="#15803d" font-weight="600" class="num">' + (v === 0 ? "₹ 0" : esc(rsFmt(v))) + '</text>';
+          }).join("") +
+          '<line x1="' + L + '" x2="' + L + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.45)"/>' +
+          '<line x1="' + (W - R) + '" x2="' + (W - R) + '" y1="' + Tm + '" y2="' + (H - B) + '" stroke="rgba(21,128,61,.45)"/>' +
+          '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="rgba(148,163,184,.45)"/>' +
           xIdxs.map(function(idx){
             var x = X(idx).toFixed(1);
-            return '<line x1="' + x + '" x2="' + x + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" stroke="rgba(148,163,184,.5)"/>' +
+            return '<line x1="' + x + '" x2="' + x + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" stroke="rgba(148,163,184,.55)"/>' +
               '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="' + (idx === 0 ? "start" : idx === pts.length - 1 ? "end" : "middle") + '" font-size="10.5" fill="#64748b">' + esc(fmtDt(pts[idx].dt).slice(0, 6)) + '</text>';
           }).join("") +
-          '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + line("o") + '"/>' +
-          '<polyline fill="none" stroke="#15803d" stroke-width="2.2" points="' + line("a") + '"/>' +
-          '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + line("r") + '"/>' +
-          lbls.map(function(lb){ return '<text x="' + (W - R + 6) + '" y="' + Math.min(H - B, Math.max(14, lb.y)).toFixed(1) + '" font-size="10.5" fill="' + lb.c + '" font-weight="' + lb.w + '">' + lb.t + '</text>'; }).join("") +
+          '<polyline fill="none" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.8" points="' + lineL("o") + '"/>' +
+          '<polyline fill="none" stroke="#f37021" stroke-width="2.0" points="' + lineL("r") + '"/>' +
+          '<polyline fill="none" stroke="#15803d" stroke-width="2.4" points="' + lineR("a") + '"/>' +
           '<line id="v3AdvXhair" x1="0" x2="0" y1="' + Tm + '" y2="' + (H - B) + '" stroke="#475569" stroke-dasharray="3 3" stroke-width="1" style="display:none"/>' +
           '<circle id="v3AdvDotO" r="3.8" fill="#64748b" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
-          '<circle id="v3AdvDotA" r="4" fill="#15803d" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
+          '<circle id="v3AdvDotA" r="4.2" fill="#15803d" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
           '<circle id="v3AdvDotR" r="4" fill="#f37021" stroke="#fff" stroke-width="1.5" style="display:none"/>' +
           '<rect id="v3AdvHit" x="' + L + '" y="' + Tm + '" width="' + (W - L - R) + '" height="' + (H - Tm - B) + '" fill="transparent" style="cursor:crosshair"/>' +
         '</svg>' +
@@ -825,7 +838,8 @@
     if(!hit || !svg || !tip || !cfg || !cfg.pts || cfg.pts.length < 2) return;
     var xh = $("#v3AdvXhair"), dO = $("#v3AdvDotO"), dA = $("#v3AdvDotA"), dR = $("#v3AdvDotR");
     var X = function(i){ return cfg.L + (cfg.W - cfg.L - cfg.R) * i / Math.max(1, cfg.pts.length - 1); };
-    var Y = function(v){ return cfg.H - cfg.B - (v - cfg.lo) / Math.max(1, cfg.hi - cfg.lo) * (cfg.H - cfg.Tm - cfg.B); };
+    var YL = function(v){ return cfg.H - cfg.B - (v - cfg.loL) / Math.max(1, cfg.hiL - cfg.loL) * (cfg.H - cfg.Tm - cfg.B); };
+    var YR = function(v){ return cfg.H - cfg.B - (v - cfg.loR) / Math.max(1, cfg.hiR - cfg.loR) * (cfg.H - cfg.Tm - cfg.B); };
     hit.addEventListener("mousemove", function(ev){
       var rc = svg.getBoundingClientRect();
       var sx = (ev.clientX - rc.left) * (cfg.W / Math.max(1, rc.width));
@@ -833,9 +847,9 @@
       var idx = Math.round(frac * (cfg.pts.length - 1));
       var p = cfg.pts[idx], px = X(idx);
       xh.setAttribute("x1", px.toFixed(1)); xh.setAttribute("x2", px.toFixed(1)); xh.style.display = "";
-      dO.setAttribute("cx", px.toFixed(1)); dO.setAttribute("cy", Y(p.o).toFixed(1)); dO.style.display = "";
-      dA.setAttribute("cx", px.toFixed(1)); dA.setAttribute("cy", Y(p.a).toFixed(1)); dA.style.display = "";
-      dR.setAttribute("cx", px.toFixed(1)); dR.setAttribute("cy", Y(p.r).toFixed(1)); dR.style.display = "";
+      dO.setAttribute("cx", px.toFixed(1)); dO.setAttribute("cy", YL(p.o).toFixed(1)); dO.style.display = "";
+      dA.setAttribute("cx", px.toFixed(1)); dA.setAttribute("cy", YR(p.a).toFixed(1)); dA.style.display = "";
+      dR.setAttribute("cx", px.toFixed(1)); dR.setAttribute("cy", YL(p.r).toFixed(1)); dR.style.display = "";
       tip.innerHTML = '<div class="v3a-tip-h">' + esc(fmtDt(p.dt)) + '</div>' +
         '<div><span>Offered</span><b class="num">' + esc(rsFmt(p.o)) + '</b></div>' +
         '<div><span style="color:#15803d">Achieved</span><b class="num" style="color:#15803d">' + esc(rsFmt(p.a)) + '</b></div>' +
