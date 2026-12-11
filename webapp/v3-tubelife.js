@@ -159,10 +159,9 @@
         /* 1.00 hr/hr Licensor Limit (970 °C) */
         out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(1.0).toFixed(1) + '" y2="' + Y(1.0).toFixed(1) + '" stroke="#ef4444" stroke-dasharray="5 4" stroke-width="1.3"/>'
           + '<text x="' + (W - 14) + '" y="' + (Y(1.0) - 4).toFixed(1) + '" text-anchor="end" class="tlu-ax" style="fill:#ef4444;opacity:1;font-weight:600">1.00 hr/hr (' + R.lim + ' °C limit)</text>';
-        /* 0.30 hr/hr Watch (950 °C) — label left-aligned so it clears right-side data lines */
+        /* 0.30 hr/hr Watch (950 °C) dashed line (labelled cleanly in legend below so it never collides with curves) */
         if(hi >= 0.45){
-          out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>'
-            + '<text x="52" y="' + (Y(0.30) - 4).toFixed(1) + '" text-anchor="start" class="tlu-ax" style="fill:#d97706;opacity:.95">0.30 hr/hr (950 °C watch)</text>';
+          out += '<line x1="48" x2="' + (W - 12) + '" y1="' + Y(0.30).toFixed(1) + '" y2="' + Y(0.30).toFixed(1) + '" stroke="#f59e0b" stroke-dasharray="3 4" stroke-width="1.1"/>';
         }
       } else {
         /* 1:1 Licensor Pace reference line (1.00 design-hr per operating hr) */
@@ -192,7 +191,7 @@
 
     var leg = hot.map(function(k, j){
       return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' · ' + f(R.brNow[k], 2) + ' hr/hr (' + f(uH[k], 0) + ' h used)</span>';
-    }).join("") + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover)</span>' : '');
+    }).join("") + '<span><i style="background:#ef4444"></i>1.00 hr/hr (' + R.lim + ' °C limit)</span><span><i style="background:#f59e0b"></i>0.30 hr/hr (950 °C watch)</span>' + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover)</span>' : '');
     box.innerHTML =
       '<div class="tlu-g">' +
         '<div><div class="tlu-s">Cumulative design hours used vs 1:1 licensor pace (of 100,000 h)</div>' + svg(false) + '</div>' +
