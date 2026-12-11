@@ -138,7 +138,7 @@
         '<div class="v3-brand">' + (logoSrc() ? '<img src="' + esc(logoSrc()) + '" alt="IndianOil">' : '<span class="v3-logo">IOC</span>') +
           '<div class="v3-btxt"><div class="v3-btitle">HGU-3 <em>REFORMER</em></div><div class="v3-bsub">' + APP_SUB + '</div></div>' +
         '</div>' +
-        '<div class="v3-ref-art" aria-hidden="true">' + svgReformer() + '</div>' +
+        '<div class="v3-ref-art" aria-hidden="true"><img class="v3-ref-img" src="./reformer-header.png?v=127" alt=""></div>' +
         '<span class="v3-sp"></span>' +
         '<div class="v3-pulse" id="v3Pulse"></div>' +
         '<button type="button" class="v3-ib" id="v3Bell" title="Alarms">' + svgBell() + '<span class="v3-badge" id="v3BellN">0</span></button>' +
