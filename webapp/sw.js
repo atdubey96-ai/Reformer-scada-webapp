@@ -1,4 +1,4 @@
-const CACHE_NAME = "scada-burner-v121";
+const CACHE_NAME = "scada-burner-v122";
 const CORE_ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.svg",
