@@ -275,14 +275,36 @@
     window.scrollTo(0, 0);
   }
 
+  var logMoved = [];
+  function moveLogNode(el, slot){
+    if(!el || !slot || el.parentNode === slot) return;
+    var ph = document.createComment("v3-log-restore");
+    el.parentNode.insertBefore(ph, el);
+    logMoved.push({ el:el, ph:ph });
+    slot.appendChild(el);
+  }
+  function restoreLogBar(){
+    while(logMoved.length){
+      var m = logMoved.pop();
+      try{ if(m.ph && m.ph.parentNode){ m.ph.parentNode.insertBefore(m.el, m.ph); m.ph.remove(); } }catch(e){}
+    }
+  }
+
   function renderHead(p, sub){
     var h = $("#v3Head"); if(!h) return;
-    var right = "";
-    if(p.id === "log"){
-      right = '<span class="v3-mu">Shift and date for this log are set in step 1.</span>';
-    }
+    restoreLogBar();
+    var right = p.id === "log" ? '<div id="v3LogBar" class="v3-logbar"></div>' : "";
     h.innerHTML = '<div class="v3-ph"><div><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
+    if(p.id === "log"){
+      var slot = $("#v3LogBar");
+      var shiftSel = $("#td-shift"), dtInp = $("#td-datetime");
+      if(shiftSel && shiftSel.closest(".td-toolbar-pill")) moveLogNode(shiftSel.closest(".td-toolbar-pill"), slot);
+      if(dtInp && dtInp.closest(".td-toolbar-pill")) moveLogNode(dtInp.closest(".td-toolbar-pill"), slot);
+      moveLogNode($("#v3ActPill"), slot);
+      moveLogNode($("#v3Discard"), slot);
+      moveLogNode($("#v3Save"), slot);
+    }
   }
 
   /* ---------- overview ---------- */
@@ -425,9 +447,7 @@
   function burnerDirty(){ return typeof window.hasBurnerPendingChanges === "function" && !!window.hasBurnerPendingChanges(); }
   function tstHasValues(){ return $$("#tab-tempdata .td-entry-layout input").some(function(i){ return /^td-ph-/.test(i.id) && String(i.value || "").trim() !== ""; }); }
   function syncActBar(){
-    var on = !isAdmin() || state.preview;
-    var show = on && state.page === "log";
-    body.classList.toggle("v3-has-act", show);
+    body.classList.toggle("v3-has-act", false);
     var parts = [];
     var t = tstHasValues() && state.tstDirty, b = burnerDirty(), c = cleaningDirty(), tp = state.tipDirty;
     if(t) parts.push("TST survey entered");
@@ -436,7 +456,7 @@
     if(tp) parts.push("tip log edits");
     var txt = $("#v3ActTxt"), pill = $("#v3ActPill");
     if(txt) txt.textContent = parts.length ? parts.join(" · ") : "Nothing to save yet.";
-    if(pill){ pill.textContent = parts.length ? "Unsaved" : "Saved"; pill.className = "v3-pill " + (parts.length ? "v3-w" : "v3-ok"); }
+    if(pill){ pill.textContent = parts.length ? "Unsaved" : "Saved"; pill.className = "v3-pill " + (parts.length ? "v3-w" : "v3-ok"); pill.title = parts.length ? parts.join(" · ") : "All changes saved"; }
     var d = $("#v3Discard"); if(d) d.style.display = state.sub === "tst" ? "" : "none";
   }
   async function saveShiftLog(){
@@ -466,6 +486,7 @@
     if(el.tagName === "DETAILS") el.open = true;
   }
   function restoreAll(){
+    restoreLogBar();
     while(moved.length){
       var m = moved.pop();
       try{ if(m.ph.parentNode){ m.ph.parentNode.insertBefore(m.el, m.ph); m.ph.parentNode.removeChild(m.ph); } if(m.open !== null) m.el.open = m.open; }catch(e){}
@@ -664,7 +685,7 @@
   function tidyText(){
     /* Drop leading emoji from section titles, cards and buttons in the reused panels. */
     var rx = /^\s*[\u2190-\u2BFF\u2600-\u27BF\uD83C-\uDBFF\uDC00-\uDFFF\uFE0F\u200D]+\s*/;
-    $$(".tab-panels h2, .tab-panels h3, .tab-panels .scada-panel-title, .tab-panels button, .tab-panels summary, .tab-panels .td-tst-trend-card-title, .tab-panels .td-entry-card > div:first-child, .tab-panels .burner-history-title, #tip-damage-panel > div:first-child div, #tab-alarms .alarms-section p, #tab-alarms .alarms-section div").forEach(function(el){
+    $$(".tab-panels h2, .tab-panels h3, .tab-panels .scada-panel-title, .tab-panels button, .tab-panels summary, .tab-panels .td-tst-trend-card-title, .tab-panels .td-entry-card > div:first-child, .tab-panels .td-plant-heading-title, .tab-panels .burner-history-title, #tip-damage-panel > div:first-child div, #tab-alarms .alarms-section p, #tab-alarms .alarms-section div").forEach(function(el){
       if(el.children.length){
         var fc = el.firstChild;
         if(fc && fc.nodeType === 3) fc.nodeValue = fc.nodeValue.replace(rx, "");
