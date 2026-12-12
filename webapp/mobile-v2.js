@@ -2438,17 +2438,19 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v112", LIVE_ISSUE_START = "2026-09-05T00:00";
-  var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v154";
+  var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
+  function liveIssueStart(){ var p = loadP(); var d = String(p.goLiveDate || "2026-09-05").slice(0, 10); return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "2026-09-05") + "T00:00"; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
-  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; state(); }
+  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
   function state(){ var p = loadP(), miss = [];
     if(!isFinite(pos(p.retube))) miss.push("retube cost"); if(!isFinite(pos(p.tipNg)) || !isFinite(pos(p.tipNap))) miss.push("tip pressure limits");
     var el = document.getElementById("auraPriceState"); if(el) el.textContent = miss.length ? "· enter " + miss.join(", ") : ""; }
   window.auraSavePrices = function(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el){ if(isFinite(pos(el.value))) p[k] = Number(el.value); else if(el.value === "") delete p[k]; } });
     var om = document.getElementById("auraO2Mode"); if(om) p.o2Mode = om.value || "auto";
+    var gl = document.getElementById("auraGoLiveDate"); if(gl && /^\d{4}-\d{2}-\d{2}$/.test(gl.value)) p.goLiveDate = gl.value;
     try{ localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} state(); window.triggerAuraOptimizer(); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
 
@@ -2518,10 +2520,12 @@
       /* 3a. CH4 slip: close the AB/CD COT gap at the same total fuel (colder chamber dominates the mixed slip) */
       var shift = 0;
       /* COT economics: lower CH4 slip = more H2 per kg naphtha feed (CH4 -> CO2 + 4 H2 via reforming + shift, x 89% PSA H2 recovery),
-         minus extra reforming/sensible heat (at live radiant efficiency) AND minus lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
+         minus extra reforming/sensible heat at fixed 88% overall thermal efficiency (crediting convection HP steam recovery)
+         AND minus net lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
       var FEED_DES = 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
+      var SLIP_MAX = pos(p.slipMax) > 0.5 ? Number(p.slipMax) : SLIP_DES;
       var PSA_REC = (m && m.psaH2Recovery > 0.5) ? m.psaH2Recovery : 0.89;
-      var ETA_RAD = (live && m.efficiency > 25 && m.efficiency < 85) ? (m.efficiency / 100) : 0.55;
+      var ETA_ECON = 0.88; /* Fixed 88% overall thermal efficiency (radiant + convection steam recovery) */
       var feedNow = kp.feed && kp.feed.cur > 1000 ? kp.feed.cur : NaN, slip0 = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip);
       var procMassKgh = (m && isFinite(m.procSteam) && m.procSteam > 0 && isFinite(feedNow)) ? (feedNow + m.procSteam) : (feedNow * 4);
       var shareNg = live && (m.ngHeat + m.napHeat) > 0 ? m.ngHeat / (m.ngHeat + m.napHeat) : 0.5;
@@ -2533,7 +2537,7 @@
         var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC) / mixF(cot.AB, cot.CD); o.dSlip = s1 - slip0;
         var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * pos(p.nap) / 1000;
         var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), dCH4Kmol = dCH4Nm3 / 22.414;
-        var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_RAD;
+        var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_ECON;
         /* Lost PSA off-gas NCV: CH4 converted (8570 kcal/Nm3) minus unrecovered H2 (4*(1-PSA_REC)*2580 kcal/Nm3) must be replaced by paid fuel */
         var netOgLossPerNm3 = 8570 - 4 * (1 - PSA_REC) * 2580;
         o.ogLostGcal = (dCH4Nm3 * netOgLossPerNm3) / 1e6;
@@ -2553,7 +2557,7 @@
         notes.push("COT gap AB/CD after the burner moves " + f(Math.abs(gap), 0) + " °C: with one common fuel controller it can only be closed by burner openings (more firing on " + cool + ", less on " + hot + ")" + (x >= 1 ? "; " + cool + " tubes have about " + f(x * g, 0) + " °C room for it." : "; the " + cool + " tubes have no room now."));
       }
       window.__auraEcon = { per1:per1, rsPerGcal:rsPerGcal, feedNow:feedNow, slip0:slip0 };
-      /* 3b. CH4 slip: raise COT only when it pays net cash AND fits inside tube-life room (step <= 6 °C/shift); lower it only if that saves money */
+      /* 3b. CH4 slip: raise COT only when it pays net cash AND fits inside tube-life room (step <= 4 °C/shift); lower it only if that saves money AND keeps CH4 slip <= SLIP_MAX */
       var cb = fo.cotBox, bedPlan = isFinite(pl.p.bed) ? pl.p.bed : (kp.bed ? kp.bed.cur : NaN), BEDF = (window.__foBedFit && isFinite(window.__foBedFit.bedf)) ? window.__foBedFit.bedf : 0.051;
       if(cb && isFinite(cb.dCot) && !why.AB && !why.CD){
         if(cb.dCot >= 1 || cotPays){
@@ -2561,14 +2565,17 @@
             notes.push("COT rise skipped: each +1 °C would lose ₹ " + f(-per1.net, 0) + "/h (fuel + off-gas cost > naphtha saved).");
           } else {
             var room0 = roomF();
-            var tgtUp = cb.dCot >= 1 ? Math.min(6, cb.dCot) : 4;
+            var tgtUp = cb.dCot >= 1 ? Math.min(4, cb.dCot) : 4;
             var up0 = Math.floor(Math.min(tgtUp, room0)); /* one step per shift: next survey confirms TST before the next step */
             if(up0 >= 1){ addF(up0); } else notes.push("COT rise held: it would shorten tube life (higher priority), although each +1 °C would save ₹ " + f(per1.net, 0) + "/h net.");
           }
         } else if(cb.dCot <= -1){
-          var ecDn = econ(-1, -1);
-          if(!isFinite(ecDn.net) || ecDn.net >= 0){
-            var dn = Math.ceil(Math.max(cb.dCot, -6));
+          var dn = Math.ceil(Math.max(cb.dCot, -4));
+          var ecDn = econ(dn, dn);
+          var slipAfterDn = (isFinite(slip0) && isFinite(ecDn.dSlip)) ? (slip0 + ecDn.dSlip) : NaN;
+          if(isFinite(slipAfterDn) && slipAfterDn > SLIP_MAX){
+            notes.push("COT cut skipped: predicted CH₄ slip (" + f(slipAfterDn, 2) + "%) would exceed " + f(SLIP_MAX, 2) + "% limit.");
+          } else if(!isFinite(ecDn.net) || ecDn.net >= 0){
             if(isFinite(bedPlan) && bedPlan + BEDF * (dn + (burn.AB + burn.CD) / 2) < BEDMIN) notes.push("COT kept: lowering it would cool the pre-reformer bed below " + BEDMIN + " °C.");
             else { addF(dn); }
           } else {
@@ -2632,7 +2639,9 @@
       var trim = !noDcs && live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
       if(trim > 0 && isFinite(pNg) && isFinite(pNap)) rsFuel = saved * (m.ngHeat / trim) * 1e6 / m.ngNCV * pNg + saved * (m.napHeat / trim) * 1e6 / m.naphthaNCV * pNap; /* ₹/h, PSA off-gas always burned */
       var ec = noDcs ? { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN } : econ(dc.AB, dc.CD); /* conservation-strict: burner redistribution keeps total fired duty constant; feed & fuel economics follow fuel-controller setpoint change (dc) */
-      var rsCot = (!noDcs && isFinite(ec.net)) ? ec.net : 0;
+      var safetyForced = !!(why.AB === "TST" || why.CD === "TST");
+      /* Safety-forced TST > 970 °C derating is Tube Protection, never booked as an economic cash profit */
+      var rsCot = (!noDcs && !safetyForced && isFinite(ec.net)) ? ec.net : 0;
       var techNotes = [];
       if(isFinite(smrKin.dTeq)) techNotes.push("SMR kinetics (22 kg/cm²g, S/C " + f(smrKin.scUsed, 2) + (scAssumed ? " assumed" : "") + "): equilibrium CH₄ " + f(smrKin.ch4Eq, 2) + "%, actual " + f(slipNowInit, 2) + "% → approach ΔT_eq ≈ <b>" + f(smrKin.dTeq, 1) + " °C</b> (slope " + f(smrKin.slope * 100, 2) + "%/°C).");
       if(isFinite(per1.net)) techNotes.push("COT net economics (+1 °C, 89% PSA rec., PSA off-gas NCV deducted): CH₄ slip " + f(per1.dSlip, 3) + " pt, naphtha feed −" + f(per1.feedKg, 0) + " kg/h (₹ " + f(per1.feedRs, 0) + "/h), fuel +" + f(per1.fuelGcal, 2) + " Gcal/h (incl. " + f(per1.ogLostGcal, 2) + " Gcal/h lost PSA off-gas, ₹ " + f(per1.fuelRs, 0) + "/h), <b>net " + (per1.net >= 0 ? "saves" : "costs") + " ₹ " + f(Math.abs(per1.net), 0) + "/h</b>.");
@@ -2793,7 +2802,7 @@
         if(!isHist && v2Rec && window.__auraLastRun.dt){
           try{
             var lv2 = ld2Load(), dtNow = String(window.__auraLastRun.dt), prevRow = lv2.rows[dtNow] || {};
-            var isLiveIssued = dtNow >= LIVE_ISSUE_START;
+            var isLiveIssued = dtNow >= liveIssueStart();
             lv2.rows[dtNow] = Object.assign({}, v2Rec, { issued: isLiveIssued, issuedAt: isLiveIssued ? (prevRow.issuedAt || Date.now()) : null });
             ld2Save(lv2);
           }catch(e){}
@@ -2810,7 +2819,7 @@
     if(cur && !l.some(function(x){ return String(x.dt) === cur; })){ cur = ""; window.__auraSurveyDt = null; }
     sel.innerHTML = '<option value="">Latest saved' + (l[0] ? " · " + esc(String(l[0].dt).replace("T", " ").slice(0, 16)) : "") + '</option>' + l.slice(1).map(function(x){ var v = String(x.dt); return '<option value="' + esc(v) + '">' + esc(v.replace("T", " ").slice(0, 16) + (x.shift ? " · " + x.shift : "")) + '</option>'; }).join("");
     sel.value = l[0] && cur === String(l[0].dt) ? "" : cur; };
-  window.auraPickSurvey = function(v){ window.__auraLedgerAbort = true; window.__auraLedgerMode = false; window.__auraSurveyDt = v || null; window.__auraOptPending = false; window.triggerAuraOptimizer(); };
+  window.auraPickSurvey = function(v){ if(window.__auraLedgerExplicit){ return; } window.__auraLedgerAbort = true; window.__auraLedgerMode = false; window.__auraSurveyDt = v || null; window.__auraOptPending = false; window.triggerAuraOptimizer(); };
   /* ---------- Ledger V2 (WHOLE key auraLedgerV2; V1 backup kv:auraLedgerV1:* never touched) ---------- */
   var LKEY2 = "auraLedgerV2", building = false;
   function ld2Load(){
@@ -2891,7 +2900,7 @@
     var div = typeof window.getActiveReformerHguLoadDivisor === "function" ? window.getActiveReformerHguLoadDivisor() : 26636;
     L.forEach(function(e, i){
       var pv = L[i - 1], nx = L[i + 1], tPrev = pv ? tms(pv.dt) : (tms(e.dt) - 8 * 3600000), t0 = tms(e.dt), t1 = nx ? tms(nx.dt) : Math.min(Date.now(), t0 + 8 * 3600000);
-      var h = Math.max(0, Math.min(24, (t1 - t0) / 3600000)) || 0;
+      var hRaw = Math.max(0, (t1 - t0) / 3600000) || 0, h = Math.min(8, hRaw); /* Cap per-shift credit duration to 8.0h so missed-day 24h gaps never triple Offered/Real */
       var dc = nx ? dcsIntervalCost(tPrev, t0, t1, div) : NaN, meas = isNum(dc) ? dc * h : NaN;
       if(isNum(meas)){ cM += meas; nM++; }
       var x = c[e.dt]; if(!x) return;
@@ -2970,17 +2979,18 @@
     var rbBtn = document.getElementById("btnRebuildAuraLedgerV2");
     function setBtn(txt, dis){ if(rbBtn){ rbBtn.disabled = !!dis; rbBtn.textContent = txt; } }
     setBtn("⏳ Rebuilding 0/" + L.length + "…", true);
-    var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), prevRows = prevDb.rows || {}, nextRows = {};
-    window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true;
+    var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), prevRows = prevDb.rows || {}, nextRows = {}, glStart = liveIssueStart();
+    window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true; window.__auraLedgerExplicit = true;
     (function next(){
       if(window.__auraLedgerAbort){
-        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; window.__auraLedgerExplicit = false; building = false;
         setBtn("🔄 Rebuild ledger V2", false);
         window.auraRenderLedger(); return;
       }
       if(i >= L.length){
-        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; window.__auraLedgerExplicit = false; building = false;
         setBtn("🔄 Rebuild ledger V2", false);
+        /* Atomic commit: only write to Supabase kv:auraLedgerV2 once all N/N shifts finish cleanly */
         ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
         return;
@@ -2990,11 +3000,8 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = prevRows[e.dt] || {}, keepIssued = String(e.dt) >= LIVE_ISSUE_START;
+          var old = prevRows[e.dt] || {}, keepIssued = String(e.dt) >= glStart;
           nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
-        }
-        if(curIdx % 40 === 0){
-          ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         }
         setTimeout(next, 0);
       });
@@ -3004,9 +3011,9 @@
   window.auraAutoSyncLedger = function(){
     if(building || window.__auraSurveyDt) return;
     var L = surveyList().slice().reverse(); if(!L.length) return;
-    var db = ld2Load(), curRows = db.rows || {}, validSet = {};
+    var db = ld2Load(), curRows = db.rows || {}, validSet = {}, glStart = liveIssueStart();
     L.forEach(function(e){ validSet[e.dt] = 1; });
-    var dirty = L.filter(function(e){ var r = curRows[e.dt], wantIss = String(e.dt) >= LIVE_ISSUE_START; return !r || r.model !== MODEL_VER || (!!r.issued !== wantIss); });
+    var dirty = L.filter(function(e){ var r = curRows[e.dt], wantIss = String(e.dt) >= glStart; return !r || r.model !== MODEL_VER || (!!r.issued !== wantIss); });
     var hasOrphans = Object.keys(curRows).some(function(k){ return !validSet[k]; });
     if(!dirty.length && !hasOrphans) return;
     if(!dirty.length && hasOrphans){
@@ -3033,10 +3040,9 @@
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger("auto " + curIdx + "/" + dirty.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
-          var old = curRows[e.dt] || {}, keepIssued = String(e.dt) >= LIVE_ISSUE_START;
+          var old = curRows[e.dt] || {}, keepIssued = String(e.dt) >= glStart;
           nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
-        if(curIdx % 40 === 0) ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:null, rows:nextRows });
         setTimeout(next, 0);
       });
     })();
