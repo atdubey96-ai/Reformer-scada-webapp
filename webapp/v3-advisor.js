@@ -420,8 +420,8 @@
         act: isNum(nxt.methaneSlip) ? f(Number(nxt.methaneSlip), 2) + " %" : "—",
         movedBy: "COT change",
         code: "ECON",
-        why: "SMR equilibrium links COT and CH₄ slip; the model trades off fuel cost vs feed naphtha cost at constant H₂ output.",
-        room: isNum(v2.slip1) ? (f(Math.max(0, 3.2 - v2.slip1), 2) + " % to 3.2") : "—"
+        why: "SMR equilibrium links COT and CH₄ slip (fixed 88% overall efficiency); COT will not be lowered past the Admin CH₄ slip limit.",
+        room: (function(){ var sm = 2.3; try{ var p = JSON.parse(localStorage.getItem("auraPricesV1") || "null"); if(p && Number(p.slipMax) > 0.5) sm = Number(p.slipMax); }catch(e){} return isNum(v2.slip1) ? (f(Math.max(0, sm - v2.slip1), 2) + " % to " + f(sm, 1)) : "—"; })()
       },
       {
         val: "Pre-reformer bed (TI-2412)",
@@ -626,12 +626,18 @@
     var errTst = isNum(nxtZ.peak) && isNum(v2.peak1) ? (nxtZ.peak - v2.peak1) : NaN;
     var errCot = isNum(cotAbA) && isNum(cot.a1) ? (cotAbA - cot.a1) : NaN;
     var errSlip = isNum(slipA) && isNum(v2.slip1) ? (slipA - v2.slip1) : NaN;
-    var learnTxt = D.nextEntry
-      ? ("Closed by next TST (" + fmtDt(D.nextEntry.dt) + "). Peak TST error: " + (isNum(errTst) ? ((errTst >= 0 ? "+" : "") + f(errTst, 1) + " °C") : "—") +
-         " · COT AB error: " + (isNum(errCot) ? ((errCot >= 0 ? "+" : "") + f(errCot, 1) + " °C") : "—") +
-         " · CH₄ slip error: " + (isNum(errSlip) ? ((errSlip >= 0 ? "+" : "") + f(errSlip, 2) + " pt") : "—") +
-         ". Within-zone burner gain β and peep-hole bias continuously update from all " + D.surveys.length + " saved plant shifts.")
-      : "This shift is currently running. Once the next TST survey arrives, actual vs predicted errors will be scored and fed back into model calibration.";
+    var curDtKey = String(D.curEntry && D.curEntry.dt || "");
+    var ledRow = (D.led && D.led.tableRows || []).filter(function(r){ return r.dt === curDtKey || r.dt.replace("T", " ") === curDtKey.replace("T", " "); })[0];
+    var fMatch = ledRow && String(ledRow.verdict || "").match(/(\d+)\s*%/);
+    var folPct = fMatch ? Number(fMatch[1]) : NaN;
+    var learnTxt = !D.nextEntry
+      ? "This shift is currently running. Once the next TST survey arrives, actual vs predicted errors will be scored and fed back into model calibration."
+      : (isFinite(folPct) && folPct < 50)
+        ? ("Unfollowed shift (" + folPct + "% compliance) — excluded from model calibration error. Closed by next TST (" + fmtDt(D.nextEntry.dt) + "): actual peak TST " + f(nxtZ.peak, 0) + " °C vs post-advice target " + f(v2.peak1, 0) + " °C (unfollowed gap " + (isNum(errTst) ? ((errTst >= 0 ? "+" : "") + f(errTst, 1) + " °C") : "—") + "). Model bias only updates on verified shifts (≥ 50% followed).")
+        : ("Verified shift (" + (isFinite(folPct) ? folPct + "% followed" : "closed") + " by next TST " + fmtDt(D.nextEntry.dt) + "). Peak TST error: " + (isNum(errTst) ? ((errTst >= 0 ? "+" : "") + f(errTst, 1) + " °C") : "—") +
+           " · COT AB error: " + (isNum(errCot) ? ((errCot >= 0 ? "+" : "") + f(errCot, 1) + " °C") : "—") +
+           " · CH₄ slip error: " + (isNum(errSlip) ? ((errSlip >= 0 ? "+" : "") + f(errSlip, 2) + " pt") : "—") +
+           ". Within-zone burner gain β and peep-hole bias continuously update from verified plant shifts.");
 
     var shiftBanner = '<div class="v3a-sban">' +
       '<div><b>' + esc(fmtDt(D.curEntry && D.curEntry.dt)) + (D.curEntry && D.curEntry.shift ? " · " + esc(D.curEntry.shift) : "") + '</b>' +
