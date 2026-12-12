@@ -752,6 +752,109 @@
       '<div class="v3a-ltbl-wrap"><table class="v3a-tbl"><thead><tr><th>Shift</th><th>Status</th><th class="r">Offered</th><th class="r">Followed</th><th class="r">Achieved</th><th class="r">Lost</th><th class="r">Real</th><th class="r">Peak TST</th><th>Main limit</th></tr></thead><tbody>' + tblRows + '</tbody></table></div>';
   }
 
+  function renderSimpleTab(D){
+    var v2 = D.v2, curZ = D.curZ, nxtZ = D.nextZ, cot = v2.cot || {}, o2 = v2.o2 || {}, cur = D.curEntry || {}, nxt = D.nextEntry || {};
+    var acts = buildActions(D);
+    var burnerActs = acts.filter(function(a){ return a.kind === "burner"; });
+    var cutActs = burnerActs.filter(function(a){ return a.cat === "cut"; });
+    var takeActs = burnerActs.filter(function(a){ return a.cat === "take"; });
+    var fuelAct = acts.filter(function(a){ return a.id === "cot-fuel" || a.id === "cot-hold"; })[0];
+    var bNow = burnRate(v2.peak0 || curZ.peak), bPln = burnRate(v2.peak1 || curZ.peak), bAct = burnRate(nxtZ.peak);
+    var dTst = isNum(v2.peak0) && isNum(v2.peak1) ? (v2.peak1 - v2.peak0) : NaN;
+    var dropPct = (isNum(bNow) && isNum(bPln) && bNow > 0.01) ? Math.round((1 - bPln / bNow) * 100) : 0;
+    var hotAfter = isNum(v2.peak1) && v2.peak1 < 950 ? 0 : Math.max(0, Math.round(curZ.nOver950 * 0.5));
+    var shiftCash = isNum(v2.rsCash) ? v2.rsCash * 8 : 0;
+
+    /* 1. Two-card 30-second summary: Tube Protection vs Cash Impact */
+    var tubeTitle = isNum(v2.peak0) && isNum(v2.peak1)
+      ? (dTst <= -1 ? ("Cool peak tube: " + f(v2.peak0, 0) + " → " + f(v2.peak1, 0) + " °C (" + f(dTst, 0) + " °C)") : ("Peak tube steady at " + f(v2.peak0, 0) + " °C"))
+      : "Run Advisor to check tube temperatures";
+    var tubeSub = isNum(bNow) && isNum(bPln)
+      ? ("Tube wear drops from <b>" + f(bNow, 2) + " → " + f(bPln, 2) + " h life / op. h</b>" + (dropPct > 5 ? (" (" + dropPct + "% slower aging)") : "") + " · Hot tubes (≥ 950 °C): <b>" + curZ.nOver950 + " → " + hotAfter + "</b>.")
+      : "No TST readings for this shift.";
+
+    var cashTitle = shiftCash >= 500
+      ? ("Save " + rsFmt(shiftCash) + " / 8h shift (" + rsFmt(v2.rsCash) + "/h)")
+      : "No cash valve saving this shift (₹ 0/h)";
+    var cashWhy = o2.untrusted
+      ? ("Flue O₂ analyzer reads <b>" + f(o2.from, 1) + "% (faulty)</b> — air-trim cash savings are paused until calibrated. Today's moves are purely for <b>tube-life protection</b>.")
+      : (shiftCash >= 500
+          ? "Savings come from balancing COT / CH₄ slip and combustion air within safe tube limits."
+          : "COT and fuel are already near economic optimum; today's moves focus on cooling hot tubes.");
+
+    var summaryHtml = '<div class="v3s-hero">' +
+      '<div class="v3s-card v3s-c-tube">' +
+        '<div class="v3s-kicker">1 · Tube Life Protection (Main Goal)</div>' +
+        '<div class="v3s-big">' + esc(tubeTitle) + '</div>' +
+        '<div class="v3s-desc">' + tubeSub + '</div>' +
+      '</div>' +
+      '<div class="v3s-card v3s-c-cash">' +
+        '<div class="v3s-kicker">2 · Fuel &amp; Feed Cash Savings</div>' +
+        '<div class="v3s-big">' + esc(cashTitle) + '</div>' +
+        '<div class="v3s-desc">' + cashWhy + '</div>' +
+      '</div>' +
+    '</div>';
+
+    /* 2. Simple Operator Action Plan (Cut NG vs Light/Add NG + 1-line DCS footer) */
+    function simpleCol(cat, head, rows, emptyTxt){
+      var inner = rows.length ? (
+        '<table class="v3s-tbl"><thead><tr><th>Burner</th><th>What to do</th><th>Why</th></tr></thead><tbody>' +
+        rows.map(function(a){
+          var whyShort = cat === "cut" ? ("Cools hot tube near " + f(v2.peak0, 0) + " °C") : "Balances heat on cool tube";
+          return '<tr><td class="b num">' + esc(a.burner) + '</td><td class="v3a-bact ' + cat + '">' + esc(a.action) + '</td><td class="v3s-mu">' + esc(whyShort) + '</td></tr>';
+        }).join("") + '</tbody></table>'
+      ) : '<div class="v3s-empty">' + esc(emptyTxt) + '</div>';
+      return '<div class="v3s-box v3s-b-' + cat + '"><div class="v3s-bh"><b>' + head + '</b><span>' + rows.length + '</span></div>' + inner + '</div>';
+    }
+
+    var dcsFuelTxt = fuelAct ? fuelAct.title : ("Hold COT at AB " + f(cot.a0, 0) + " / CD " + f(cot.c0, 0) + " °C");
+    var dcsAirTxt = o2.untrusted
+      ? ("Hold air damper — O₂ analyzer faulty (" + f(o2.from, 1) + "%)")
+      : (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15 ? ("Trim air slowly: O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "%") : "No combustion air change needed");
+
+    var actionsHtml = '<div class="v3s-sec">' +
+      '<div class="v3s-sh">What the Operator Should Do This Shift <span>(PSA Off-gas is never pinched)</span></div>' +
+      '<div class="v3s-cols">' +
+        simpleCol("cut", "▼ CUT NG · Hot Tubes", cutActs, "No hot-tube burner cuts needed this shift.") +
+        simpleCol("take", "▲ LIGHT / ADD NG · Cool Tubes", takeActs, cutActs.length ? "Cool burners already at 100% — heat is balanced on DCS FIC-6311 below." : "No cool-tube burner increases needed.") +
+      '</div>' +
+      '<div class="v3s-dcs">' +
+        '<div><b>DCS Fuel &amp; COT:</b> ' + esc(dcsFuelTxt) + '</div>' +
+        '<div><b>Combustion Air:</b> ' + esc(dcsAirTxt) + '</div>' +
+      '</div>' +
+    '</div>';
+
+    /* 3. Simple "Did It Work?" Before -> Target -> Next Shift Actual check */
+    var curDtKey = String(cur.dt || "");
+    var ledRow = (D.led && D.led.tableRows || []).filter(function(r){ return r.dt === curDtKey || r.dt.replace("T", " ") === curDtKey.replace("T", " "); })[0];
+    var fMatch = ledRow && String(ledRow.verdict || "").match(/(\d+)\s*%/);
+    var folPct = fMatch ? Number(fMatch[1]) : NaN;
+    var cotNowAvg = isNum(cot.a0) && isNum(cot.c0) ? (cot.a0 + cot.c0) / 2 : cot.a0;
+    var cotPlnAvg = isNum(cot.a1) && isNum(cot.c1) ? (cot.a1 + cot.c1) / 2 : cot.a1;
+    var cotActAvg = isNum(nxt.abCot) && isNum(nxt.cdCot) ? (Number(nxt.abCot) + Number(nxt.cdCot)) / 2 : (isNum(nxt.abCot) ? Number(nxt.abCot) : NaN);
+
+    var checkVerdict = !D.nextEntry
+      ? "Live shift — when the next shift's TST is saved, this table will automatically show whether the hot tubes cooled down as predicted."
+      : (isFinite(folPct) && folPct < 50)
+        ? ("Operators followed " + folPct + "% of these burner moves (historical / pre-rollout shift). Because moves were not executed, actual temperatures stayed near starting levels.")
+        : ("Operators followed " + (isFinite(folPct) ? folPct + "%" : "the") + " advice — peak tube moved from " + f(v2.peak0, 0) + " °C to " + f(nxtZ.peak, 0) + " °C (model target was " + f(v2.peak1, 0) + " °C).");
+
+    var checkHtml = '<div class="v3s-sec">' +
+      '<div class="v3s-sh">Did It Actually Work? <span>(Before → Model Target → Next Shift Actual)</span></div>' +
+      '<div class="v3s-check-wrap"><table class="v3s-tbl">' +
+        '<thead><tr><th>Parameter</th><th class="r">When TST Came</th><th class="r">Model Target</th><th class="r">Next Shift Actual</th></tr></thead>' +
+        '<tbody>' +
+          '<tr><td class="b">Peak Tube Temp (TST)</td><td class="r num">' + f(v2.peak0, 0) + ' °C</td><td class="r num g">' + f(v2.peak1, 0) + ' °C</td><td class="r num b">' + (isNum(nxtZ.peak) ? f(nxtZ.peak, 0) + ' °C' : 'Awaiting next TST') + '</td></tr>' +
+          '<tr><td class="b">Tube Wear (h life / op. h)</td><td class="r num">' + f(bNow, 2) + '</td><td class="r num g">' + f(bPln, 2) + '</td><td class="r num b">' + (isNum(bAct) ? f(bAct, 2) : '—') + '</td></tr>' +
+          '<tr><td class="b">Average COT</td><td class="r num">' + f(cotNowAvg, 0) + ' °C</td><td class="r num">' + f(cotPlnAvg, 0) + ' °C</td><td class="r num">' + (isNum(cotActAvg) ? f(cotActAvg, 0) + ' °C' : '—') + '</td></tr>' +
+          '<tr><td class="b">CH₄ Slip</td><td class="r num">' + f(v2.slip0, 2) + ' %</td><td class="r num">' + f(v2.slip1, 2) + ' %</td><td class="r num">' + (isNum(nxt.methaneSlip) ? f(Number(nxt.methaneSlip), 2) + ' %' : '—') + '</td></tr>' +
+        '</tbody></table></div>' +
+      '<div class="v3s-note">' + esc(checkVerdict) + '</div>' +
+    '</div>';
+
+    return summaryHtml + actionsHtml + checkHtml;
+  }
+
   function render(){
     var w = $("#auraReformerWidget"); if(!w) return;
     var root = $("#v3AdvRoot");
@@ -767,7 +870,8 @@
     var tabs = [
       ["actions", "1 · Actions to be Taken", actCnt + " to do"],
       ["why", "2 · Shift Predictions & Logic", "13 parameters"],
-      ["ledger", "3 · Cumulative Savings", D.surveys.length + " shifts"]
+      ["ledger", "3 · Cumulative Savings", D.surveys.length + " shifts"],
+      ["simple", "★ Simple View", "preview"]
     ];
     var nav = '<div class="v3a-tabs" role="tablist">' + tabs.map(function(t){
       return '<button type="button" role="tab" class="' + (state.tab === t[0] ? "on" : "") + '" data-v3a-tab="' + t[0] + '">' +
@@ -776,6 +880,7 @@
 
     var bodyHtml = state.tab === "actions" ? renderTab1(D)
       : state.tab === "why" ? renderTab2(D)
+      : state.tab === "simple" ? renderSimpleTab(D)
       : renderTab3(D);
 
     root.innerHTML = nav + '<div class="v3a-body">' + bodyHtml + '</div>';
