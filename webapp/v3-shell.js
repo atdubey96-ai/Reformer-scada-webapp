@@ -564,20 +564,25 @@
     var flue = tagVal("GJA.2041ti2408.pv"), slip = tagVal("GJA.2041ai2901.pv"), bed = tagVal("GJA.2041ti2412.pv");
     var nap = tagVal("GJA.2041fi6301.pv"), ng = tagVal("GJA.2041fic6311.pv");
     if(nap != null) nap = nap - 500;
+    var airFlow = tagVal("GJA.2041fi2301.pv"), procSteam = tagVal("GJA.2041fic2402.pv");
+    var stackT = tagVal("GJA.2041ti2302.pv"), airInT = tagVal("GJA.2041tic2308.pv");
+    var scLive = (procSteam != null && feed != null && feed > 1000)
+      ? (procSteam / 18.015) / ((feed * (mode === "ng" ? 0.75 : 0.848)) / 12.011)
+      : null;
     var sv = latestSurvey(), pk = peakTst(sv);
     var lvT = pk ? (pk.v >= 970 ? "c" : pk.v >= 950 ? "w" : "") : "";
     var lvC = function(v){ return v == null ? "" : v >= 900 ? "c" : v >= 890 ? "w" : ""; };
     var lvF = flue == null ? "" : flue >= 1110 ? "c" : flue >= 1090 ? "w" : "";
     var lvB = bed == null ? "" : bed < 485 ? "c" : bed < 488 ? "w" : "";
     var kp = '<div class="v3-kpis">' +
-      tile("HGU load", fmt(load, 1), "%", load, "Feed " + fmt(feed, 0) + " kg/h · " + (mode === "ng" ? "NG" : "Naphtha"), "") +
+      tile("HGU load", fmt(load, 1), "%", load, "Feed " + fmt(feed, 0) + " kg/h" + (scLive != null ? " · S/C " + fmt(scLive, 2) : " · " + (mode === "ng" ? "NG" : "Naphtha")), "") +
       tile("COT AB", fmt(ab, 1), "°C", ab ? (ab - 800) / 1 : 0, "Limit 900", lvC(ab)) +
       tile("COT CD", fmt(cd, 1), "°C", cd ? (cd - 800) / 1 : 0, "Limit 900" + (ab != null && cd != null ? " · Δ " + fmt(Math.abs(ab - cd), 1) : ""), lvC(cd)) +
       tile("Peak TST", pk ? fmt(pk.v, 0) : "—", "°C", pk ? (pk.v - 850) / 1.2 : 0, pk ? pk.where + " · watch 950 · limit 970" : "No survey yet", lvT) +
-      tile("Flue gas exit", fmt(flue, 1), "°C", flue ? flue / 11.1 : 0, "Limit 1110", lvF) +
-      tile("CH₄ slip", fmt(slip, 2), "%", slip ? slip / 4 * 100 : 0, "Design 2.3", "") +
-      tile("Pre-ref bed", fmt(bed, 0), "°C", bed ? (bed - 460) / 0.6 : 0, "Min 485", lvB) +
-      tile("Fuel naphtha", fmt(nap, 0), "kg/h", nap ? nap / 60 : 0, "NG " + fmt(ng, 0) + " Nm³/h", "") +
+      tile("Flue gas exit", fmt(flue, 1), "°C", flue ? flue / 11.1 : 0, "Limit 1110" + (stackT != null ? " · Stack " + fmt(stackT, 0) + " °C" : ""), lvF) +
+      tile("CH₄ slip", fmt(slip, 2), "%", slip ? slip / 4 * 100 : 0, "Design 2.3" + (procSteam != null ? " · Steam " + fmt(procSteam / 1000, 1) + " t/h" : ""), "") +
+      tile("Pre-ref bed", fmt(bed, 0), "°C", bed ? (bed - 460) / 0.6 : 0, "Min 485" + (airInT != null ? " · Air " + fmt(airInT, 0) + " °C" : ""), lvB) +
+      tile("Fuel naphtha", fmt(nap, 0), "kg/h", nap ? nap / 60 : 0, "NG " + fmt(ng, 0) + " Nm³/h" + (airFlow != null ? " · Air " + fmt(airFlow / 1000, 0) + "k" : ""), "") +
       '</div>';
     var chamber = store("chamber") || "ab";
     var head = '<div class="v3-cubhead"><h3>Reformer walls</h3>' +
@@ -739,7 +744,11 @@
     ["GJA.2041pi2501a.pv","PI-2501A","Off-gas tip pressure","kg/cm²g","≤ 1.0 (no flaring)"],
     ["GJA.2041pi2507a.pv","PI-2507A","Naphtha tip pressure","kg/cm²g","New in interface · limit not set"],
     ["GJA.2041pi2504a.pv","PI-2504A","NG tip pressure","kg/cm²g","New in interface · limit not set"],
-    ["GJA.2041tic2411.pv","TIC-2411","Pre-reformer inlet","°C",""],["GJA.2041ti2412.pv","TI-2412","Pre-reformer outlet / bed","°C","Min 485"]
+    ["GJA.2041tic2411.pv","TIC-2411","Pre-reformer inlet","°C",""],["GJA.2041ti2412.pv","TI-2412","Pre-reformer outlet / bed","°C","Min 485"],
+    ["GJA.2041fi2301.pv","FI-2301","Combustion air flow","Nm³/h","Soft-sensor O₂ & APH duty"],
+    ["GJA.2041fic2402.pv","FIC-2402","Process steam flow","kg/h","Live Steam-to-Carbon (S/C)"],
+    ["GJA.2041ti2302.pv","TI-2302","Flue gas stack temp","°C","True stack loss & overall eff."],
+    ["GJA.2041tic2308.pv","TIC-2308","Combustion air inlet temp","°C","APH preheat recovery"]
   ];
   function tagsTable(){
     var m = window.tdPlantLatestByTag;

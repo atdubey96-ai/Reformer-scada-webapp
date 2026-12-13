@@ -8838,7 +8838,11 @@ var TD_PROCESS_FIELD_BINDINGS = [
   { key:"ngTipP", inputId:"td-ng-tip-p", exportLabel:"Natural Gas Tip Pressure", importLabels:["ng tip p","natural gas tip pressure"], plantTagId:"GJA.2041pi2504a.pv" },
   { key:"naphthaTipP", inputId:"td-naphtha-tip-p", exportLabel:"NG Fuel Flow (Nm3/h)", importLabels:["ng fuel flow","ng flow","fic6311","naphtha tip p","naphtha tip pressure"], plantTagId:"GJA.2041fic6311.pv" },
   { key:"tag2411", inputId:"td-tag-2411", exportLabel:"Pre reformer Inlet (degC)", importLabels:["pre reformer inlet","pre-reformer inlet","gja.2041tic2411","tag 2411","unknown"], plantTagId:"GJA.2041tic2411.pv" },
-  { key:"ngFuelTemp", inputId:"td-ng-fuel-temp", exportLabel:"Pre-reformer Outlet (degC)", importLabels:["pre reformer outlet","pre-reformer outlet","ng fuel temp","ng fuel temperature"], plantTagId:"GJA.2041ti2412.pv" }
+  { key:"ngFuelTemp", inputId:"td-ng-fuel-temp", exportLabel:"Pre-reformer Outlet (degC)", importLabels:["pre reformer outlet","pre-reformer outlet","ng fuel temp","ng fuel temperature"], plantTagId:"GJA.2041ti2412.pv" },
+  { key:"combAirFlow", inputId:"td-comb-air-flow", exportLabel:"Combustion Air Flow (Nm3/h)", importLabels:["combustion air flow","comb air flow","fi-2301","fi2301"], plantTagId:"GJA.2041fi2301.pv" },
+  { key:"procSteam", inputId:"td-proc-steam", exportLabel:"Process Steam Flow (kg/h)", importLabels:["process steam flow","steam to process","fic-2402","fic2402"], plantTagId:"GJA.2041fic2402.pv" },
+  { key:"stackTemp", inputId:"td-stack-temp", exportLabel:"Stack Temp (degC)", importLabels:["stack temp","flue gas to chimney","ti-2302","ti2302"], plantTagId:"GJA.2041ti2302.pv" },
+  { key:"combAirTemp", inputId:"td-comb-air-temp", exportLabel:"Comb. Air Inlet Temp (degC)", importLabels:["comb air inlet temp","combustion air inlet","tic-2308","tic2308"], plantTagId:"GJA.2041tic2308.pv" }
 ];
 var TD_PLANT_SOURCE_STORAGE_KEY = "scadaPlantSourceMode";
 var TD_PLANT_DEMO_TAG_PREFIX = "DEMO__";

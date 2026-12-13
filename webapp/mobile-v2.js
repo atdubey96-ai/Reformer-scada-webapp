@@ -2621,14 +2621,24 @@
       })();
       var o2 = isFinite(o2Check.val) ? o2Check.val : (!isHist && m ? m.o2Used : NaN), o2t = pos(p.o2t), o2To = o2, saved = 0;
       var o2Mode = String(p.o2Mode || "auto");
-      var o2Untrusted = false, o2Reason = "";
+      var o2Untrusted = false, o2Reason = "", o2Source = "analyzer";
       if(o2Mode === "bypass"){
         o2Untrusted = true; o2Reason = "Flue O₂ analyzer marked faulty / bypassed in Admin.";
       } else if(o2Mode === "auto" && isFinite(o2)){
         if(o2 > 7.5 || o2 < 1.0){
-          o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
+          if(!isHist && m && m.o2SoftValid){
+            o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
+            notes.push("Flue O₂ analyzer (" + f(o2Check.val, 1) + "%) bypassed — using live FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
+          } else {
+            o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
+          }
         } else if(o2Check.frozen){
-          o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
+          if(!isHist && m && m.o2SoftValid){
+            o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
+            notes.push("Flue O₂ analyzer flatlined — using live FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
+          } else {
+            o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
+          }
         }
       }
       if(o2Untrusted){
@@ -2768,7 +2778,7 @@
         parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
         lifeValue: lifeValueShift,
         cot: { a0: cot.AB, c0: cot.CD, a1: cB.AB + dc.AB, c1: cB.CD + dc.CD },
-        o2: { from: o2, to: isFinite(o2To) ? o2To : o2, untrusted: o2Untrusted, reason: o2Reason },
+        o2: { from: o2, to: isFinite(o2To) ? o2To : o2, untrusted: o2Untrusted, reason: o2Reason, source: o2Source },
         askMoves: adv,
         askText: cotSteps.map(function(s){ return s.text; }).join(" "),
         peak0: peakNow, peak1: peakF, slip0: slipNow, slip1: slipAfter, feed0: feedNow,
