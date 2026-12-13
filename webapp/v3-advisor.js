@@ -904,10 +904,11 @@
         cAch += parseRs(r.achieved);
         cReal += parseRs(r.realInd);
         if(rec && rec.parts && rec.dcs){
+          var shH = parseFloat(r.hrs); if(!(shH > 0)) shH = 8;
           var pAir = isNum(rec.parts.air) ? Number(rec.parts.air) : 0;
           var pTot = isNum(rec.rsCash) ? Number(rec.rsCash) : 0;
-          cAirTrim += pAir * 8;
-          cFuelCot += (pTot - pAir) * 8;
+          cAirTrim += pAir * shH;
+          cFuelCot += (pTot - pAir) * shH;
         }
       }
       if(rec && rec.lifeShift && isNum(rec.lifeShift.actualHrs) && isNum(rec.lifeShift.planHrs)){
@@ -1085,7 +1086,7 @@
     var actCnt = buildActions(D).filter(function(a){ return !a.hold; }).length;
     var tabs = [
       ["actions", "1 · Actions to be Taken", actCnt + " to do"],
-      ["why", "2 · Shift Predictions & Logic", "13 parameters"],
+      ["why", "2 · Shift Predictions & Logic", buildDecisionRows(D).length + " parameters"],
       ["ledger", "3 · Cumulative Savings", D.surveys.length + " shifts"],
       ["simple", "★ Simple View", "preview"]
     ];

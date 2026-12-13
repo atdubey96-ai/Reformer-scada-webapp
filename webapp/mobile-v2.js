@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v172";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v173";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2512,8 +2512,8 @@
       var T0 = clean(fo.cur.T), T1 = clean(pl.p.T), peakNow = mx(T0);
       var pk = { AB:mx(T1.slice(0, 30)), CD:mx(T1.slice(30, 60)) }, cap = isFinite(peakNow) ? Math.max(Math.min(LIM, peakNow), Math.min(LIM - 5, peakNow + (peakNow >= 955 ? 4 : 8))) : (LIM - 5); /* tube life first: keep hottest tube >=5 °C under limit and cap single-shift TST rise (+4 °C when >=955 °C, +8 °C below) */
       var cot = { AB:kp.cotAB ? kp.cotAB.cur : (isHist ? NaN : d.abCot), CD:kp.cotCD ? kp.cotCD.cur : (isHist ? NaN : d.cdCot) }, dc = { AB:0, CD:0 }, why = {}, burn = { AB:0, CD:0 }; /* burn = COT shift from the burner moves themselves (fired heat moved between chambers) */
-      var scAssumed = !!(fo.scAssumed || (!(m && isFinite(m.scRatio)) && !(kp.sc && isFinite(kp.sc.cur))));
-      var scLive = (!isHist && m && isFinite(m.scRatio)) ? m.scRatio : ((kp.sc && isFinite(kp.sc.cur)) ? kp.sc.cur : 3.0);
+      var scLive = (m && isFinite(m.scRatio)) ? m.scRatio : ((kp.sc && isFinite(kp.sc.cur)) ? kp.sc.cur : 3.0);
+      var scAssumed = !(m && isFinite(m.scRatio)) && !(kp.sc && isFinite(kp.sc.cur));
       var slipNowInit = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip);
       var smrKin = typeof window.__foSmrKinetics === "function"
         ? window.__foSmrKinetics((cot.AB + cot.CD) / 2, 22, scLive, slipNowInit)
@@ -2565,9 +2565,9 @@
         if(q0 && q1 && q0.AB + q0.CD > 0 && isFinite(perC) && isFinite(QT)) ["AB","CD"].forEach(function(sd){ var c0 = pl.p.sideQc0 || q0, c1 = pl.p.sideQc1 || q1, dq = (c1[sd] - c0[sd]) / (q0.AB + q0.CD) * QT; /* row-weighted: firing on the lower (outlet) rows moves COT most */ burn[sd] = Math.max(-8, Math.min(8, 0.35 * dq / perC)); }); /* 0.35: only part of a chamber's shifted heat reaches its own outlet (shared flue, radiant cross-talk); cap ±8 °C per chamber */
         var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0) > Math.abs(gc) && Math.abs(g0 - gc) > 0){ var k = Math.max(0, Math.min(1, (11.4 * Math.sign(g0) - gc) / (g0 - gc))); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C; never amplify burn when |gc| already > 12 */
         /* Zero-mean burn: burner redistribution creates AB/CD differential only; common fuel header holds average COT */
-        var avgBurn = (burn.AB + burn.CD) / 2;
-        burn.AB = Math.round(burn.AB - avgBurn);
-        burn.CD = Math.round(burn.CD - avgBurn); })();
+        var halfBurn = Math.round((burn.AB - burn.CD) / 2);
+        burn.AB = halfBurn;
+        burn.CD = -halfBurn; })();
       var gap = (cot.AB + burn.AB) - (cot.CD + burn.CD); /* gap left after the burner moves */
       if(!why.AB && !why.CD && isFinite(gap) && Math.abs(gap) >= 6){
         var hot = gap > 0 ? "AB" : "CD", cool = gap > 0 ? "CD" : "AB", x = Math.abs(gap) / 2;
@@ -2631,14 +2631,14 @@
         }catch(x){}
         return res;
       })();
-      var o2 = isFinite(o2Check.val) ? o2Check.val : (!isHist && m ? m.o2Used : NaN), o2t = pos(p.o2t), o2To = o2, saved = 0;
+      var o2 = isFinite(o2Check.val) ? o2Check.val : (m ? m.o2Used : NaN), o2t = pos(p.o2t), o2To = o2, saved = 0;
       var o2LowLim = pos(p.o2Low) > 0.3 ? Number(p.o2Low) : 1.5;
       var scMinLim = pos(p.scMin) > 1.5 ? Number(p.scMin) : 2.8;
       var airNow = (m && m.airFlowLive && isFinite(m.airNm3h)) ? Math.round(m.airNm3h) : NaN;
       var stoichAir = (m && m.stoichAirNm3 > 5000) ? m.stoichAirNm3 : NaN;
       var airTgt = NaN, airTo = airNow, airDelta = NaN, o2LowAlert = false;
       var o2Mode = String(p.o2Mode || "auto");
-      var o2Untrusted = false, o2Reason = "", o2Source = "analyzer";
+      var o2Untrusted = false, o2Reason = "", o2Source = (!isFinite(o2Check.val) && m && m.o2SoftValid) ? "soft-sensor" : "analyzer";
       if(o2Mode === "bypass"){
         o2Untrusted = true; o2Reason = "Flue O₂ analyzer marked faulty / bypassed in Admin.";
       } else if(o2Mode === "auto" && isFinite(o2)){
