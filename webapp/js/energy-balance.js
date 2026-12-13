@@ -1039,11 +1039,11 @@
     var o2Soft = NaN, o2WetSoft = NaN, o2SoftValid = false, o2SoftSkewed = false;
     if(!pv.__isHistorical){
       try{
-        var _lmap = (typeof window !== "undefined" && window.tdPlantLatestByTag) ? window.tdPlantLatestByTag : (typeof tdPlantLatestByTag !== "undefined" ? tdPlantLatestByTag : null);
+        var _lmap = (typeof window !== "undefined" && window.tdPlantLatestByTag) ? window.tdPlantLatestByTag : (typeof tdPlantLatestByTag !== "undefined" ? tdPlantLatestByTag : (reformerDashState && reformerDashState.latestMap ? reformerDashState.latestMap : null));
         if(_lmap && typeof _lmap.get === "function"){
           var _rAir = _lmap.get("GJA.2041fi2301.pv"), _rFuel = _lmap.get("GJA.2041fi6301.pv");
-          var _dAir = _rAir ? parseDashDate(_rAir.phd_timestamp || _rAir.timestamp || _rAir.recorded_at || _rAir.updated_at || _rAir.created_at || _rAir.ts) : null;
-          var _dFuel = _rFuel ? parseDashDate(_rFuel.phd_timestamp || _rFuel.timestamp || _rFuel.recorded_at || _rFuel.updated_at || _rFuel.created_at || _rFuel.ts) : null;
+          var _dAir = _rAir ? parseDashDate(_rAir.pushed_at || _rAir.synced_at || _rAir.phd_timestamp || _rAir.timestamp || _rAir.recorded_at || _rAir.updated_at || _rAir.created_at || _rAir.ts) : null;
+          var _dFuel = _rFuel ? parseDashDate(_rFuel.pushed_at || _rFuel.synced_at || _rFuel.phd_timestamp || _rFuel.timestamp || _rFuel.recorded_at || _rFuel.updated_at || _rFuel.created_at || _rFuel.ts) : null;
           var _tAir = _dAir ? _dAir.getTime() : NaN;
           var _tFuel = _dFuel ? _dFuel.getTime() : NaN;
           if(isFinite(_tAir) && isFinite(_tFuel) && Math.abs(_tAir - _tFuel) > 15 * 60000){
@@ -1150,6 +1150,7 @@
       o2SoftSkewed: o2SoftSkewed,
       aphStatus: aphStatus,
       psa2Unit: psa2Unit,
+      psa2Nm3: psa2Nm3,
       ngDensity: gpNg.density,
       naphthaNCV: REFORMER_DASH_NAPHTHA_NCV,
       o2Manual: o2Manual,
@@ -1198,13 +1199,13 @@
       {
         name:"PSA-2 Off Gas",
         flow: pv.psa2Flow,
-        flowUnit:"Nm3/h",
-        flowNote:"",
+        flowUnit: metrics.psa2Unit === "kg" ? "kg/h" : "Nm3/h",
+        flowNote: (metrics.psa2Unit === "kg" && isFiniteNumber(metrics.psa2Nm3)) ? ("= " + formatValue(metrics.psa2Nm3, 0) + " Nm3/h") : "",
         ncv: metrics.psa2NCV,
         ncvUnit:"kcal/Nm3",
         duty: metrics.psa2Heat,
         color:"var(--refdash-purple)",
-        formula: isFiniteNumber(pv.psa2Flow) ? (formatValue(pv.psa2Flow, 1) + " x " + formatValue(metrics.psa2NCV, 0) + " / 1,000,000") : "—"
+        formula: isFiniteNumber(pv.psa2Flow) ? (formatValue(metrics.psa2Unit === "kg" ? metrics.psa2Nm3 : pv.psa2Flow, 1) + " x " + formatValue(metrics.psa2NCV, 0) + " / 1,000,000") : "—"
       },
       {
         name:"Naphtha",
@@ -2371,6 +2372,7 @@ window.setReformerDashTrendRange = function(rangeKey){
 };
 window.ensureReformerDashboardLoaded = ensureReformerDashboardLoaded;
 window.getActiveReformerHguLoadDivisor = getActiveReformerHguLoadDivisor;
+window.getActiveReformerHguMode = function(){ return sanitizeReformerDashHguMode(REFORMER_DASH_HGU_MODE); };
 window.updateReformerDashComposition = updateReformerDashComposition;
 window.updateReformerDashNaphthaBasis = updateReformerDashNaphthaBasis;
 window.updateReformerDashHguBasisMode = updateReformerDashHguBasisMode;
