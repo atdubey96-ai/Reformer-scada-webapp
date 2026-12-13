@@ -972,15 +972,27 @@
     var ls = document.getElementById("loginScreen");
     return !ls || getComputedStyle(ls).display === "none";
   }
+  var lastLoggedState = null;
   function apply(){
-    var on = mq.matches && loggedIn();
-    body.classList.toggle("v3", on);
-    if(!on){ restoreAll(); document.documentElement.classList.remove("v3-booting","v3-boot-dark"); return; }
+    var desktop = mq.matches;
+    body.classList.toggle("v3", desktop);
+    if(!desktop){
+      restoreAll();
+      document.documentElement.classList.remove("v3-booting","v3-boot-dark");
+      return;
+    }
+    /* Always pre-build the native Console shell on desktop (even underneath #loginScreen)
+       so signing in reveals the finished Console in 0 ms with zero legacy UI flash. */
     buildShell();
     if(!localStorage.getItem("v3-theme-chosen") && !body.classList.contains("light-theme")) call("toggleTheme", false);
-    tidyText();
-    wrapEdit();
-    syncRole();
+    var isIn = loggedIn();
+    lastLoggedState = isIn;
+    if(isIn){
+      tidyText();
+      wrapEdit();
+      syncRole();
+      tick();
+    }
     document.documentElement.classList.remove("v3-booting","v3-boot-dark");
   }
 
@@ -993,10 +1005,25 @@
     fetchPinHash();
     setInterval(tick, 3000); tick();
     setInterval(function(){ var c = $("#v3Clk"); if(c && body.classList.contains("v3")) c.textContent = istClockStr(); }, 1000);
-    var wasOn = body.classList.contains("v3");
-    setInterval(function(){ var want = mq.matches && loggedIn(); if(want !== body.classList.contains("v3")) apply(); }, 1000);
-    setInterval(function(){ if(body.classList.contains("v3") && state.page === "overview") renderOverview(); }, 30000);
-    setInterval(function(){ if(body.classList.contains("v3") && state.page === "admin" && state.admPage === "dcs"){ var t = $("#v3Admin .v3-card .v3-t"); if(t) t.outerHTML = tagsTable(); } }, 30000);
+    /* Instant MutationObserver on #loginScreen: 0 ms Console activation on Sign In */
+    var lsEl = document.getElementById("loginScreen");
+    if(lsEl){
+      new MutationObserver(function(){
+        var nowIn = loggedIn();
+        if(nowIn !== lastLoggedState){
+          lastLoggedState = nowIn;
+          if(mq.matches && nowIn){
+            tidyText();
+            wrapEdit();
+            syncRole();
+            tick();
+            setTimeout(function(){ if(state.page === "overview") renderOverview(); }, 120);
+          }
+        }
+      }).observe(lsEl, { attributes:true, attributeFilter:["style","class","hidden"] });
+    }
+    setInterval(function(){ if(body.classList.contains("v3") && loggedIn() && state.page === "overview") renderOverview(); }, 30000);
+    setInterval(function(){ if(body.classList.contains("v3") && loggedIn() && state.page === "admin" && state.admPage === "dcs"){ var t = $("#v3Admin .v3-card .v3-t"); if(t) t.outerHTML = tagsTable(); } }, 30000);
     var lastMode = body.getAttribute("data-user-mode");
     new MutationObserver(function(){
       if(internalModeSet) return;
@@ -1007,7 +1034,7 @@
       }
     }).observe(body, { attributes:true, attributeFilter:["data-user-mode"] });
     [1500, 3500, 6500].forEach(function(ms){
-      setTimeout(function(){ if(body.classList.contains("v3")){ tidyText(); if(state.page === "overview") renderOverview(); } }, ms);
+      setTimeout(function(){ if(body.classList.contains("v3") && loggedIn()){ tidyText(); if(state.page === "overview") renderOverview(); } }, ms);
     });
     return logged;
   }
