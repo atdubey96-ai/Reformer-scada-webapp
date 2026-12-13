@@ -12,20 +12,47 @@
 
   var APP = "HGU-3 Reformer", APP_SUB = "Performance & Integrity System";
   var DIR_KEY = "kv:plantInstructionsV1";
+  var PIN_KEY = "kv:v3AdminPinHashV1";
+  var DEFAULT_PIN_HASH = "e91d520a640f6bae593d27b526d0c486b6de524064ff3864d229791259cd9554"; /* SHA-256 of default 6-digit PIN */
   var IDLE_MIN = 15;
   var body = document.body;
   var mq = window.matchMedia("(min-width:901px)");
-  var state = { page: "overview", sub: "", admPage: "limits", admSub: "", preview: false, tstDirty: false, tipDirty: false };
+  var state = { page: "overview", sub: "", admPage: "limits", admSub: "", pinUnlocked: false, tstDirty: false, tipDirty: false };
   var moved = [];
   var directive = null;
   var lastActivity = Date.now();
+  var internalModeSet = false;
+  var pinHashCache = DEFAULT_PIN_HASH;
+  try{ var _ph = localStorage.getItem("v3:adminPinHash"); if(_ph && /^[0-9a-f]{64}$/i.test(_ph)) pinHashCache = _ph.toLowerCase(); }catch(e){}
+  try{ if(sessionStorage.getItem("v3:pinUnlocked") === "1") state.pinUnlocked = true; }catch(e){}
 
   function $(s, r){ return (r || document).querySelector(s); }
   function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
   function call(fn){ var a = Array.prototype.slice.call(arguments, 1); try{ if(typeof window[fn] === "function") return window[fn].apply(window, a); }catch(e){ console.warn("[v3]", fn, e); } }
-  function isAdmin(){
-    return body.getAttribute("data-user-mode") === "admin" || (typeof window.isAdminPortalSessionActive === "function" && window.isAdminPortalSessionActive());
+  function isAdmin(){ return !!state.pinUnlocked; }
+  function setBodyMode(mode){
+    if(body.getAttribute("data-user-mode") === mode) return;
+    internalModeSet = true;
+    try{ body.setAttribute("data-user-mode", mode); }finally{ setTimeout(function(){ internalModeSet = false; }, 0); }
+  }
+  function sha256Hex(str){
+    if(window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined"){
+      var buf = new TextEncoder().encode(String(str || ""));
+      return window.crypto.subtle.digest("SHA-256", buf).then(function(ab){
+        return Array.prototype.map.call(new Uint8Array(ab), function(b){ return ("00" + b.toString(16)).slice(-2); }).join("");
+      });
+    }
+    return Promise.resolve(String(str || "") === "514267" ? DEFAULT_PIN_HASH : "");
+  }
+  function fetchPinHash(){
+    fetch("/api/sb/rest/v1/app_settings?key=eq." + encodeURIComponent(PIN_KEY) + "&select=value")
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(rows){
+        var v = rows && rows[0] && rows[0].value;
+        var h = typeof v === "string" ? v : (v && v.hash ? String(v.hash) : "");
+        if(/^[0-9a-f]{64}$/i.test(h)){ pinHashCache = h.toLowerCase(); try{ localStorage.setItem("v3:adminPinHash", pinHashCache); }catch(e){} }
+      }).catch(function(){});
   }
   function store(k, v){ try{ if(v === undefined) return sessionStorage.getItem("v3:" + k); sessionStorage.setItem("v3:" + k, v); }catch(e){} }
 
@@ -130,7 +157,7 @@
     bar.innerHTML =
       '<div class="v3-topband">' +
         '<span class="v3-corp"><b>Indian Oil Corporation Limited</b> · Gujarat Refinery · Unit 2041</span>' +
-        '<span class="v3-tag" id="v3AdmTag">ADMIN CONSOLE</span>' +
+        '<span class="v3-tag" id="v3AdmTag">ADMIN UNLOCKED</span>' +
         '<span class="v3-sp"></span>' +
         '<span class="v3-tb-shift num" id="v3Shift"></span>' +
         '<button type="button" class="v3-tb-live v3-live" id="v3Live" title="Refresh data"><i></i><span>Connecting…</span></button>' +
@@ -208,53 +235,142 @@
     tube:'<rect x="9" y="2" width="6" height="20" rx="3"/>', dcs:'<path d="M2 12h4l3-8 6 16 3-8h4"/>', fix:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
     model:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/>', instr:'<path d="M4 4h16v12H8l-4 4z"/>',
     access:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', look:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
     help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01"/>', out:'<path d="M15 4h4v16h-4M10 17l5-5-5-5M15 12H3"/>', eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'
   };
   function ico(k){ return '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[k] || "") + '</svg>'; }
 
   function renderRail(){
     var rail = $("#v3Rail"); if(!rail) return;
-    var adminConsole = isAdmin() && !state.preview;
-    var list = adminConsole ? ADM : OPS, on = adminConsole ? state.admPage : state.page;
-    rail.innerHTML = '<div class="v3-rl">' + (adminConsole ? "Engineering" : "Operations") + '</div>' +
-      list.map(function(p){
-        return '<button type="button" class="v3-ri' + (p.id === on ? " on" : "") + '" data-go="' + p.id + '">' + ico(p.id) + '<span>' + esc(p.label) + '</span>' +
+    var unlocked = !!state.pinUnlocked;
+    rail.innerHTML = '<div class="v3-rl">Console</div>' +
+      OPS.map(function(p){
+        return '<button type="button" class="v3-ri' + (state.page === p.id ? " on" : "") + '" data-go="' + p.id + '">' + ico(p.id) + '<span>' + esc(p.label) + '</span>' +
           (p.id === "alarms" ? '<span class="v3-badge" id="v3RailAl">0</span>' : "") + '</button>';
       }).join("") +
-      '<div class="v3-rfoot">' + (adminConsole
-        ? '<button type="button" class="v3-ri" data-act="preview">' + ico("eye") + '<span>Preview operator view</span></button><button type="button" class="v3-ri" data-act="logout">' + ico("out") + '<span>Sign out</span></button><div class="v3-lock" id="v3Lock"></div>'
-        : '<button type="button" class="v3-ri" data-act="help">' + ico("help") + '<span>Help & limits</span></button>') + '</div>';
+      '<div class="v3-rail-sep"></div>' +
+      '<div class="v3-rl">Administration</div>' +
+      '<button type="button" class="v3-ri' + (state.page === "admin" ? " on" : "") + '" data-go="admin">' +
+        ico(unlocked ? "unlock" : "lock") +
+        '<span>Admin Settings</span>' +
+        '<span class="v3-adm-lock-pill' + (unlocked ? " on" : "") + '">' + (unlocked ? "Open" : "PIN") + '</span>' +
+      '</button>' +
+      '<div class="v3-rfoot">' +
+        (unlocked ? '<button type="button" class="v3-ri" data-act="lock-admin">' + ico("lock") + '<span>Lock Admin</span></button><div class="v3-lock" id="v3Lock"></div>' : "") +
+        '<button type="button" class="v3-ri" data-act="help">' + ico("help") + '<span>Help & limits</span></button>' +
+      '</div>';
     syncAlarmCount();
   }
 
   function renderMenu(){
     var m = $("#v3Menu"); if(!m) return;
     var light = body.classList.contains("light-theme");
+    var empTxt = (($("#operatorEmpId") || {}).textContent || (($("#operatorDisplay") || {}).textContent || "")).trim();
     var items = [];
-    items.push('<div class="v3-mh">' + esc(($("#operatorDisplay") || {}).textContent || "") + '<br><span id="v3MenuSync">' + esc(($("#syncHealthChip") || {}).textContent || "") + '</span></div>');
-    if(!isAdmin() || state.preview){
-      items.push(['notif', ($("#notifyToggleBtn") || {}).textContent || "Notifications"]);
-      items.push(['sound', ($("#alarmSoundToggleBtn") || {}).textContent || "Alarm sound"]);
-      items.push(['brief', "Print shift brief"]);
-    }
+    items.push('<div class="v3-mh">Console' + (empTxt ? " · " + esc(empTxt) : "") + '<br><span id="v3MenuSync">' + esc(($("#syncHealthChip") || {}).textContent || "") + '</span></div>');
+    items.push(['notif', ($("#notifyToggleBtn") || {}).textContent || "Notifications"]);
+    items.push(['sound', ($("#alarmSoundToggleBtn") || {}).textContent || "Alarm sound"]);
+    items.push(['brief', "Print shift brief"]);
     items.push(['theme', light ? "Switch to dark theme" : "Switch to light theme"]);
     if($("#installAppBtn") && $("#installAppBtn").offsetParent !== null) items.push(['install', "Install app"]);
     items.push(['pwd', "Change password"]);
-    if(!isAdmin()) items.push(['admin', "Admin sign in"]);
+    items.push(state.pinUnlocked ? ['lock-admin', "Lock Admin"] : ['unlock-admin', "Unlock Admin (PIN)"]);
     items.push(['logout', "Sign out"]);
     m.innerHTML = items.map(function(it){ return typeof it === "string" ? it : '<button type="button" data-m="' + it[0] + '">' + esc(String(it[1]).replace(/^[^\w]+/, "").trim()) + '</button>'; }).join("");
+  }
+
+  function openPinModal(onUnlocked){
+    var w = $("#v3PinModal");
+    if(!w){
+      w = document.createElement("div");
+      w.id = "v3PinModal";
+      w.innerHTML =
+        '<div class="v3-pin-dlg" role="dialog" aria-modal="true" aria-labelledby="v3PinTitle">' +
+          '<div class="v3-ch"><h3 id="v3PinTitle">Admin Settings — Enter PIN</h3><span class="v3-sp"></span><button type="button" class="v3-btn" id="v3PinCancel">Cancel</button></div>' +
+          '<p class="v3-mu s" style="margin:6px 0 14px">Enter the 6-digit Admin PIN to unlock Engineering &amp; Admin settings inside Console.</p>' +
+          '<form id="v3PinForm" autocomplete="off">' +
+            '<input id="v3PinInput" class="v3-pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="• • • • • •" autocomplete="one-time-code" required />' +
+            '<div id="v3PinErr" class="v3-pin-err"></div>' +
+            '<div class="v3-row" style="margin-top:14px;justify-content:flex-end">' +
+              '<button type="submit" class="v3-btn v3-p" id="v3PinSubmit">Unlock Admin</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+      body.appendChild(w);
+      w.addEventListener("click", function(ev){ if(ev.target === w) w.classList.remove("open"); });
+      $("#v3PinCancel").addEventListener("click", function(){ w.classList.remove("open"); });
+      $("#v3PinInput").addEventListener("input", function(){
+        this.value = this.value.replace(/\D/g, "").slice(0, 6);
+        var er = $("#v3PinErr"); if(er) er.textContent = "";
+      });
+    }
+    var form = $("#v3PinForm"), inp = $("#v3PinInput"), err = $("#v3PinErr");
+    if(inp) inp.value = "";
+    if(err) err.textContent = "";
+    form.onsubmit = function(ev){
+      ev.preventDefault();
+      var code = (inp.value || "").trim();
+      if(code.length !== 6){ err.textContent = "Please enter a 6-digit PIN."; inp.focus(); return; }
+      sha256Hex(code).then(function(h){
+        if(h && h === pinHashCache){
+          state.pinUnlocked = true;
+          lastActivity = Date.now();
+          try{ sessionStorage.setItem("v3:pinUnlocked", "1"); }catch(e){}
+          w.classList.remove("open");
+          renderRail();
+          tick();
+          if(typeof onUnlocked === "function") onUnlocked();
+        } else {
+          err.textContent = "Incorrect PIN. Please try again.";
+          inp.value = "";
+          inp.focus();
+        }
+      });
+    };
+    w.classList.add("open");
+    setTimeout(function(){ if(inp) inp.focus(); }, 40);
+  }
+
+  function lockAdmin(){
+    state.pinUnlocked = false;
+    try{ sessionStorage.removeItem("v3:pinUnlocked"); }catch(e){}
+    if(state.page === "admin"){
+      restoreAll();
+      var a = $("#v3Admin"); if(a) a.innerHTML = "";
+      body.classList.remove("v3-admin");
+      setBodyMode("operator");
+      go2(store("page") || "overview", store("sub") || "");
+    } else {
+      body.classList.remove("v3-admin");
+      setBodyMode("operator");
+      renderRail();
+    }
+    tick();
   }
 
   function bindShell(){
     document.addEventListener("click", function(e){
       var go = e.target.closest && e.target.closest("[data-go]");
-      if(go){ e.preventDefault(); if(isAdmin() && !state.preview) goAdmin(go.getAttribute("data-go")); else go2(go.getAttribute("data-go")); return; }
+      if(go){
+        e.preventDefault();
+        var target = go.getAttribute("data-go");
+        if(target === "admin"){
+          if(state.pinUnlocked) goAdmin(store("adm") || state.admPage, store("admsub") || "");
+          else openPinModal(function(){ goAdmin(store("adm") || state.admPage, store("admsub") || ""); });
+        } else {
+          go2(target);
+        }
+        return;
+      }
+      var adm = e.target.closest && e.target.closest("[data-adm]");
+      if(adm){ e.preventDefault(); goAdmin(adm.getAttribute("data-adm")); return; }
       var sub = e.target.closest && e.target.closest("[data-sub]");
-      if(sub){ e.preventDefault(); if(isAdmin() && !state.preview) goAdmin(state.admPage, sub.getAttribute("data-sub")); else go2(state.page, sub.getAttribute("data-sub")); return; }
+      if(sub){ e.preventDefault(); if(state.page === "admin") goAdmin(state.admPage, sub.getAttribute("data-sub")); else go2(state.page, sub.getAttribute("data-sub")); return; }
       var act = e.target.closest && e.target.closest("[data-act]");
       if(act){
         var a = act.getAttribute("data-act");
-        if(a === "preview"){ state.preview = true; syncRole(); }
+        if(a === "lock-admin"){ lockAdmin(); }
         else if(a === "logout"){ call("logout"); }
         else if(a === "help"){ openHelp(); }
         else if(a === "go-advisor"){ go2("advisor"); }
@@ -274,7 +390,8 @@
         else if(k === "theme") { call("toggleTheme", body.classList.contains("light-theme")); try{ localStorage.setItem("v3-theme-chosen", "1"); }catch(_){} }
         else if(k === "install") { var ib = $("#installAppBtn"); if(ib) ib.click(); }
         else if(k === "pwd") call("showChangePasswordModal");
-        else if(k === "admin") call("handleAdminModeQuickMenuAction");
+        else if(k === "unlock-admin") openPinModal(function(){ goAdmin(store("adm") || state.admPage, store("admsub") || ""); });
+        else if(k === "lock-admin") lockAdmin();
         else if(k === "logout") call("logout");
         return;
       }
@@ -305,6 +422,12 @@
   function ensureTab(t){ if(t && activeTab() !== t) call("switchTab", t); }
 
   function go2(page, sub){
+    if(state.page === "admin"){
+      restoreAll();
+      var a = $("#v3Admin"); if(a) a.innerHTML = "";
+      body.classList.remove("v3-admin");
+      setBodyMode("operator");
+    }
     var p = findPage(OPS, page);
     state.page = p.id;
     state.sub = p.subs ? (sub && p.subs.some(function(s){ return s[0] === sub; }) ? sub : p.subs[0][0]) : "";
@@ -324,19 +447,25 @@
   }
 
   function goAdmin(page, sub){
+    if(!state.pinUnlocked){ openPinModal(function(){ goAdmin(page, sub); }); return; }
+    state.page = "admin";
     var p = findPage(ADM, page);
     state.admPage = p.id;
     state.admSub = p.subs ? (sub && p.subs.some(function(s){ return s[0] === sub; }) ? sub : p.subs[0][0]) : "";
     store("adm", state.admPage); store("admsub", state.admSub);
+    body.classList.add("v3-admin");
+    setBodyMode("admin");
+    body.setAttribute("data-v3-page", "admin");
     body.setAttribute("data-v3-adm", state.admPage);
     body.setAttribute("data-v3-admsub", state.admSub);
     var tab = p.tab || "";
     if(p.subs) p.subs.forEach(function(s){ if(s[0] === state.admSub) tab = s[2]; });
     if(tab) ensureTab(tab);
     if(p.rd) setTimeout(function(){ call("switchReformerDashTab", p.rd); }, 40);
-    renderHead(p, state.admSub);
+    renderHead(p, state.admSub, true);
     renderAdmin();
     renderRail();
+    syncActBar();
     window.scrollTo(0, 0);
   }
 
@@ -371,9 +500,20 @@
     }
   }
 
-  function renderHead(p, sub){
+  function renderHead(p, sub, isAdmView){
     var h = $("#v3Head"); if(!h) return;
     restoreLogBar();
+    if(isAdmView){
+      var admTabs = '<div class="v3-tabs" role="tablist">' + ADM.map(function(ap){
+        return '<button type="button" role="tab" class="' + (ap.id === p.id ? "on" : "") + '" data-adm="' + ap.id + '">' + esc(ap.label) + '</button>';
+      }).join("") + '</div>';
+      var subTabs = p.subs ? '<div class="v3-tabs v3-tabs-sub" role="tablist">' + p.subs.map(function(s){
+        return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>';
+      }).join("") + '</div>' : "";
+      h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>Admin Settings · ' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' +
+        '<button type="button" class="v3-btn" data-act="lock-admin">' + ico("lock") + ' Lock Admin</button></div>' + admTabs + subTabs;
+      return;
+    }
     var right = p.id === "log" ? '<div id="v3LogBar" class="v3-logbar"></div>' : "";
     h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
@@ -650,9 +790,17 @@
         '<label class="full">Instruction<textarea id="v3DirBody" rows="3" placeholder="Clear instruction for the control room"></textarea></label></div>' +
         '<div class="v3-row"><button type="button" class="v3-btn v3-p" id="v3DirPub">Publish to operators</button><button type="button" class="v3-btn" id="v3DirClr">Clear instruction</button><span class="v3-mu s" id="v3DirSt"></span></div>', true);
     } else if(p === "access"){
-      html = '<div class="v3-grid2">' + card("Password", "Shared operator password and the change-password OTP.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="showChangePasswordModal()">Change password</button></div>') +
+      html = '<div class="v3-grid2">' +
+        card("Admin PIN (6-digit)", "Change the 6-digit PIN that protects Admin Settings inside Console. Synced across all devices.",
+          '<div class="v3-form">' +
+            '<label>Current PIN<input id="v3PinCur" type="password" inputmode="numeric" maxlength="6" placeholder="6-digit PIN"></label>' +
+            '<label>New 6-digit PIN<input id="v3PinNew" type="password" inputmode="numeric" maxlength="6" placeholder="6 digits"></label>' +
+            '<label>Confirm new PIN<input id="v3PinCfg" type="password" inputmode="numeric" maxlength="6" placeholder="Repeat new PIN"></label>' +
+          '</div>' +
+          '<div class="v3-row"><button type="button" class="v3-btn v3-p" id="v3PinSaveBtn">Update Admin PIN</button><span class="v3-mu s" id="v3PinSaveSt"></span></div>') +
+        card("Password", "Console login password and change-password OTP.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="showChangePasswordModal()">Change password</button></div>') +
         card("Devices and alerts", "Signed-in plant devices, alarm sound and a test notification.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="openDeviceLoginModal()">Login devices</button><button type="button" class="v3-btn" onclick="toggleAlarmSound()">Toggle alarm sound</button><button type="button" class="v3-btn" onclick="sendTestNotification()">Send test alert</button></div>') +
-        card("Admin auto-lock", "The admin console signs out after " + IDLE_MIN + " minutes without activity.", '<div class="v3-mu" id="v3LockTxt"></div>') + '</div>';
+        card("Admin auto-lock", "Admin Settings automatically locks after " + IDLE_MIN + " minutes of inactivity (Console stays signed in).", '<div class="v3-mu" id="v3LockTxt"></div>') + '</div>';
     } else if(p === "look"){
       html = '<div class="v3-grid2">' + card("Theme", "Light is the default for everyone. Each person can switch in their own menu.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="toggleTheme(false)">Light</button><button type="button" class="v3-btn" onclick="toggleTheme(true)">Dark</button></div>') +
         card("Burner icon style", "Flame style used on the wall drawing.", '<div id="v3sIcon"></div>') + '</div>';
@@ -663,6 +811,31 @@
     if(p === "tube") mv("#tluDesign", "#v3sTube");
     if(p === "model"){ mv("#btnRebuildAuraLedgerV2", "#v3sRebuild"); mv("#auraModelDetailsWrap", "#v3sModel"); }
     if(p === "look") mv("#hm-icon-picker", "#v3sIcon");
+    if(p === "access"){
+      var pbtn = $("#v3PinSaveBtn");
+      if(pbtn) pbtn.onclick = function(){
+        var cur = ($("#v3PinCur").value || "").trim(), nw = ($("#v3PinNew").value || "").trim(), cf = ($("#v3PinCfg").value || "").trim(), st = $("#v3PinSaveSt");
+        if(!/^\d{6}$/.test(nw)){ st.textContent = "New PIN must be exactly 6 digits."; return; }
+        if(nw !== cf){ st.textContent = "New PIN and confirmation do not match."; return; }
+        st.textContent = "Verifying…";
+        sha256Hex(cur).then(function(ch){
+          if(ch !== pinHashCache){ st.textContent = "Current PIN is incorrect."; return; }
+          return sha256Hex(nw).then(function(nh){
+            st.textContent = "Saving…";
+            return fetch("/api/sb/rest/v1/app_settings?on_conflict=key", {
+              method:"POST", headers:{ "Content-Type":"application/json", "Prefer":"resolution=merge-duplicates" },
+              body: JSON.stringify([{ key:PIN_KEY, value:{ hash:nh }, updated_at:new Date().toISOString() }])
+            }).then(function(r){
+              if(!r.ok) throw new Error("HTTP " + r.status);
+              pinHashCache = nh;
+              try{ localStorage.setItem("v3:adminPinHash", nh); }catch(e){}
+              $("#v3PinCur").value = ""; $("#v3PinNew").value = ""; $("#v3PinCfg").value = "";
+              st.textContent = "Admin PIN updated and synced.";
+            });
+          });
+        }).catch(function(e){ st.textContent = "Could not save PIN: " + (e && e.message ? e.message : "error"); });
+      };
+    }
     if(p === "instr"){
       if(directive){ $("#v3DirTitle").value = directive.title || ""; $("#v3DirSev").value = directive.severity || "info"; $("#v3DirBody").value = directive.text || ""; }
       $("#v3DirPub").onclick = function(){ saveDirective(false); };
@@ -741,27 +914,32 @@
       live.setAttribute("data-s", /error|offline|stale|fail/i.test(cls + t) ? "bad" : /sync|check/i.test(cls + t) ? "busy" : "ok");
     }
     var u = $("#v3UserTxt");
-    if(u) u.textContent = isAdmin() ? "Admin " + (($("#operatorEmpId") || {}).textContent || "").replace(/^EMP-/, "") : (($("#operatorEmpId") || {}).textContent || "Operator");
+    if(u) u.textContent = state.pinUnlocked ? "Console · Admin 🔓" : "Console";
     syncAlarmCount();
     updateHeaderPulse();
     if(state.page === "log") syncActBar();
-    if(isAdmin()){
+    if(state.pinUnlocked){
       var rem = Math.max(0, Math.ceil((IDLE_MIN * 60000 - (Date.now() - lastActivity)) / 60000));
-      var lk = $("#v3Lock"); if(lk) lk.textContent = "Auto-lock in " + rem + " min";
-      var lt = $("#v3LockTxt"); if(lt) lt.textContent = "Signs out in " + rem + " min if idle.";
-      if(Date.now() - lastActivity > IDLE_MIN * 60000){ lastActivity = Date.now(); call("logout"); }
+      var lk = $("#v3Lock"); if(lk) lk.textContent = "Admin auto-lock in " + rem + " min";
+      var lt = $("#v3LockTxt"); if(lt) lt.textContent = "Locks Admin Settings in " + rem + " min if idle.";
+      if(Date.now() - lastActivity > IDLE_MIN * 60000){ lastActivity = Date.now(); lockAdmin(); }
     }
   }
 
   /* ---------- role ---------- */
   function syncRole(){
-    var adm = isAdmin();
-    var consoleOn = adm && !state.preview;
-    body.classList.toggle("v3-admin", consoleOn);
-    body.classList.toggle("v3-preview", adm && state.preview);
-    renderRail();
-    if(consoleOn){ goAdmin(store("adm") || state.admPage, store("admsub") || ""); }
-    else { restoreAll(); var a = $("#v3Admin"); if(a) a.innerHTML = ""; go2(store("page") || "overview", store("sub") || ""); }
+    if(state.page === "admin" && state.pinUnlocked){
+      body.classList.add("v3-admin");
+      setBodyMode("admin");
+      goAdmin(store("adm") || state.admPage, store("admsub") || "");
+    } else {
+      restoreAll();
+      var a = $("#v3Admin"); if(a) a.innerHTML = "";
+      body.classList.remove("v3-admin");
+      body.classList.remove("v3-preview");
+      setBodyMode("operator");
+      go2(store("page") || "overview", store("sub") || "");
+    }
   }
 
   function tidyText(){
@@ -792,7 +970,7 @@
     if(window.__v3EditWrapped || typeof window.editTempEntry !== "function") return;
     window.__v3EditWrapped = true;
     var orig = window.editTempEntry;
-    window.editTempEntry = function(){ var r = orig.apply(this, arguments); if(body.classList.contains("v3") && (!isAdmin() || state.preview)) go2("log", "tst"); state.tstDirty = true; return r; };
+    window.editTempEntry = function(){ var r = orig.apply(this, arguments); if(body.classList.contains("v3") && state.page !== "admin") go2("log", "tst"); state.tstDirty = true; return r; };
   }
 
   function loggedIn(){
@@ -816,19 +994,24 @@
     apply();
     if(mq.addEventListener) mq.addEventListener("change", apply);
     fetchDirective();
+    fetchPinHash();
     setInterval(tick, 3000); tick();
     setInterval(function(){ var c = $("#v3Clk"); if(c && body.classList.contains("v3")) c.textContent = istClockStr(); }, 1000);
     var wasOn = body.classList.contains("v3");
     setInterval(function(){ var want = mq.matches && loggedIn(); if(want !== body.classList.contains("v3")) apply(); }, 1000);
-    setInterval(function(){ if(body.classList.contains("v3") && state.page === "overview" && (!isAdmin() || state.preview)) renderOverview(); }, 30000);
-    setInterval(function(){ if(body.classList.contains("v3") && isAdmin() && !state.preview && state.admPage === "dcs"){ var t = $("#v3Admin .v3-card .v3-t"); if(t) t.outerHTML = tagsTable(); } }, 30000);
+    setInterval(function(){ if(body.classList.contains("v3") && state.page === "overview") renderOverview(); }, 30000);
+    setInterval(function(){ if(body.classList.contains("v3") && state.page === "admin" && state.admPage === "dcs"){ var t = $("#v3Admin .v3-card .v3-t"); if(t) t.outerHTML = tagsTable(); } }, 30000);
     var lastMode = body.getAttribute("data-user-mode");
     new MutationObserver(function(){
+      if(internalModeSet) return;
       var m = body.getAttribute("data-user-mode");
-      if(m !== lastMode){ lastMode = m; state.preview = false; if(body.classList.contains("v3")) syncRole(); }
+      if(m !== lastMode){
+        lastMode = m;
+        if(body.classList.contains("v3") && state.page !== "admin" && m === "admin") setBodyMode("operator");
+      }
     }).observe(body, { attributes:true, attributeFilter:["data-user-mode"] });
     [1500, 3500, 6500].forEach(function(ms){
-      setTimeout(function(){ if(body.classList.contains("v3")){ tidyText(); if(state.page === "overview" && (!isAdmin() || state.preview)) renderOverview(); } }, ms);
+      setTimeout(function(){ if(body.classList.contains("v3")){ tidyText(); if(state.page === "overview") renderOverview(); } }, ms);
     });
     return logged;
   }
