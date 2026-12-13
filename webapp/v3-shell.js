@@ -249,13 +249,6 @@
         return '<button type="button" class="v3-ri' + (state.page === p.id ? " on" : "") + '" data-go="' + p.id + '">' + ico(p.id) + '<span>' + esc(p.label) + '</span>' +
           (p.id === "alarms" ? '<span class="v3-badge" id="v3RailAl">0</span>' : "") + '</button>';
       }).join("") +
-      '<div class="v3-rail-sep"></div>' +
-      '<div class="v3-rl">Administration</div>' +
-      '<button type="button" class="v3-ri' + (state.page === "admin" ? " on" : "") + '" data-go="admin">' +
-        ico(unlocked ? "unlock" : "lock") +
-        '<span>Admin Settings</span>' +
-        '<span class="v3-adm-lock-pill' + (unlocked ? " on" : "") + '">' + (unlocked ? "Open" : "PIN") + '</span>' +
-      '</button>' +
       '<div class="v3-rfoot">' +
         (unlocked ? '<button type="button" class="v3-ri" data-act="lock-admin">' + ico("lock") + '<span>Lock Admin</span></button><div class="v3-lock" id="v3Lock"></div>' : "") +
         '<button type="button" class="v3-ri" data-act="help">' + ico("help") + '<span>Help & limits</span></button>' +
@@ -269,13 +262,14 @@
     var empTxt = (($("#operatorEmpId") || {}).textContent || (($("#operatorDisplay") || {}).textContent || "")).trim();
     var items = [];
     items.push('<div class="v3-mh">Console' + (empTxt ? " · " + esc(empTxt) : "") + '<br><span id="v3MenuSync">' + esc(($("#syncHealthChip") || {}).textContent || "") + '</span></div>');
+    items.push(state.pinUnlocked ? ['open-admin', "Admin Settings (Unlocked)"] : ['unlock-admin', "Admin Settings (PIN)"]);
+    if(state.pinUnlocked) items.push(['lock-admin', "Lock Admin"]);
     items.push(['notif', ($("#notifyToggleBtn") || {}).textContent || "Notifications"]);
     items.push(['sound', ($("#alarmSoundToggleBtn") || {}).textContent || "Alarm sound"]);
     items.push(['brief', "Print shift brief"]);
     items.push(['theme', light ? "Switch to dark theme" : "Switch to light theme"]);
     if($("#installAppBtn") && $("#installAppBtn").offsetParent !== null) items.push(['install', "Install app"]);
     items.push(['pwd', "Change password"]);
-    items.push(state.pinUnlocked ? ['lock-admin', "Lock Admin"] : ['unlock-admin', "Unlock Admin (PIN)"]);
     items.push(['logout', "Sign out"]);
     m.innerHTML = items.map(function(it){ return typeof it === "string" ? it : '<button type="button" data-m="' + it[0] + '">' + esc(String(it[1]).replace(/^[^\w]+/, "").trim()) + '</button>'; }).join("");
   }
@@ -390,6 +384,7 @@
         else if(k === "theme") { call("toggleTheme", body.classList.contains("light-theme")); try{ localStorage.setItem("v3-theme-chosen", "1"); }catch(_){} }
         else if(k === "install") { var ib = $("#installAppBtn"); if(ib) ib.click(); }
         else if(k === "pwd") call("showChangePasswordModal");
+        else if(k === "open-admin") goAdmin(store("adm") || state.admPage, store("admsub") || "");
         else if(k === "unlock-admin") openPinModal(function(){ goAdmin(store("adm") || state.admPage, store("admsub") || ""); });
         else if(k === "lock-admin") lockAdmin();
         else if(k === "logout") call("logout");
