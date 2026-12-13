@@ -3308,7 +3308,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     if(st.dcs && Date.now() - st.dcsAt < 15 * 60000 && (!st.dcsFrom || st.dcsFrom <= wantedFrom)) return Promise.resolve(st.dcs);
     var url = (typeof getTdPlantSupabaseUrl === "function" ? getTdPlantSupabaseUrl() : "https://lawrglgxkrfibajixfkp.supabase.co").replace(/\/+$/, "");
     var key = typeof getTdPlantSupabaseKey === "function" ? getTdPlantSupabaseKey() : "";
-    var tags = [].concat(TAGS.cotAB, TAGS.cotCD, [TAGS.ch4, TAGS.o2, TAGS.o2Lab, TAGS.flue, TAGS.feed, TAGS.psa1, TAGS.procSteam, TAGS.offgas, TAGS.bed, TAGS.tipOg, TAGS.tipNg, TAGS.tipNap, TAGS.fuelNap, TAGS.fuelNg]);
+    var tags = [].concat(TAGS.cotAB, TAGS.cotCD, [TAGS.ch4, TAGS.o2, TAGS.o2Lab, TAGS.flue, TAGS.feed, TAGS.psa1, TAGS.procSteam, TAGS.combAirFlow, TAGS.combAirTemp, TAGS.stackTemp, TAGS.offgas, TAGS.bed, TAGS.tipOg, TAGS.tipNg, TAGS.tipNap, TAGS.fuelNap, TAGS.fuelNg]);
     return fetch(url + "/rest/v1/rpc/tube_life_hourly", { method:"POST", headers:{ "apikey":key, "Authorization":"Bearer " + key, "Content-Type":"application/json" },
       body:JSON.stringify({ p_tags:tags, p_from:wantedFrom }) })
       .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -3406,6 +3406,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     var kPsa1 = kpi(by, "psa1", surveyMs, nextMs, isHist), kOg = kpi(by, "offgas", surveyMs, nextMs, isHist);
     var kNap = kpi(by, "fuelNap", surveyMs, nextMs, isHist), kNg = kpi(by, "fuelNg", surveyMs, nextMs, isHist);
     var kO2 = kpi(by, "o2", surveyMs, nextMs, isHist), kPs = kpi(by, "procSteam", surveyMs, nextMs, isHist);
+    var kAir = kpi(by, "combAirFlow", surveyMs, nextMs, isHist), kAirT = kpi(by, "combAirTemp", surveyMs, nextMs, isHist), kStk = kpi(by, "stackTemp", surveyMs, nextMs, isHist);
     if(!kAB && !kCD && !kFeed && !kNap && !kNg && !kPsa1) return null;
     var eO2 = currentProfile && currentProfile.process ? num(currentProfile.process.excessO2) : NaN;
     var hasEntryO2 = isFinite(eO2) && eO2 > 0 && eO2 < 21;
@@ -3421,7 +3422,10 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       ngFlow: kNg ? kNg.cur : NaN,
       excessO2Lab: hasEntryO2 ? eO2 : NaN,
       excessO2: hasEntryO2 ? eO2 : (kO2 ? kO2.cur : NaN),
-      procSteam: kPs ? kPs.cur : NaN
+      procSteam: kPs ? kPs.cur : NaN,
+      combAirFlow: kAir ? kAir.cur : NaN,
+      combAirTemp: kAirT ? kAirT.cur : NaN,
+      stackTemp: kStk ? kStk.cur : NaN
     };
     return window.__reformerCalcAtSource(src);
   }
@@ -5848,7 +5852,7 @@ body.light-theme .btab-alarm-count{
 </style>
 <script src="./js/energy-balance.js?v=169"></script>
 <script src="./js/jobs-engine.js?v=162"></script>
-<script src="./mobile-v2.js?v=169"></script>
+<script src="./mobile-v2.js?v=170"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
