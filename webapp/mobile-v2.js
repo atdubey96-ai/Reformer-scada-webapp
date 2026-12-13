@@ -2438,18 +2438,19 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v154";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v156";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
   function liveIssueStart(){ var p = loadP(); var d = String(p.goLiveDate || "2026-09-05").slice(0, 10); return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "2026-09-05") + "T00:00"; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
-  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
+  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var sf = document.getElementById("auraSwingFuel"); if(sf) sf.value = p.swingFuel || "naphtha"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
   function state(){ var p = loadP(), miss = [];
     if(!isFinite(pos(p.retube))) miss.push("retube cost"); if(!isFinite(pos(p.tipNg)) || !isFinite(pos(p.tipNap))) miss.push("tip pressure limits");
     var el = document.getElementById("auraPriceState"); if(el) el.textContent = miss.length ? "· enter " + miss.join(", ") : ""; }
   window.auraSavePrices = function(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el){ if(isFinite(pos(el.value))) p[k] = Number(el.value); else if(el.value === "") delete p[k]; } });
     var om = document.getElementById("auraO2Mode"); if(om) p.o2Mode = om.value || "auto";
+    var sf = document.getElementById("auraSwingFuel"); if(sf) p.swingFuel = sf.value || "naphtha";
     var gl = document.getElementById("auraGoLiveDate"); if(gl && /^\d{4}-\d{2}-\d{2}$/.test(gl.value)) p.goLiveDate = gl.value;
     try{ localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} state(); window.triggerAuraOptimizer(); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
@@ -2524,18 +2525,23 @@
          AND minus net lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
       var FEED_DES = 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
       var SLIP_MAX = pos(p.slipMax) > 0.5 ? Number(p.slipMax) : SLIP_DES;
+      var feedMode = (typeof window.getActiveReformerHguMode === "function" ? String(window.getActiveReformerHguMode() || "naphtha").toLowerCase() : "naphtha");
+      var feedPriceMt = feedMode === "ng" ? pos(p.ng) : pos(p.nap);
+      var swingFuel = String(p.swingFuel || "naphtha").toLowerCase();
       var PSA_REC = (m && m.psaH2Recovery > 0.5) ? m.psaH2Recovery : 0.89;
       var ETA_ECON = 0.88; /* Fixed 88% overall thermal efficiency (radiant + convection steam recovery) */
       var feedNow = kp.feed && kp.feed.cur > 1000 ? kp.feed.cur : NaN, slip0 = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip);
       var procMassKgh = (m && isFinite(m.procSteam) && m.procSteam > 0 && isFinite(feedNow)) ? (feedNow + m.procSteam) : (feedNow * 4);
-      var shareNg = live && (m.ngHeat + m.napHeat) > 0 ? m.ngHeat / (m.ngHeat + m.napHeat) : 0.5;
-      var rsPerGcal = live ? ((shareNg * pos(p.ng) / 1000 * m.ngDensity / m.ngNCV) + ((1 - shareNg) * pos(p.nap) / 1000 / m.naphthaNCV)) * 1e6 : NaN; /* ₹ per Gcal fired */
+      var shareNg = swingFuel === "ng" ? 1 : swingFuel === "naphtha" ? 0 : (live && (m.ngHeat + m.napHeat) > 0 ? m.ngHeat / (m.ngHeat + m.napHeat) : 0.5);
+      var ngGcalRs = (m && m.ngNCV > 0 && m.ngDensity > 0) ? (pos(p.ng) / 1000 * m.ngDensity / m.ngNCV * 1e6) : (pos(p.ng) / 1000 * 0.75 / 9077 * 1e6);
+      var napGcalRs = (m && m.naphthaNCV > 0) ? (pos(p.nap) / 1000 / m.naphthaNCV * 1e6) : (pos(p.nap) / 1000 / 10500 * 1e6);
+      var rsPerGcal = (shareNg * ngGcalRs) + ((1 - shareNg) * napGcalRs); /* ₹ per Gcal on selected swing fuel */
       var mixF = function(a, b){ return (Math.exp(-K * a) + Math.exp(-K * b)) / 2; };
       function econ(dA, dC){ /* ₹/h net plant-wide effect of a COT change, at the same product H2 make */
         var o = { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN };
         if(!(slip0 > 0) || !isFinite(feedNow) || !isFinite(cot.AB) || !isFinite(cot.CD)) return o;
         var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC) / mixF(cot.AB, cot.CD); o.dSlip = s1 - slip0;
-        var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * pos(p.nap) / 1000;
+        var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * feedPriceMt / 1000;
         var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), dCH4Kmol = dCH4Nm3 / 22.414;
         var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_ECON;
         /* Lost PSA off-gas NCV: CH4 converted (8570 kcal/Nm3) minus unrecovered H2 (4*(1-PSA_REC)*2580 kcal/Nm3) must be replaced by paid fuel */
@@ -2637,7 +2643,7 @@
         var cpStk = (m.cpFlueStack > 0.15) ? m.cpFlueStack : 0.247;
         saved = isFinite(eff0) ? stoichAirKg * (eaC - eaT) * cpStk * (m.stackTemp - 25) / 1e6 / eff0 : 0; }
       var trim = !noDcs && live ? (m.ngHeat + m.napHeat) : 0, pNg = pos(p.ng) / 1000 * (m && m.ngDensity), pNap = pos(p.nap) / 1000, hrs = pos(p.hours) || 8000, rsFuel = NaN;
-      if(trim > 0 && isFinite(pNg) && isFinite(pNap)) rsFuel = saved * (m.ngHeat / trim) * 1e6 / m.ngNCV * pNg + saved * (m.napHeat / trim) * 1e6 / m.naphthaNCV * pNap; /* ₹/h, PSA off-gas always burned */
+      if(saved > 0 && isFinite(rsPerGcal)) rsFuel = saved * rsPerGcal; /* ₹/h on selected swing fuel (PSA off-gas always burned) */
       var ec = noDcs ? { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN } : econ(dc.AB, dc.CD); /* conservation-strict: burner redistribution keeps total fired duty constant; feed & fuel economics follow fuel-controller setpoint change (dc) */
       var safetyForced = !!(why.AB === "TST" || why.CD === "TST");
       /* Safety-forced TST > 970 °C derating is Tube Protection, never booked as an economic cash profit */
@@ -2756,6 +2762,8 @@
         v: 2,
         model: MODEL_VER,
         limit: LIM,
+        swingFuel: swingFuel,
+        feedMode: feedMode,
         rsCash: rsCash,
         parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
         lifeValue: lifeValueShift,

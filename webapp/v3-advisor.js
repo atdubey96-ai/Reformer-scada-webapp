@@ -218,8 +218,37 @@
       });
     });
 
-    /* Helper: resolve exact FIC-6311 NG fuel flow (Nm3/h) for a survey entry */
-    function ngFlowAt(entry, isLive){
+    /* Helper: active Swing Fuel mode ("naphtha" default = FI-6301 kg/h, "ng" = FIC-6311 Nm3/h, "mixed") */
+    function getSwingFuel(){
+      if(v2 && v2.swingFuel) return String(v2.swingFuel).toLowerCase();
+      try{ var p = JSON.parse(localStorage.getItem("auraPricesV1") || "null"); if(p && p.swingFuel) return String(p.swingFuel).toLowerCase(); }catch(e){}
+      return "naphtha";
+    }
+    var swingFuel = getSwingFuel();
+    var isNapSwing = swingFuel === "naphtha";
+    var swingTag = isNapSwing ? "Fuel FI-6301 (Naphtha)" : (swingFuel === "ng" ? "Fuel FIC-6311 (NG)" : "Fuel FIC-6311 / FI-6301");
+    var swingUnit = isNapSwing ? "kg/h" : "Nm³/h";
+
+    /* Helper: resolve exact live/historical swing fuel flow (Naphtha FI-6301-500 kg/h OR NG FIC-6311 Nm3/h) */
+    function swingFlowAt(entry, isLive){
+      if(isNapSwing){
+        if(entry && isNum(entry.naphthaFuel) && Number(entry.naphthaFuel) > 100) return Number(entry.naphthaFuel);
+        try{
+          var byN = typeof window.__foDcs === "function" ? window.__foDcs() : null;
+          if(byN && byN.fuelNap && entry && entry.dt){
+            var t0n = Date.parse(String(entry.dt).replace(" ", "T") + "+05:30"), bdn = 4 * 3600000, bvn = NaN;
+            Object.keys(byN.fuelNap).forEach(function(k){ var d = Math.abs(Number(k) - t0n), v = Number(byN.fuelNap[k]) - 500; if(isFinite(v) && v > 100 && d < bdn){ bdn = d; bvn = v; } });
+            if(isFinite(bvn)) return bvn;
+          }
+        }catch(e){}
+        if(isLive){
+          var shn = D.fo && D.fo.surveyHeat;
+          if(shn && isNum(shn.naphthaMassKgh) && Number(shn.naphthaMassKgh) > 100) return Number(shn.naphthaMassKgh);
+          var rdn = window.__reformerDashState;
+          if(rdn && rdn.metrics && isNum(rdn.metrics.naphthaMassKgh) && Number(rdn.metrics.naphthaMassKgh) > 100) return Number(rdn.metrics.naphthaMassKgh);
+        }
+        return NaN;
+      }
       if(entry && isNum(entry.naphthaTipP) && Number(entry.naphthaTipP) > 50) return Number(entry.naphthaTipP);
       try{
         var by = typeof window.__foDcs === "function" ? window.__foDcs() : null;
@@ -244,7 +273,7 @@
       return NaN;
     }
 
-    /* COT / Fuel step or Hold card (absolute Nm3/h, no % shown) */
+    /* COT / Fuel step or Hold card (uses active Swing Fuel valve & absolute kg/h or Nm3/h, no % shown) */
     var cot = v2.cot || {};
     var dcAB = isNum(cot.a1) && isNum(cot.a0) ? cot.a1 - cot.a0 : 0;
     var dcCD = isNum(cot.c1) && isNum(cot.c0) ? cot.c1 - cot.c0 : 0;
@@ -253,21 +282,21 @@
       var fuelRs = isNum(v2.parts && v2.parts.fuel) ? v2.parts.fuel : 0;
       var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
       var pctNum = mFic ? parseFloat(mFic[1].replace("−", "-")) : NaN;
-      var ngNow = ngFlowAt(D.curEntry, !D.lr.isHist);
-      var ngDelta = (isFinite(ngNow) && isFinite(pctNum)) ? Math.round(ngNow * pctNum / 100) : NaN;
-      var ngTgt = (isFinite(ngNow) && isFinite(ngDelta)) ? Math.round(ngNow + ngDelta) : NaN;
-      var ficPart = isFinite(ngTgt)
-        ? ("Fuel FIC-6311: " + f(ngNow, 0) + " → " + f(ngTgt, 0) + " Nm³/h (" + (ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h)")
-        : "Adjust Fuel FIC-6311";
+      var flNow = swingFlowAt(D.curEntry, !D.lr.isHist);
+      var flDelta = (isFinite(flNow) && isFinite(pctNum)) ? Math.round(flNow * pctNum / 100) : NaN;
+      var flTgt = (isFinite(flNow) && isFinite(flDelta)) ? Math.round(flNow + flDelta) : NaN;
+      var ficPart = isFinite(flTgt)
+        ? (swingTag + ": " + f(flNow, 0) + " → " + f(flTgt, 0) + " " + swingUnit + " (" + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + ")")
+        : ("Adjust " + swingTag);
       var shortFuel = ficPart
         + (isNum(cot.a1) && isNum(cot.c1) ? (" · Target COT AB " + f(cot.a1, 0) + " / CD " + f(cot.c1, 0) + " °C") : "");
-      var whyAbs = isFinite(ngTgt)
-        ? ("Move Fuel FIC-6311 from " + f(ngNow, 0) + " to " + f(ngTgt, 0) + " Nm³/h (" + (ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h) to balance burner cuts and hold COT target AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.")
+      var whyAbs = isFinite(flTgt)
+        ? ("Move " + swingTag + " from " + f(flNow, 0) + " to " + f(flTgt, 0) + " " + swingUnit + " (" + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + ") to balance burner cuts and hold COT target AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.")
         : askTxt.replace(/[+\-−]?\d+(?:\.\d+)?%/g, function(){ return "step"; });
       list.push({
         id: "cot-fuel", n: num++, hold: false,
         title: shortFuel,
-        eff: isFinite(ngDelta) ? ((ngDelta >= 0 ? "+" : "−") + f(Math.abs(ngDelta), 0) + " Nm³/h") : (fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C")),
+        eff: isFinite(flDelta) ? ((flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit) : (fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C")),
         effSub: fuelRs !== 0 ? (rsFmt(fuelRs) + "/h · Fuel & COT") : "Fuel & COT",
         code: Math.abs(dcAB) < 1 && moves.length ? "HEAT-KEEP" : "ECON",
         side: ["FUEL-ONE"],
@@ -334,20 +363,25 @@
     var bedA = isNum(nxt.preRefMin) ? Number(nxt.preRefMin) : NaN;
     var flue0 = isNum(cur.flueGas) ? Number(cur.flueGas) : NaN;
     var flueA = isNum(nxt.flueGas) ? Number(nxt.flueGas) : NaN;
+    var swFuel2 = (v2 && v2.swingFuel) || (function(){ try{ var p = JSON.parse(localStorage.getItem("auraPricesV1") || "null"); return (p && p.swingFuel) || "naphtha"; }catch(e){ return "naphtha"; } })();
+    var isNapSw2 = String(swFuel2).toLowerCase() === "naphtha";
+    var swTag2 = isNapSw2 ? "Fuel FI-6301 (Naphtha)" : "Fuel FIC-6311 (NG)";
+    var swUnit2 = isNapSw2 ? "kg/h" : "Nm³/h";
     var mFic2 = String(v2.askText || "").match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
     var pct2 = mFic2 ? parseFloat(mFic2[1].replace("−", "-")) : NaN;
-    var ngCur = isNum(cur.naphthaTipP) && Number(cur.naphthaTipP) > 50 ? Number(cur.naphthaTipP) : NaN;
-    if(!isFinite(ngCur)){
+    var flCur2 = isNapSw2 ? (isNum(cur.naphthaFuel) && Number(cur.naphthaFuel) > 100 ? Number(cur.naphthaFuel) : NaN) : (isNum(cur.naphthaTipP) && Number(cur.naphthaTipP) > 50 ? Number(cur.naphthaTipP) : NaN);
+    if(!isFinite(flCur2)){
       try{
         var by2 = typeof window.__foDcs === "function" ? window.__foDcs() : null;
-        if(by2 && by2.fuelNg && cur && cur.dt){
+        var map2 = by2 && (isNapSw2 ? by2.fuelNap : by2.fuelNg);
+        if(map2 && cur && cur.dt){
           var t0b = Date.parse(String(cur.dt).replace(" ", "T") + "+05:30"), bd2 = 4 * 3600000;
-          Object.keys(by2.fuelNg).forEach(function(k){ var d = Math.abs(Number(k) - t0b), v = Number(by2.fuelNg[k]); if(isFinite(v) && v > 50 && d < bd2){ bd2 = d; ngCur = v; } });
+          Object.keys(map2).forEach(function(k){ var d = Math.abs(Number(k) - t0b), v = Number(map2[k]) - (isNapSw2 ? 500 : 0); if(isFinite(v) && v > 50 && d < bd2){ bd2 = d; flCur2 = v; } });
         }
       }catch(e){}
     }
-    var ngNxt = isNum(nxt.naphthaTipP) && Number(nxt.naphthaTipP) > 50 ? Number(nxt.naphthaTipP) : NaN;
-    var ngPln = (isFinite(ngCur) && isFinite(pct2)) ? Math.round(ngCur * (1 + pct2 / 100)) : ngCur;
+    var flNxt2 = isNapSw2 ? (isNum(nxt.naphthaFuel) && Number(nxt.naphthaFuel) > 100 ? Number(nxt.naphthaFuel) : NaN) : (isNum(nxt.naphthaTipP) && Number(nxt.naphthaTipP) > 50 ? Number(nxt.naphthaTipP) : NaN);
+    var flPln2 = (isFinite(flCur2) && isFinite(pct2)) ? Math.round(flCur2 * (1 + pct2 / 100)) : flCur2;
     var feedG = g["feed naphtha (same h₂)"] || {};
     var fuelG = g["fuel fired"] || {};
     var effG = g["energy efficiency"] || {};
@@ -444,13 +478,13 @@
         room: isNum(flue0) ? (f(1110 - flue0, 0) + " °C to 1110") : "—"
       },
       {
-        val: "Fuel FIC-6311 (NG)",
-        now: isFinite(ngCur) ? f(ngCur, 0) + " Nm³/h" : (fuelG.now || "—"),
-        pred: isFinite(ngPln) ? f(ngPln, 0) + " Nm³/h" : (fuelG.after || "—"),
-        act: isFinite(ngNxt) ? f(ngNxt, 0) + " Nm³/h" : "—",
-        movedBy: (isFinite(ngCur) && isFinite(ngPln) && ngPln !== Math.round(ngCur)) ? ((ngPln > ngCur ? "+" : "−") + f(Math.abs(ngPln - Math.round(ngCur)), 0) + " Nm³/h") : "Make-up",
+        val: swTag2,
+        now: isFinite(flCur2) ? f(flCur2, 0) + " " + swUnit2 : (fuelG.now || "—"),
+        pred: isFinite(flPln2) ? f(flPln2, 0) + " " + swUnit2 : (fuelG.after || "—"),
+        act: isFinite(flNxt2) ? f(flNxt2, 0) + " " + swUnit2 : "—",
+        movedBy: (isFinite(flCur2) && isFinite(flPln2) && flPln2 !== Math.round(flCur2)) ? ((flPln2 > flCur2 ? "+" : "−") + f(Math.abs(flPln2 - Math.round(flCur2)), 0) + " " + swUnit2) : "Make-up",
         code: "HEAT-KEEP",
-        why: "Combines burner-cut heat make-up and COT target shift in absolute Nm³/h on FIC-6311.",
+        why: "Combines burner-cut heat make-up and COT target shift in absolute " + swUnit2 + " on " + swTag2 + ".",
         room: fuelG.rs || "—"
       },
       {
@@ -533,9 +567,10 @@
       return '<div class="v3a-bpanel v3a-bp-' + cat + '"><div class="v3a-bph"><b>' + title + '</b><span>' + rows.length + '</span></div>' + body + '</div>';
     }
 
+    var swLblEmpty = (v2 && v2.swingFuel === "ng") ? "Fuel FIC-6311 (NG)" : "Fuel FI-6301 (Naphtha)";
     var burnerGridHtml = '<div class="v3a-bgrid">' +
       burnerPanel("cut", "▼ CUT · Hot Tubes (NG / Fuel Swap)", cutActs, "No hot-tube burner cuts needed this shift.") +
-      burnerPanel("take", "▲ TAKE · Cool Tubes (Balance Duty)", takeActs, cutActs.length ? "All cool-zone burners at 100% — heat balanced via Fuel FIC-6311 below." : "No cool-tube burner increases needed this shift.") +
+      burnerPanel("take", "▲ TAKE · Cool Tubes (Balance Duty)", takeActs, cutActs.length ? ("All cool-zone burners at 100% — heat balanced via " + swLblEmpty + " below.") : "No cool-tube burner increases needed this shift.") +
     '</div>';
 
     var pNum = 1;
@@ -812,11 +847,12 @@
       ? ("Hold air damper — O₂ analyzer faulty (" + f(o2.from, 1) + "%)")
       : (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15 ? ("Trim air slowly: O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "%") : "No combustion air change needed");
 
+    var swLblSimp = (v2 && v2.swingFuel === "ng") ? "DCS FIC-6311 (NG)" : "DCS FI-6301 (Naphtha)";
     var actionsHtml = '<div class="v3s-sec">' +
       '<div class="v3s-sh">What the Operator Should Do This Shift <span>(PSA Off-gas is never pinched)</span></div>' +
       '<div class="v3s-cols">' +
         simpleCol("cut", "▼ CUT NG · Hot Tubes", cutActs, "No hot-tube burner cuts needed this shift.") +
-        simpleCol("take", "▲ LIGHT / ADD NG · Cool Tubes", takeActs, cutActs.length ? "Cool burners already at 100% — heat is balanced on DCS FIC-6311 below." : "No cool-tube burner increases needed.") +
+        simpleCol("take", "▲ LIGHT / ADD NG · Cool Tubes", takeActs, cutActs.length ? ("Cool burners already at 100% — heat is balanced on " + swLblSimp + " below.") : "No cool-tube burner increases needed.") +
       '</div>' +
       '<div class="v3s-dcs">' +
         '<div><b>DCS Fuel &amp; COT:</b> ' + esc(dcsFuelTxt) + '</div>' +
