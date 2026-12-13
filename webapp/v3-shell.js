@@ -975,12 +975,13 @@
   function apply(){
     var on = mq.matches && loggedIn();
     body.classList.toggle("v3", on);
-    if(!on){ restoreAll(); return; }
+    if(!on){ restoreAll(); document.documentElement.classList.remove("v3-booting","v3-boot-dark"); return; }
     buildShell();
     if(!localStorage.getItem("v3-theme-chosen") && !body.classList.contains("light-theme")) call("toggleTheme", false);
     tidyText();
     wrapEdit();
     syncRole();
+    document.documentElement.classList.remove("v3-booting","v3-boot-dark");
   }
 
   function boot(){
@@ -1014,6 +1015,6 @@
   window.v3Go = function(p, s){ go2(p, s); };
   window.v3GoAdmin = function(p, s){ goAdmin(p, s); };
 
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", function(){ setTimeout(boot, 50); });
-  else setTimeout(boot, 50);
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

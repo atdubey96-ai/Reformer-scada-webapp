@@ -15597,6 +15597,23 @@ body.light-theme #tab-jobsreformer .jobsdash-edit-btn{
 }
 </style>
 <link rel="stylesheet" href="./v3-shell.css?v=158">
+<style>
+html.v3-booting,html.v3-booting body{background:#F8FAFC !important;overflow:hidden !important}
+html.v3-booting.v3-boot-dark,html.v3-booting.v3-boot-dark body{background:#0B1120 !important}
+html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 !important}
+</style>
+<script>
+(function(){
+  try{
+    if(window.innerWidth >= 901 && !/[?&]ui=classic\b/.test(location.search)){
+      var h = document.documentElement;
+      h.classList.add("v3-booting");
+      if(localStorage.getItem("v3-theme-chosen") && localStorage.getItem("scadaTheme") === "dark") h.classList.add("v3-boot-dark");
+      setTimeout(function(){ h.classList.remove("v3-booting","v3-boot-dark"); }, 2500);
+    }
+  }catch(e){}
+})();
+</script>
 </head>
 <body data-user-mode="operator" data-v3-shell="1">
 
@@ -48775,7 +48792,7 @@ window.saveReformerDashFuelBasis = saveReformerDashFuelBasis;
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=159" defer></script>
+<script src="./v3-shell.js?v=160" defer></script>
 <script src="./v3-tubelife.js?v=152" defer></script>
 <script src="./v3-advisor.js?v=156" defer></script>
 </body>
