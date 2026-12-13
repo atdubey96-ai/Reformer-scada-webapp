@@ -923,6 +923,7 @@
   }
 
   function render(){
+    if(window.__auraLedgerMode) return;
     var w = $("#auraReformerWidget"); if(!w) return;
     var root = $("#v3AdvRoot");
     if(!root){
