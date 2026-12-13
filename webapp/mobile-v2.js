@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v156";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v170";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2626,16 +2626,16 @@
         o2Untrusted = true; o2Reason = "Flue O₂ analyzer marked faulty / bypassed in Admin.";
       } else if(o2Mode === "auto" && isFinite(o2)){
         if(o2 > 7.5 || o2 < 1.0){
-          if(!isHist && m && m.o2SoftValid){
+          if(m && m.o2SoftValid){
             o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
-            notes.push("Flue O₂ analyzer (" + f(o2Check.val, 1) + "%) bypassed — using live FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
+            notes.push("Flue O₂ analyzer (" + f(o2Check.val, 1) + "%) bypassed — using FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
           } else {
             o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
           }
         } else if(o2Check.frozen){
-          if(!isHist && m && m.o2SoftValid){
+          if(m && m.o2SoftValid){
             o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
-            notes.push("Flue O₂ analyzer flatlined — using live FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
+            notes.push("Flue O₂ analyzer flatlined — using FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
           } else {
             o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
           }
