@@ -965,13 +965,48 @@
     var psa1NCV = calcMixNCV(reformerDashState.composition.psa1);
     var psa2NCV = calcMixNCV(reformerDashState.composition.psa2);
     var ngNCV = calcMixNCV(reformerDashState.composition.ng);
-    var totalOffGas = nz(pv.psa1Flow) + nz(pv.psa2Flow);
+    var psa2Unit = "nm3";
+    try{
+      var _ap = JSON.parse(localStorage.getItem("auraPricesV1") || "null");
+      if(_ap && String(_ap.psa2Unit || "").toLowerCase() === "kg") psa2Unit = "kg";
+    }catch(e){}
+
+    /* Component-wise exact 7-species stoichiometry & molecular weight from live Fuel Comp lab basis */
+    var COMP_MW  = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 };
+    var COMP_O2  = { CH4:2.0, C2H6:3.5, C3H8:5.0, H2:0.5, CO:0.5, CO2:0, N2:0 };
+    var COMP_CO2 = { CH4:1, C2H6:2, C3H8:3, H2:0, CO:1, CO2:1, N2:0 };
+    var COMP_H2O = { CH4:2, C2H6:3, C3H8:4, H2:1, CO:0, CO2:0, N2:0 };
+    var COMP_N2  = { CH4:0, C2H6:0, C3H8:0, H2:0, CO:0, CO2:0, N2:1 };
+    function gasProps(comp){
+      var mw = 0, o2m = 0, co2m = 0, h2om = 0, n2m = 0, pctSum = 0;
+      for(var k in COMP_MW){
+        var frac = nz(comp && comp[k]) / 100;
+        pctSum += frac;
+        mw   += frac * COMP_MW[k];
+        o2m  += frac * COMP_O2[k];
+        co2m += frac * COMP_CO2[k];
+        h2om += frac * COMP_H2O[k];
+        n2m  += frac * COMP_N2[k];
+      }
+      if(pctSum > 0.1 && Math.abs(pctSum - 1) > 0.01){
+        mw /= pctSum; o2m /= pctSum; co2m /= pctSum; h2om /= pctSum; n2m /= pctSum;
+      }
+      return { density: mw / 22.414, stoichAirNm3: o2m / 0.2095, o2m: o2m, co2m: co2m, h2om: h2om, n2m: n2m };
+    }
+    var gpPsa1 = gasProps(reformerDashState.composition.psa1);
+    var gpPsa2 = gasProps(reformerDashState.composition.psa2);
+    var gpNg   = gasProps(reformerDashState.composition.ng);
+
+    var psa1Nm3 = nz(pv.psa1Flow);
+    var psa2Nm3 = (psa2Unit === "kg" && gpPsa2.density > 0.1) ? (nz(pv.psa2Flow) / gpPsa2.density) : nz(pv.psa2Flow);
+    var psa2Mass = (psa2Unit === "kg" && gpPsa2.density > 0.1) ? nz(pv.psa2Flow) : (psa2Nm3 * gpPsa2.density);
+    var totalOffGas = psa1Nm3 + psa2Nm3;
     var naphthaMassTph = calcNaphthaMassFlowTph(pv.naphthaFuel);
     var naphthaMassKgh = calcNaphthaMassFlowKgh(pv.naphthaFuel);
     var ngIsLive = isFiniteNumber(pv.ngFlow);
     var ngFuelFlow = ngIsLive ? Math.max(0, pv.ngFlow) : Math.max(0, 2400 - (totalOffGas * 0.018) - (nz(naphthaMassTph) * 0.12));
-    var psa1Heat = (nz(pv.psa1Flow) * psa1NCV) / 1000000;
-    var psa2Heat = (nz(pv.psa2Flow) * psa2NCV) / 1000000;
+    var psa1Heat = (psa1Nm3 * psa1NCV) / 1000000;
+    var psa2Heat = (psa2Nm3 * psa2NCV) / 1000000;
     var napHeat = (nz(naphthaMassKgh) * REFORMER_DASH_NAPHTHA_NCV) / 1000000;
     var ngHeat = (ngFuelFlow * ngNCV) / 1000000;
     var totalHeat = psa1Heat + psa2Heat + napHeat + ngHeat;
@@ -979,52 +1014,68 @@
     var cotImbalance = isFiniteNumber(pv.abCot) && isFiniteNumber(pv.cdCot) ? Math.abs(pv.abCot - pv.cdCot) : 0;
     var preDeltaT = isFiniteNumber(pv.preInlet) && isFiniteNumber(pv.preOutlet) ? (pv.preOutlet - pv.preInlet) : 0;
 
-    /* Component-wise stoichiometry & molecular weight from live Fuel Comp lab basis */
-    var COMP_MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 };
-    var COMP_O2 = { CH4:2.0, C2H6:3.5, C3H8:5.0, H2:0.5, CO:0.5, CO2:0, N2:0 };
-    function gasProps(comp){
-      var mw = 0, o2m = 0, pctSum = 0;
-      for(var k in COMP_MW){
-        var frac = nz(comp && comp[k]) / 100;
-        pctSum += frac;
-        mw += frac * COMP_MW[k];
-        o2m += frac * COMP_O2[k];
-      }
-      if(pctSum > 0.1 && Math.abs(pctSum - 1) > 0.01){ mw /= pctSum; o2m /= pctSum; }
-      return { density: mw / 22.414, stoichAirNm3: o2m / 0.21 };
-    }
-    var gpPsa1 = gasProps(reformerDashState.composition.psa1);
-    var gpPsa2 = gasProps(reformerDashState.composition.psa2);
-    var gpNg   = gasProps(reformerDashState.composition.ng);
-    var stoichNapNm3PerKg = 14.8 / REFORMER_DASH_AIR_DENSITY; /* ~11.45 Nm3 air / kg naphtha */
+    var napMassVal = nz(naphthaMassKgh);
+    var cMol = napMassVal * 0.848 / 12.011;
+    var h2Mol = napMassVal * 0.152 / 2.016;
+    var o2Nap = (cMol + 0.5 * h2Mol) * 22.414;
+    var co2Nap = cMol * 22.414;
+    var h2oNap = h2Mol * 22.414;
 
-    var fuelMassKgh = nz(pv.psa1Flow) * gpPsa1.density
-      + nz(pv.psa2Flow) * gpPsa2.density
-      + nz(naphthaMassKgh)
+    var fuelMassKgh = psa1Nm3 * gpPsa1.density
+      + psa2Mass
+      + napMassVal
       + ngFuelFlow * gpNg.density;
-    var stoichAirNm3 = nz(pv.psa1Flow) * gpPsa1.stoichAirNm3
-      + nz(pv.psa2Flow) * gpPsa2.stoichAirNm3
-      + nz(naphthaMassKgh) * stoichNapNm3PerKg
-      + ngFuelFlow * gpNg.stoichAirNm3;
+    var o2StoichNm3 = psa1Nm3 * gpPsa1.o2m
+      + psa2Nm3 * gpPsa2.o2m
+      + ngFuelFlow * gpNg.o2m
+      + o2Nap;
+    var stoichAirNm3 = o2StoichNm3 / 0.2095;
+    var co2Tot = psa1Nm3 * gpPsa1.co2m + psa2Nm3 * gpPsa2.co2m + ngFuelFlow * gpNg.co2m + co2Nap;
+    var h2oTot = psa1Nm3 * gpPsa1.h2om + psa2Nm3 * gpPsa2.h2om + ngFuelFlow * gpNg.h2om + h2oNap;
+    var n2Fuel = psa1Nm3 * gpPsa1.n2m + psa2Nm3 * gpPsa2.n2m + ngFuelFlow * gpNg.n2m;
 
-    /* Dynamic Combustion Air Flow (GJA.2041fi2301.pv) & Stoichiometric Dry Flue O2 Soft-Sensor */
+    /* Dynamic Combustion Air Flow (GJA.2041fi2301.pv) & Exact 7-Species Molar Dry/Wet Flue O2 Soft-Sensor */
     var airFlowLive = isFiniteNumber(pv.combAirFlow) && pv.combAirFlow > 5000;
-    var o2Soft = NaN, o2SoftValid = false;
-    if(airFlowLive && stoichAirNm3 > 5000){
-      var eaSoft = (pv.combAirFlow - stoichAirNm3) / stoichAirNm3;
-      if(eaSoft > -0.25 && eaSoft < 2.0){
-        var o2c = (20.95 * eaSoft) / (1 + eaSoft);
-        if(isFinite(o2c)){
-          o2Soft = Math.round(o2c * 100) / 100;
-          o2SoftValid = (o2Soft >= 0.5 && o2Soft <= 9.0);
+    var o2Soft = NaN, o2WetSoft = NaN, o2SoftValid = false, o2SoftSkewed = false;
+    if(!pv.__isHistorical){
+      try{
+        var _lmap = (typeof window !== "undefined" && window.tdPlantLatestByTag) ? window.tdPlantLatestByTag : (typeof tdPlantLatestByTag !== "undefined" ? tdPlantLatestByTag : null);
+        if(_lmap && typeof _lmap.get === "function"){
+          var _rAir = _lmap.get("GJA.2041fi2301.pv"), _rFuel = _lmap.get("GJA.2041fi6301.pv");
+          var _dAir = _rAir ? parseDashDate(_rAir.phd_timestamp || _rAir.timestamp || _rAir.recorded_at || _rAir.updated_at || _rAir.created_at || _rAir.ts) : null;
+          var _dFuel = _rFuel ? parseDashDate(_rFuel.phd_timestamp || _rFuel.timestamp || _rFuel.recorded_at || _rFuel.updated_at || _rFuel.created_at || _rFuel.ts) : null;
+          var _tAir = _dAir ? _dAir.getTime() : NaN;
+          var _tFuel = _dFuel ? _dFuel.getTime() : NaN;
+          if(isFinite(_tAir) && isFinite(_tFuel) && Math.abs(_tAir - _tFuel) > 15 * 60000){
+            o2SoftSkewed = true;
+          }
         }
+      }catch(e){}
+    }
+    if(airFlowLive && stoichAirNm3 > 5000){
+      var o2In = pv.combAirFlow * 0.2095;
+      var n2In = pv.combAirFlow * 0.7905;
+      var o2Rem = o2In - o2StoichNm3;
+      var n2Tot = n2In + n2Fuel;
+      var fgDry = co2Tot + n2Tot + o2Rem;
+      var fgWet = fgDry + h2oTot;
+      if(fgDry > 1000){
+        var o2d = 100 * o2Rem / fgDry;
+        if(isFinite(o2d)){
+          o2Soft = Math.round(o2d * 100) / 100;
+          o2SoftValid = !o2SoftSkewed && (o2Soft >= 0.5 && o2Soft <= 9.0);
+        }
+      }
+      if(fgWet > 1000){
+        var o2w = 100 * o2Rem / fgWet;
+        if(isFinite(o2w)) o2WetSoft = Math.round(o2w * 100) / 100;
       }
     }
     /* Dynamic Excess O2 priority: live GJA.EXCESS_O2_LAB.pv -> valid Soft-Sensor (FI-2301) -> manual lab override -> AI-2401 */
     var o2LabLive = isFiniteNumber(pv.excessO2Lab) && pv.excessO2Lab > 0 && pv.excessO2Lab < 20;
     var o2Manual = !pv.__isHistorical && !o2LabLive && !o2SoftValid && REFORMER_DASH_MANUAL_O2 > 0 && REFORMER_DASH_MANUAL_O2 < 20;
     var o2 = o2LabLive ? pv.excessO2Lab : (o2SoftValid ? o2Soft : (o2Manual ? REFORMER_DASH_MANUAL_O2 : (isFiniteNumber(pv.excessO2) && pv.excessO2 >= 0 && pv.excessO2 < 20 ? pv.excessO2 : 0)));
-    var excessAir = o2 / Math.max(1, 21 - o2);
+    var excessAir = o2 / Math.max(1, 20.95 - o2);
 
     var airNm3h = airFlowLive ? pv.combAirFlow : (stoichAirNm3 > 0 ? stoichAirNm3 * (1 + excessAir) : REFORMER_DASH_COMB_AIR_NM3H);
     var airKgh = airNm3h * REFORMER_DASH_AIR_DENSITY;
@@ -1036,6 +1087,7 @@
     var airTemp = airTempLive ? pv.combAirTemp : REFORMER_DASH_AIR_INLET_TEMP_DEFAULT;
     var stackTempLive = isFiniteNumber(pv.stackTemp) && pv.stackTemp > 50 && pv.stackTemp < 500;
     var stackTemp = stackTempLive ? pv.stackTemp : REFORMER_DASH_STACK_TEMP;
+    var aphStatus = (stackTempLive && stackTemp < 140) ? "dewpoint" : ((stackTempLive && stackTemp > 180) ? "fouling" : "ok");
 
     /* Temperature-dependent mean specific heats (kcal/kg.degC, ref 25 C) */
     function cpAirMean(T){ return 0.239 + 0.000023 * Math.max(0, T - 25); }
@@ -1093,7 +1145,13 @@
       excessAir: excessAir,
       o2Used: o2,
       o2Soft: o2Soft,
+      o2WetSoft: o2WetSoft,
       o2SoftValid: o2SoftValid,
+      o2SoftSkewed: o2SoftSkewed,
+      aphStatus: aphStatus,
+      psa2Unit: psa2Unit,
+      ngDensity: gpNg.density,
+      naphthaNCV: REFORMER_DASH_NAPHTHA_NCV,
       o2Manual: o2Manual,
       o2LabLive: o2LabLive,
       fuelKgh: fuelKgh,

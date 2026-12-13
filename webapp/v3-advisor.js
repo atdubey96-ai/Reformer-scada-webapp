@@ -57,13 +57,13 @@
 
   /* Colour-coded binding-limit chips (matching design spec families) */
   var CODE_FAM = {
-    "TST-HARD":"red", "TST-WATCH":"red", "TST-STEP":"red",
+    "TST-HARD":"red", "TST-WATCH":"red", "TST-STEP":"red", "O2-LOW":"red", "SC-LOW":"red",
     "LIFE":"pink",
-    "COT-MAX":"amber", "COT-GAP":"amber", "COT-STEP":"amber",
+    "COT-MAX":"amber", "COT-GAP":"amber", "COT-STEP":"amber", "APH-WARN":"amber",
     "BED-MIN":"teal", "FLUE-MAX":"teal",
     "ECON":"green", "SLIP-TGT":"green",
     "HEAT-KEEP":"blue", "FUEL-ONE":"blue", "H2-HOLD":"blue",
-    "OG-TIP":"purple", "O2-TRIM":"purple", "O2-HOLD":"purple", "O2-UNTRUSTED":"grey",
+    "OG-TIP":"purple", "O2-TRIM":"purple", "AIR-TRIM":"purple", "O2-HOLD":"purple", "O2-UNTRUSTED":"grey",
     "MOVE-CAP":"grey", "DATA-MISS":"grey", "NONE":"grey"
   };
   function chip(code){
@@ -167,6 +167,43 @@
     var goals = parseLegacyGoals();
     var led = parseLegacyLedgerRows();
     return { lr:lr, v2:v2, fo:fo, surveys:surveys, curEntry:curEntry, nextEntry:nextEntry, curZ:curZ, nextZ:nextZ, goals:goals, led:led, lim:limTst() };
+  }
+
+  /* Lookup historical DCS tag value near a survey timestamp (±3.5h, or shift-end 8h-avg up to +5.5h) */
+  function dcsValAt(key, entry){
+    if(!entry || !entry.dt) return NaN;
+    try{
+      var by = typeof window.__foDcs === "function" ? window.__foDcs() : null;
+      var map = by && by[key];
+      if(!map) return NaN;
+      var t0 = Date.parse(String(entry.dt).replace(" ", "T") + "+05:30");
+      if(!isFinite(t0)) return NaN;
+      var bestV = NaN, bestD = 3.5 * 3600000;
+      var shV = NaN, shD = 5.5 * 3600000;
+      Object.keys(map).forEach(function(k){
+        var tk = Number(k), v = Number(map[k]);
+        if(!isFinite(tk) || !isFinite(v)) return;
+        var d = Math.abs(tk - t0);
+        if(d <= bestD){ bestD = d; bestV = v; }
+        if(tk >= t0 && (tk - t0) < shD){ shD = tk - t0; shV = v; }
+      });
+      return isFinite(bestV) ? bestV : shV;
+    }catch(e){ return NaN; }
+  }
+
+  function scValAt(entry, isLive){
+    if(isLive){
+      var rd = window.__reformerDashState;
+      if(rd && rd.metrics && isNum(rd.metrics.scRatio)) return Number(rd.metrics.scRatio);
+    }
+    var stm = dcsValAt("procSteam", entry);
+    var fd = dcsValAt("feed", entry);
+    if(isFinite(stm) && stm > 1000 && isFinite(fd) && fd > 1000){
+      var mode = (typeof window.getActiveReformerHguMode === "function" ? String(window.getActiveReformerHguMode() || "naphtha").toLowerCase() : "naphtha");
+      var cFrac = mode === "ng" ? 0.75 : 0.848;
+      return (stm / 18.015) / ((fd * cFrac) / 12.011);
+    }
+    return NaN;
   }
 
   /* Build numbered action cards from live v2.askMoves + Fuel/COT + O2 */
@@ -324,27 +361,53 @@
       });
     }
 
-    /* Flue O2 trim or Hold */
+    /* Flue O2 / Combustion Air FI-2301 Action Card (Low-O2 Interlock, Air Trim, or Hold) */
     var o2 = v2.o2 || {};
     var airRs = isNum(v2.parts && v2.parts.air) ? v2.parts.air : 0;
+    var airNow = isNum(o2.airNow) ? Number(o2.airNow) : dcsValAt("combAirFlow", D.curEntry);
+    var airTo = isNum(o2.airTo) ? Number(o2.airTo) : NaN;
+    var airDelta = isNum(o2.airDelta) ? Number(o2.airDelta) : (isFinite(airNow) && isFinite(airTo) ? (airTo - airNow) : NaN);
     if(o2.untrusted){
       list.push({
         id: "o2-untrusted", n: "–", hold: true,
-        title: "No air (O₂) trim this shift — analyzer bypassed",
+        title: o2.skewed ? "O₂ Soft-Sensor paused — FI-2301 timestamp lag" : "No air (O₂) trim this shift — analyzer bypassed",
         eff: isNum(o2.from) ? f(o2.from, 1) + "%" : "—",
-        effSub: "Tag untrusted",
+        effSub: o2.skewed ? "Timestamp lag" : "Tag untrusted",
         code: "O2-UNTRUSTED", side: [],
-        why: o2.reason || "Flue O₂ reading outside trusted SMR range (1.0–7.5%) or frozen. Air trim and its phantom savings are excluded until the analyzer is calibrated."
+        why: o2.reason || "Flue O₂ reading outside trusted SMR range (1.0–7.5%) or frozen. Air trim and its phantom savings are excluded until valid."
+      });
+    } else if(o2.lowO2){
+      var lowTitle = (isFinite(airNow) && isFinite(airTo) && airTo > airNow)
+        ? ("▲ Increase Combustion Air FI-2301: " + f(airNow, 0) + " → " + f(airTo, 0) + " Nm³/h (+" + f(Math.abs(airDelta), 0) + " Nm³/h) · Low O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "%")
+        : ("▲ Increase Combustion Air FI-2301 · Low O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (CO/afterburn safety)");
+      list.push({
+        id: "o2-low", n: num++, hold: false, urgent: true,
+        title: lowTitle,
+        eff: isFinite(airDelta) && airDelta > 0 ? ("+" + f(Math.abs(airDelta), 0) + " Nm³/h") : (f(o2.from, 1) + "% O₂"),
+        effSub: "Low-O₂ safety",
+        code: "O2-LOW", side: ["FLUE-MAX"],
+        why: "Calculated Flue O₂ (" + f(o2.from, 1) + "%) is below the safety floor. Raise FI-2301 combustion air in 2,000 Nm³/h steps to restore O₂ ≥ " + f(o2.to, 1) + "% and prevent CO breakthrough / afterburning. COT/fuel increases are blocked until air is restored."
       });
     } else if(isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15){
-      var o2SrcLbl = o2.source === "soft-sensor" ? " (Soft-Sensor FI-2301)" : "";
+      var trimTitle = (isFinite(airNow) && isFinite(airTo) && airNow > airTo + 50)
+        ? ("Combustion Air FI-2301: " + f(airNow, 0) + " → " + f(airTo, 0) + " Nm³/h (−" + f(Math.abs(airDelta), 0) + " Nm³/h) · Calc O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "%")
+        : ("Trim Combustion Air FI-2301 · Calc O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (in 2,000 Nm³/h steps)");
       list.push({
         id: "o2-trim", n: num++, hold: false,
-        title: "Trim combustion air — Flue O₂" + o2SrcLbl + " " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (in small steps)",
-        eff: airRs > 0 ? "+" + rsFmt(airRs) + "/h" : "Fuel save",
-        effSub: o2.source === "soft-sensor" ? "Soft-Sensor · Stack loss" : "Stack loss cut",
-        code: "O2-TRIM", side: ["ECON"],
-        why: "Excess flue O₂ (" + f(o2.from, 1) + "%) carries extra heat up the stack. Trimming combustion air toward " + f(o2.to, 1) + "% cuts fuel consumption while watching CO and flame stability."
+        title: trimTitle,
+        eff: airRs > 0 ? "+" + rsFmt(airRs) + "/h" : (isFinite(airDelta) ? ("−" + f(Math.abs(airDelta), 0) + " Nm³/h") : "Fuel save"),
+        effSub: o2.source === "soft-sensor" ? "FI-2301 · Stack loss" : "Stack loss cut",
+        code: "AIR-TRIM", side: ["ECON"],
+        why: "Excess flue O₂ (" + f(o2.from, 1) + "%) carries extra heat up the stack. Trim FD fan air FI-2301 in 2,000 Nm³/h steps toward " + f(o2.to, 1) + "% O₂ while watching CO and flame stability."
+      });
+    } else if(isFinite(airNow)){
+      list.push({
+        id: "o2-hold", n: "–", hold: true,
+        title: "Hold Combustion Air FI-2301 at " + f(airNow, 0) + " Nm³/h · Calc O₂ " + (isNum(o2.from) ? f(o2.from, 1) + "%" : "—"),
+        eff: f(airNow, 0) + " Nm³/h",
+        effSub: isNum(o2.from) ? ("Calc O₂ " + f(o2.from, 1) + "%") : "FI-2301",
+        code: "O2-HOLD", side: [],
+        why: "Calculated Flue O₂ is within target range; hold FD fan combustion air steady."
       });
     } else {
       list.push({
@@ -396,6 +459,20 @@
     var feedG = g["feed naphtha (same h₂)"] || {};
     var fuelG = g["fuel fired"] || {};
     var effG = g["energy efficiency"] || {};
+    var dbRows2 = (D.led && D.led.db && D.led.db.rows) || {};
+    var nxtRow = (nxt && nxt.dt) ? (dbRows2[nxt.dt] || dbRows2[String(nxt.dt).replace("T", " ")] || null) : null;
+    var rd2 = window.__reformerDashState;
+    var scCur2 = (v2.sc && isNum(v2.sc.val)) ? Number(v2.sc.val) : scValAt(cur, !D.lr.isHist);
+    var scNxt2 = (nxtRow && nxtRow.sc && isNum(nxtRow.sc.val)) ? Number(nxtRow.sc.val) : scValAt(nxt, false);
+    var scMin2 = (v2.sc && isNum(v2.sc.min)) ? Number(v2.sc.min) : 2.8;
+    var stkCur2 = (v2.aph && isNum(v2.aph.stackT)) ? Number(v2.aph.stackT) : (isFinite(dcsValAt("stackTemp", cur)) ? dcsValAt("stackTemp", cur) : (!D.lr.isHist && rd2 && rd2.metrics && rd2.metrics.stackTempLive ? rd2.metrics.stackTemp : (isNum(cur.stackTemp) ? Number(cur.stackTemp) : NaN)));
+    var stkNxt2 = (nxtRow && nxtRow.aph && isNum(nxtRow.aph.stackT)) ? Number(nxtRow.aph.stackT) : (isFinite(dcsValAt("stackTemp", nxt)) ? dcsValAt("stackTemp", nxt) : (isNum(nxt.stackTemp) ? Number(nxt.stackTemp) : NaN));
+    var airCur2 = isNum(o2.airNow) ? Number(o2.airNow) : dcsValAt("combAirFlow", cur);
+    var airPln2 = isNum(o2.airTo) ? Number(o2.airTo) : airCur2;
+    var airNxt2 = (nxtRow && nxtRow.o2 && isNum(nxtRow.o2.airNow)) ? Number(nxtRow.o2.airNow) : dcsValAt("combAirFlow", nxt);
+    var aphCur2 = (v2.aph && isNum(v2.aph.airT)) ? Number(v2.aph.airT) : (isFinite(dcsValAt("combAirTemp", cur)) ? dcsValAt("combAirTemp", cur) : (!D.lr.isHist && rd2 && rd2.metrics && rd2.metrics.airTempLive ? rd2.metrics.airTemp : NaN));
+    var aphNxt2 = (nxtRow && nxtRow.aph && isNum(nxtRow.aph.airT)) ? Number(nxtRow.aph.airT) : dcsValAt("combAirTemp", nxt);
+    var o2NxtVal = (nxtRow && nxtRow.o2 && isNum(nxtRow.o2.from) && !nxtRow.o2.untrusted) ? Number(nxtRow.o2.from) : (isNum(nxt.excessO2) ? Number(nxt.excessO2) : NaN);
 
     return [
       {
@@ -470,23 +547,49 @@
       },
       {
         val: "Steam / Carbon (S/C · FIC-2402)",
-        now: (function(){ var rd = window.__reformerDashState; var sc = rd && rd.metrics && isNum(rd.metrics.scRatio) ? rd.metrics.scRatio : NaN; return isFinite(sc) ? f(sc, 2) + " mol/mol" : "—"; })(),
+        now: isFinite(scCur2) ? f(scCur2, 2) + " mol/mol" : "—",
         pred: "Hold",
-        act: "—",
+        act: isFinite(scNxt2) ? f(scNxt2, 2) + " mol/mol" : "—",
         movedBy: "FIC-2402 / FIC-2405",
-        code: "NONE",
-        why: "Live molar Steam-to-Carbon ratio from Process Steam (FIC-2402) and Feed (FIC-2405); protects catalyst coking margin and sets SMR CH₄ equilibrium.",
-        room: "Design 2.9–3.3"
+        code: (isFinite(scCur2) && scCur2 < scMin2) ? "SC-LOW" : "NONE",
+        why: (isFinite(scCur2) && scCur2 < scMin2)
+          ? ("Low S/C (" + f(scCur2, 2) + " < " + f(scMin2, 1) + "): catalyst coking watch — verify FIC-2402 process steam flow.")
+          : "Molar Steam-to-Carbon ratio from Process Steam (FIC-2402) and Feed (FIC-2405); protects catalyst coking margin and sets SMR CH₄ equilibrium.",
+        room: isFinite(scCur2) ? ("Min " + f(scMin2, 1) + " · " + (scCur2 >= scMin2 ? ("+" + f(scCur2 - scMin2, 2)) : ("−" + f(scMin2 - scCur2, 2)))) : "Design 2.9–3.3"
       },
       {
         val: "Stack temp (TI-2302)",
-        now: (function(){ var rd = window.__reformerDashState; var st = rd && rd.metrics && rd.metrics.stackTempLive ? rd.metrics.stackTemp : (isNum(cur.stackTemp) ? Number(cur.stackTemp) : NaN); return isFinite(st) ? f(st, 1) + " °C" : "—"; })(),
+        now: isFinite(stkCur2) ? f(stkCur2, 1) + " °C" : "—",
         pred: "—",
-        act: isNum(nxt.stackTemp) ? f(Number(nxt.stackTemp), 1) + " °C" : "—",
+        act: isFinite(stkNxt2) ? f(stkNxt2, 1) + " °C" : "—",
         movedBy: "Air trim & APH",
+        code: (isFinite(stkCur2) && (stkCur2 < 140 || stkCur2 > 180)) ? "APH-WARN" : "NONE",
+        why: (isFinite(stkCur2) && stkCur2 < 140)
+          ? "Stack temp below 140 °C — APH cold-end acid dew-point corrosion watch."
+          : (isFinite(stkCur2) && stkCur2 > 180)
+            ? "Stack temp above 180 °C — APH fouling or air-preheater leakage watch."
+            : "Flue gas stack temperature (TI-2302) drives true stack sensible heat loss and overall thermal efficiency.",
+        room: "Band 140–180 °C"
+      },
+      {
+        val: "Combustion Air (FI-2301)",
+        now: isFinite(airCur2) ? f(airCur2, 0) + " Nm³/h" : "—",
+        pred: isFinite(airPln2) ? f(airPln2, 0) + " Nm³/h" : "—",
+        act: isFinite(airNxt2) ? f(airNxt2, 0) + " Nm³/h" : "—",
+        movedBy: o2.lowO2 ? "Low-O₂ safety raise" : ((isFinite(airCur2) && isFinite(airPln2) && Math.abs(airPln2 - airCur2) >= 100) ? ((airPln2 > airCur2 ? "+" : "−") + f(Math.abs(airPln2 - airCur2), 0) + " Nm³/h") : "FD Fan Hold"),
+        code: o2.lowO2 ? "O2-LOW" : ((isFinite(airCur2) && isFinite(airPln2) && airCur2 > airPln2 + 100) ? "AIR-TRIM" : "O2-HOLD"),
+        why: "FD fan combustion air flow (FI-2301) directly controls excess O₂ via 7-species molar stoichiometry.",
+        room: "Step ≤ 8,000 Nm³/h"
+      },
+      {
+        val: "APH Air Inlet (TIC-2308)",
+        now: isFinite(aphCur2) ? f(aphCur2, 1) + " °C" : "—",
+        pred: "Hold",
+        act: isFinite(aphNxt2) ? f(aphNxt2, 1) + " °C" : "—",
+        movedBy: "Air Preheater",
         code: "NONE",
-        why: "Live flue gas stack temperature (TI-2302) drives true stack sensible heat loss and overall thermal efficiency.",
-        room: "Target ≤ 175 °C"
+        why: "Preheated combustion air temperature entering 2041-F-101 burners from APH; boosts radiant heat recovery.",
+        room: "Design ~540 °C"
       },
       {
         val: "Pre-reformer bed (TI-2412)",
@@ -529,13 +632,13 @@
         room: feedG.rs || "—"
       },
       {
-        val: "Flue O₂",
+        val: "Flue O₂" + (o2.source === "soft-sensor" ? " (Calc · FI-2301)" : ""),
         now: isNum(o2.from) ? f(o2.from, 1) + " %" : "—",
         pred: isNum(o2.to) ? f(o2.to, 1) + " %" : "—",
-        act: isNum(nxt.excessO2) ? f(Number(nxt.excessO2), 1) + " %" : "—",
-        movedBy: o2.untrusted ? "Bypassed" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Air damper trim" : "—"),
-        code: o2.untrusted ? "O2-UNTRUSTED" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "O2-TRIM" : "O2-HOLD"),
-        why: o2.untrusted ? (o2.reason || "Analyzer untrusted; air trim & phantom ₹ excluded.") : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Trimming excess O₂ toward 3.5% cuts stack loss and raises radiant efficiency." : "No air trim recommended on this shift."),
+        act: isFinite(o2NxtVal) ? f(o2NxtVal, 1) + " %" : "—",
+        movedBy: o2.untrusted ? "Bypassed" : (o2.lowO2 ? "Increase FI-2301 air" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "FI-2301 air trim" : "—")),
+        code: o2.untrusted ? "O2-UNTRUSTED" : (o2.lowO2 ? "O2-LOW" : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "AIR-TRIM" : "O2-HOLD")),
+        why: o2.untrusted ? (o2.reason || "Analyzer untrusted; air trim & phantom ₹ excluded.") : (o2.lowO2 ? "Low-O₂ safety interlock active (< 1.5%): raise combustion air FI-2301 before any COT/fuel rise." : ((isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.1) ? "Trimming excess O₂ via FI-2301 toward target cuts stack loss and raises radiant efficiency." : "No air trim recommended on this shift.")),
         room: o2.untrusted ? "Untrusted" : (isNum(o2.to) ? ("Target " + f(o2.to, 1) + "%") : "—")
       },
       {
@@ -565,12 +668,21 @@
       ? ("Keep peak TST (" + f(v2.peak0, 0) + " °C · " + f(bNow, 2) + " h/h) under " + lim + " °C while balancing firing & fuel. Est. cash " + (shiftCash >= 0 ? "+" : "") + rsFmt(shiftCash) + " / 8h shift.")
       : "Run APC Control on a saved TST survey to generate shift actions.";
 
+    var scPillVal = (v2.sc && isNum(v2.sc.val)) ? Number(v2.sc.val) : scValAt(D.curEntry, !D.lr.isHist);
+    var scPillLow = !!(v2.sc && v2.sc.low);
+    var o2PillCls = o2.lowO2 ? "bad" : (o2.untrusted || o2.skewed ? "w" : (isNum(o2.from) ? "ok" : "w"));
+    var o2PillStyle = o2.lowO2 ? ' style="border-color:rgba(239,68,68,.55);color:#ef4444;background:rgba(239,68,68,.10)"' : '';
+    var scPillCls = scPillLow ? "w" : (isFinite(scPillVal) ? "ok" : "w");
+    var scPillStyle = scPillLow ? ' style="border-color:rgba(239,68,68,.5);color:#ef4444;background:rgba(239,68,68,.08)"' : '';
     var quals = [
       '<span class="v3a-q ok"><i></i>TST ' + curZ.count + ' / 60 readings</span>',
       '<span class="v3a-q ' + (v2.burners === "rec" ? "ok" : "w") + '"><i></i>Burner map ' + (v2.burners === "rec" ? "recorded" : "not recorded") + '</span>',
       '<span class="v3a-q ' + (v2.dcs ? "ok" : "w") + '"><i></i>DCS ' + (v2.dcs ? "synced" : "missing") + '</span>',
-      '<span class="v3a-q ' + (o2.untrusted ? "w" : (isNum(o2.from) ? "ok" : "w")) + '"><i></i>Flue O₂ ' + (isNum(o2.from) ? f(o2.from, 1) + "%" : "—") + (o2.untrusted ? " (untrusted · bypassed)" : "") + '</span>'
+      '<span class="v3a-q ' + o2PillCls + '"' + o2PillStyle + '><i></i>Calc O₂ ' + (isNum(o2.from) ? f(o2.from, 1) + "%" : "—") + (o2.source === "soft-sensor" ? " (FI-2301)" : "") + (o2.lowO2 ? " · LOW SAFETY" : o2.skewed ? " · lag paused" : o2.untrusted ? " · bypassed" : "") + '</span>',
+      '<span class="v3a-q ' + scPillCls + '"' + scPillStyle + '><i></i>S/C ' + (isFinite(scPillVal) ? f(scPillVal, 2) : "—") + (scPillLow ? " · LOW COKING" : "") + '</span>'
     ];
+    if(v2.aph && v2.aph.status === "dewpoint") quals.push('<span class="v3a-q w"><i></i>Stack ' + f(v2.aph.stackT, 0) + ' °C · APH dew-point watch</span>');
+    else if(v2.aph && v2.aph.status === "fouling") quals.push('<span class="v3a-q w"><i></i>Stack ' + f(v2.aph.stackT, 0) + ' °C · APH fouling watch</span>');
     if(susCnt) quals.push('<span class="v3a-q w"><i></i>' + susCnt + ' reading(s) to recheck</span>');
 
     var burnerActs = acts.filter(function(a){ return a.kind === "burner"; });
@@ -611,9 +723,10 @@
         var open = !!state.openWhy[k];
         var skipped = skips[k] || "";
         var badge = a.hold ? "–" : String(pNum++);
-        return '<div class="v3a-act' + (a.hold ? " is-hold" : "") + (skipped ? " is-skip" : "") + '">' +
+        var urgStyle = a.urgent ? ' style="border-color:rgba(239,68,68,.55);background:rgba(239,68,68,.08)"' : '';
+        return '<div class="v3a-act' + (a.hold ? " is-hold" : "") + (skipped ? " is-skip" : "") + '"' + urgStyle + '>' +
           '<div class="v3a-act-top">' +
-            '<span class="v3a-num' + (a.hold ? " is-hold" : "") + '">' + esc(badge) + '</span>' +
+            '<span class="v3a-num' + (a.hold ? " is-hold" : "") + '"' + (a.urgent ? ' style="background:#ef4444;color:#fff"' : '') + '>' + esc(badge) + '</span>' +
             '<div class="v3a-act-main">' +
               '<div class="v3a-act-row">' +
                 '<span class="v3a-act-t">' + esc(a.title) + '</span>' +
@@ -646,8 +759,32 @@
           '<div class="v3a-sub">hours tube life used per hour of plant operation (' + (eqSaved >= 0 ? "+" : "") + f(eqSaved, 1) + ' h saved / 8h shift)</div>' +
         '</div>' +
         '<div class="v3a-scard"><h4>Model confidence</h4>' +
-          '<div class="v3a-conf">TST peak ± 4 °C · COT ± 2 °C</div>' +
-          '<div class="v3a-sub">Fitted on ' + D.surveys.length + ' real plant surveys · Licensor 970 °C = 100,000 h (C = 20)</div>' +
+          (function(){
+            var dbR = (D.led && D.led.db && D.led.db.rows) || {};
+            var svs = D.surveys || [], cotErrs = [], slipErrs = [];
+            for(var i = 0; i < svs.length - 1; i++){
+              var s0 = svs[i], s1 = svs[i + 1];
+              if(!s0 || !s1 || !s0.dt) continue;
+              var rec = dbR[s0.dt] || dbR[String(s0.dt).replace("T", " ")];
+              if(!rec) continue;
+              if(rec.cot && isNum(rec.cot.a1) && isNum(rec.cot.c1) && isNum(s1.abCot) && isNum(s1.cdCot)){
+                var ce = Math.abs(((Number(s1.abCot) + Number(s1.cdCot)) / 2) - ((Number(rec.cot.a1) + Number(rec.cot.c1)) / 2));
+                if(ce < 30) cotErrs.push(ce);
+              }
+              if(isNum(rec.slip1) && isNum(s1.methaneSlip)){
+                var se = Math.abs(Number(s1.methaneSlip) - Number(rec.slip1));
+                if(se < 3.0) slipErrs.push(se);
+              }
+            }
+            var avgA = function(a){ return a.length ? a.reduce(function(s, x){ return s + x; }, 0) / a.length : NaN; };
+            var cMae = avgA(cotErrs.slice(-60)), sMae = avgA(slipErrs.slice(-60));
+            var confTxt = (isFinite(cMae) || isFinite(sMae))
+              ? ("COT MAE ± " + (isFinite(cMae) ? f(cMae, 1) + " °C" : "—") + " · CH₄ Slip MAE ± " + (isFinite(sMae) ? f(sMae, 2) + "%" : "—"))
+              : "Calibrating on live plant shifts…";
+            var nObs = Math.max(cotErrs.length, slipErrs.length);
+            return '<div class="v3a-conf">' + esc(confTxt) + '</div>' +
+              '<div class="v3a-sub">Rolling plant MAE (' + Math.min(60, nObs) + ' closed shifts of ' + D.surveys.length + ') · Licensor 970 °C = 100,000 h (C = 20)</div>';
+          })() +
         '</div>' +
       '</div>';
 
@@ -758,21 +895,28 @@
       return neg ? -v : v;
     };
     var chrono = filtered.slice().reverse();
-    var cOff = 0, cAch = 0, cReal = 0, cLifeH = 0, pts = [];
+    var cOff = 0, cAch = 0, cReal = 0, cLifeH = 0, cFuelCot = 0, cAirTrim = 0, pts = [];
     chrono.forEach(function(r){
       var isRun = /running/i.test(r.verdict);
+      var rec = dbRows[r.dt] || dbRows[String(r.dt).replace("T", " ")];
       if(!isRun){
         cOff += parseRs(r.planCash);
         cAch += parseRs(r.achieved);
         cReal += parseRs(r.realInd);
+        if(rec && rec.parts && rec.dcs){
+          var pAir = isNum(rec.parts.air) ? Number(rec.parts.air) : 0;
+          var pTot = isNum(rec.rsCash) ? Number(rec.rsCash) : 0;
+          cAirTrim += pAir * 8;
+          cFuelCot += (pTot - pAir) * 8;
+        }
       }
-      var rec = dbRows[r.dt] || dbRows[String(r.dt).replace("T", " ")];
       if(rec && rec.lifeShift && isNum(rec.lifeShift.actualHrs) && isNum(rec.lifeShift.planHrs)){
         cLifeH += Math.max(0, (rec.lifeShift.actualHrs - rec.lifeShift.planHrs) * 4);
       }
       pts.push({ dt:r.dt, o:cOff, a:cAch, r:cReal });
     });
     var lostNum = Math.max(0, cOff - cAch);
+    var offBreakSub = "Fuel/COT " + rsFmt(cFuelCot) + " · Air Trim " + rsFmt(cAirTrim);
 
     /* Store series for Chart.js dual-axis study chart (mounted right after DOM insert) */
     window.__v3AdvChartPts = { pts:pts };
@@ -784,7 +928,8 @@
       var stCls = /running/i.test(r.verdict) ? "run" : /no tst|no dcs/i.test(r.verdict) ? "nr" : "ver";
       var stTxt = /running/i.test(r.verdict) ? "running" : /no tst/i.test(r.verdict) ? "no TST" : "verified";
       var rec = dbRows[r.dt] || dbRows[String(r.dt).replace("T", " ")] || {};
-      var mainCode = (rec.peak0 >= D.lim) ? "TST-HARD" : (rec.peak0 >= 950 ? "TST-WATCH" : (rec.o2 && rec.o2.from > rec.o2.to + 0.2 ? "O2-TRIM" : "ECON"));
+      var mainCode = (rec.peak0 >= D.lim) ? "TST-HARD" : (rec.o2 && rec.o2.lowO2 ? "O2-LOW" : (rec.peak0 >= 950 ? "TST-WATCH" : (rec.o2 && !rec.o2.untrusted && rec.o2.from > rec.o2.to + 0.2 ? "AIR-TRIM" : "ECON")));
+      var calcO2Txt = (rec.o2 && isNum(rec.o2.from) && !rec.o2.untrusted) ? (f(rec.o2.from, 1) + "%") : "—";
       var lostR = Math.max(0, parseRs(r.planCash) - parseRs(r.achieved));
       return '<tr class="v3a-lrow" data-v3a-pick="' + esc(r.dt) + '">' +
         '<td class="b num">' + esc(r.dtLabel) + '</td>' +
@@ -795,6 +940,7 @@
         '<td class="r num">' + (stTxt === "verified" ? rsFmt(lostR) : "—") + '</td>' +
         '<td class="r num">' + esc(r.realInd) + '</td>' +
         '<td class="r num">' + (isNum(rec.peak0) ? f(rec.peak0, 0) + " °C" : "—") + '</td>' +
+        '<td class="r num">' + calcO2Txt + '</td>' +
         '<td>' + chip(mainCode) + '</td>' +
       '</tr>';
     }).join("");
@@ -808,14 +954,14 @@
         '<span class="v3-sp"></span><span class="v3-mu s">Click any shift row to inspect its predictions &amp; binding limits in Tab 2.</span>' +
       '</div>' +
       '<div class="v3a-ltiles">' +
-        '<div class="v3a-lt"><span>1 · Offered</span><b class="num">' + esc(state.range === "all" ? offVal : rsFmt(cOff)) + '</b><i>' + esc(state.range === "all" ? offSub : (filtered.length + " shifts in range")) + '</i></div>' +
+        '<div class="v3a-lt"><span>1 · Offered</span><b class="num">' + esc(state.range === "all" ? offVal : rsFmt(cOff)) + '</b><i>' + esc(offBreakSub) + '</i></div>' +
         '<div class="v3a-lt"><span>2 · Achieved</span><b class="num g">' + esc(state.range === "all" ? achVal : rsFmt(cAch)) + '</b><i>' + esc(state.range === "all" ? achSub : "advice followed") + '</i></div>' +
         '<div class="v3a-lt"><span>3 · Lost opportunity</span><b class="num r">' + rsFmt(lostNum) + '</b><i>advice not executed</i></div>' +
         '<div class="v3a-lt"><span>4 · Real (measured)</span><b class="num">' + esc(state.range === "all" ? realVal : rsFmt(cReal)) + '</b><i>' + esc(state.range === "all" ? realSub : "DCS cost, same load") + '</i></div>' +
         '<div class="v3a-lt"><span>Tube life saved (non-cash)</span><b class="num pk">' + f(cLifeH / Math.max(1, filtered.length * 8), 2) + ' h life / op. h</b><i>avg reduction · ' + f(cLifeH, 0) + ' h total tube life saved</i></div>' +
       '</div>' +
       '<div class="v3a-chart">' + svg + '</div>' +
-      '<div class="v3a-ltbl-wrap"><table class="v3a-tbl"><thead><tr><th>Shift</th><th>Status</th><th class="r">Offered</th><th class="r">Followed</th><th class="r">Achieved</th><th class="r">Lost</th><th class="r">Real</th><th class="r">Peak TST</th><th>Main limit</th></tr></thead><tbody>' + tblRows + '</tbody></table></div>';
+      '<div class="v3a-ltbl-wrap"><table class="v3a-tbl"><thead><tr><th>Shift</th><th>Status</th><th class="r">Offered</th><th class="r">Followed</th><th class="r">Achieved</th><th class="r">Lost</th><th class="r">Real</th><th class="r">Peak TST</th><th class="r">Calc O₂</th><th>Main limit</th></tr></thead><tbody>' + tblRows + '</tbody></table></div>';
   }
 
   function renderSimpleTab(D){
@@ -874,9 +1020,10 @@
     }
 
     var dcsFuelTxt = fuelAct ? fuelAct.title : ("Hold COT at AB " + f(cot.a0, 0) + " / CD " + f(cot.c0, 0) + " °C");
-    var dcsAirTxt = o2.untrusted
-      ? ("Hold air damper — O₂ analyzer faulty (" + f(o2.from, 1) + "%)")
-      : (isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15 ? ("Trim air slowly: O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "%") : "No combustion air change needed");
+    var airAct = acts.filter(function(a){ return a.id === "o2-low" || a.id === "o2-trim" || a.id === "o2-hold" || a.id === "o2-untrusted"; })[0];
+    var dcsAirTxt = airAct ? airAct.title : "No combustion air change needed";
+    var scSimp = (v2.sc && isNum(v2.sc.val)) ? Number(v2.sc.val) : scValAt(cur, !D.lr.isHist);
+    var stkSimp = (v2.aph && isNum(v2.aph.stackT)) ? Number(v2.aph.stackT) : dcsValAt("stackTemp", cur);
 
     var swLblSimp = (v2 && v2.swingFuel === "ng") ? "DCS FIC-6311 (NG)" : "DCS FI-6301 (Naphtha)";
     var actionsHtml = '<div class="v3s-sec">' +
@@ -886,8 +1033,9 @@
         simpleCol("take", "▲ LIGHT / ADD NG · Cool Tubes", takeActs, cutActs.length ? ("Cool burners already at 100% — heat is balanced on " + swLblSimp + " below.") : "No cool-tube burner increases needed.") +
       '</div>' +
       '<div class="v3s-dcs">' +
-        '<div><b>DCS Fuel &amp; COT:</b> ' + esc(dcsFuelTxt) + '</div>' +
-        '<div><b>Combustion Air:</b> ' + esc(dcsAirTxt) + '</div>' +
+        '<div><b>Fuel FI-6301 / COT:</b> ' + esc(dcsFuelTxt) + '</div>' +
+        '<div><b>Air FI-2301:</b> ' + esc(dcsAirTxt) + '</div>' +
+        '<div><b>S/C (FIC-2402):</b> ' + (isFinite(scSimp) ? (f(scSimp, 2) + " mol/mol" + (v2.sc && v2.sc.low ? " · ⚠ LOW COKING WATCH" : "")) : "—") + ' · <b>Stack Temp (TI-2302):</b> ' + (isFinite(stkSimp) ? (f(stkSimp, 1) + " °C" + (v2.aph && v2.aph.status === "dewpoint" ? " · ⚠ Dew-point" : v2.aph && v2.aph.status === "fouling" ? " · ⚠ APH fouling" : "")) : "—") + '</div>' +
       '</div>' +
     '</div>';
 

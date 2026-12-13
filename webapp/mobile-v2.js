@@ -2438,19 +2438,20 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v170";
-  var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v172";
+  var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
   function liveIssueStart(){ var p = loadP(); var d = String(p.goLiveDate || "2026-09-05").slice(0, 10); return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "2026-09-05") + "T00:00"; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
-  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var sf = document.getElementById("auraSwingFuel"); if(sf) sf.value = p.swingFuel || "naphtha"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
+  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var sf = document.getElementById("auraSwingFuel"); if(sf) sf.value = p.swingFuel || "naphtha"; var pu = document.getElementById("auraPsa2Unit"); if(pu) pu.value = p.psa2Unit || "nm3"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
   function state(){ var p = loadP(), miss = [];
     if(!isFinite(pos(p.retube))) miss.push("retube cost"); if(!isFinite(pos(p.tipNg)) || !isFinite(pos(p.tipNap))) miss.push("tip pressure limits");
     var el = document.getElementById("auraPriceState"); if(el) el.textContent = miss.length ? "· enter " + miss.join(", ") : ""; }
   window.auraSavePrices = function(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el){ if(isFinite(pos(el.value))) p[k] = Number(el.value); else if(el.value === "") delete p[k]; } });
     var om = document.getElementById("auraO2Mode"); if(om) p.o2Mode = om.value || "auto";
     var sf = document.getElementById("auraSwingFuel"); if(sf) p.swingFuel = sf.value || "naphtha";
+    var pu = document.getElementById("auraPsa2Unit"); if(pu) p.psa2Unit = pu.value || "nm3";
     var gl = document.getElementById("auraGoLiveDate"); if(gl && /^\d{4}-\d{2}-\d{2}$/.test(gl.value)) p.goLiveDate = gl.value;
     try{ localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} state(); window.triggerAuraOptimizer(); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
@@ -2531,9 +2532,9 @@
       /* COT economics: lower CH4 slip = more H2 per kg naphtha feed (CH4 -> CO2 + 4 H2 via reforming + shift, x 89% PSA H2 recovery),
          minus extra reforming/sensible heat at fixed 88% overall thermal efficiency (crediting convection HP steam recovery)
          AND minus net lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
-      var FEED_DES = 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
-      var SLIP_MAX = pos(p.slipMax) > 0.5 ? Number(p.slipMax) : SLIP_DES;
       var feedMode = (typeof window.getActiveReformerHguMode === "function" ? String(window.getActiveReformerHguMode() || "naphtha").toLowerCase() : "naphtha");
+      var FEED_DES = (feedMode === "ng") ? 24485 : 26636, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
+      var SLIP_MAX = pos(p.slipMax) > 0.5 ? Number(p.slipMax) : SLIP_DES;
       var feedPriceMt = feedMode === "ng" ? pos(p.ng) : pos(p.nap);
       var swingFuel = String(p.swingFuel || "naphtha").toLowerCase();
       var PSA_REC = (m && m.psaH2Recovery > 0.5) ? m.psaH2Recovery : 0.89;
@@ -2563,7 +2564,10 @@
       (function(){ var q0 = pl.p.sideQ0, q1 = pl.p.sideQ1, perC = per1.fuelGcal > 0 ? per1.fuelGcal / 2 : NaN, QT = live && m.totalHeat > 0 ? m.totalHeat : NaN;
         if(q0 && q1 && q0.AB + q0.CD > 0 && isFinite(perC) && isFinite(QT)) ["AB","CD"].forEach(function(sd){ var c0 = pl.p.sideQc0 || q0, c1 = pl.p.sideQc1 || q1, dq = (c1[sd] - c0[sd]) / (q0.AB + q0.CD) * QT; /* row-weighted: firing on the lower (outlet) rows moves COT most */ burn[sd] = Math.max(-8, Math.min(8, 0.35 * dq / perC)); }); /* 0.35: only part of a chamber's shifted heat reaches its own outlet (shared flue, radiant cross-talk); cap ±8 °C per chamber */
         var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0) > Math.abs(gc) && Math.abs(g0 - gc) > 0){ var k = Math.max(0, Math.min(1, (11.4 * Math.sign(g0) - gc) / (g0 - gc))); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C; never amplify burn when |gc| already > 12 */
-        burn.AB = Math.round(burn.AB); burn.CD = Math.round(burn.CD); })();
+        /* Zero-mean burn: burner redistribution creates AB/CD differential only; common fuel header holds average COT */
+        var avgBurn = (burn.AB + burn.CD) / 2;
+        burn.AB = Math.round(burn.AB - avgBurn);
+        burn.CD = Math.round(burn.CD - avgBurn); })();
       var gap = (cot.AB + burn.AB) - (cot.CD + burn.CD); /* gap left after the burner moves */
       if(!why.AB && !why.CD && isFinite(gap) && Math.abs(gap) >= 6){
         var hot = gap > 0 ? "AB" : "CD", cool = gap > 0 ? "CD" : "AB", x = Math.abs(gap) / 2;
@@ -2628,6 +2632,11 @@
         return res;
       })();
       var o2 = isFinite(o2Check.val) ? o2Check.val : (!isHist && m ? m.o2Used : NaN), o2t = pos(p.o2t), o2To = o2, saved = 0;
+      var o2LowLim = pos(p.o2Low) > 0.3 ? Number(p.o2Low) : 1.5;
+      var scMinLim = pos(p.scMin) > 1.5 ? Number(p.scMin) : 2.8;
+      var airNow = (m && m.airFlowLive && isFinite(m.airNm3h)) ? Math.round(m.airNm3h) : NaN;
+      var stoichAir = (m && m.stoichAirNm3 > 5000) ? m.stoichAirNm3 : NaN;
+      var airTgt = NaN, airTo = airNow, airDelta = NaN, o2LowAlert = false;
       var o2Mode = String(p.o2Mode || "auto");
       var o2Untrusted = false, o2Reason = "", o2Source = "analyzer";
       if(o2Mode === "bypass"){
@@ -2638,24 +2647,67 @@
             o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
             notes.push("Flue O₂ analyzer (" + f(o2Check.val, 1) + "%) bypassed — using FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
           } else {
-            o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
+            o2Untrusted = true;
+            o2Reason = (m && m.o2SoftSkewed)
+              ? "O₂ Soft-Sensor paused (FI-2301 timestamp lag > 15 min); analyzer (" + f(o2, 1) + "%) out of range."
+              : "Flue O₂ (" + f(o2, 1) + "%) outside physical SMR range (1.0–7.5%) — likely analyzer fault or duct air ingress; air trim bypassed.";
           }
         } else if(o2Check.frozen){
           if(m && m.o2SoftValid){
             o2 = m.o2Soft; o2To = o2; o2Source = "soft-sensor";
             notes.push("Flue O₂ analyzer flatlined — using FI-2301 stoichiometric Soft-Sensor (" + f(o2, 2) + "% dry O₂).");
           } else {
-            o2Untrusted = true; o2Reason = "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
+            o2Untrusted = true;
+            o2Reason = (m && m.o2SoftSkewed)
+              ? "O₂ Soft-Sensor paused (FI-2301 timestamp lag > 15 min); analyzer flatlined."
+              : "Flue O₂ (" + f(o2, 1) + "%) flatlined across 3 consecutive shifts — sensor suspected frozen; air trim bypassed.";
           }
         }
       }
       if(o2Untrusted){
         notes.push("Air trim bypassed: " + o2Reason);
+      } else if(!noDcs && isFinite(o2) && o2 < o2LowLim){
+        /* Priority #1B Low-O2 Safety Interlock: block COT/fuel increases and raise combustion air FI-2301 */
+        o2LowAlert = true;
+        o2To = Math.max(2.5, o2LowLim + 0.8);
+        if(dc.AB > 0 || dc.CD > 0){
+          dc.AB = Math.min(0, dc.AB); dc.CD = Math.min(0, dc.CD);
+          pkF = { AB:pk.AB + g * dc.AB, CD:pk.CD + g * dc.CD }; peakF = Math.max(pkF.AB, pkF.CD);
+          bedF = bedPlan + BEDF * (burn.AB + dc.AB + burn.CD + dc.CD) / 2;
+          notes.push("Low Flue O₂ safety interlock (< " + f(o2LowLim, 1) + "%): COT/fuel increase blocked until combustion air is raised.");
+        }
+        if(isFinite(stoichAir)){
+          airTgt = Math.round(stoichAir * (1 + o2To / (20.95 - o2To)));
+          if(isFinite(airNow) && (airTgt - airNow) > 8000){
+            airTgt = airNow + 8000;
+            var eaUp = (airTgt - stoichAir) / stoichAir;
+            if(eaUp > 0) o2To = Math.min(o2To, Math.round((20.95 * eaUp / (1 + eaUp)) * 10) / 10);
+          }
+        }
       } else if(!noDcs && isFinite(o2) && isFinite(o2t) && o2 > o2t + 0.05){
         var roomO2 = (cap - peakF) / O2_TST; o2To = Math.max(o2t, o2 - Math.max(0, Math.floor(roomO2 * 10) / 10));
-        if(o2To > o2 - 0.05){ o2To = o2; notes.push("Air trim held: less air makes the flame hotter, and the tubes have no room."); }
+        if(o2To > o2 - 0.05){
+          o2To = o2; notes.push("Air trim held: less air makes the flame hotter, and the tubes have no room.");
+        } else if(isFinite(stoichAir)){
+          airTgt = Math.round(stoichAir * (1 + o2To / (20.95 - o2To)));
+          if(isFinite(airNow) && (airNow - airTgt) > 8000){
+            airTgt = airNow - 8000;
+            var eaDn = (airTgt - stoichAir) / stoichAir;
+            if(eaDn > 0) o2To = Math.max(o2t, Math.min(o2, Math.round((20.95 * eaDn / (1 + eaDn)) * 10) / 10));
+          }
+        }
         peakF += O2_TST * (o2 - o2To);
       }
+      airTo = isFinite(airTgt) ? Math.round(airTgt) : airNow;
+      airDelta = (isFinite(airNow) && isFinite(airTo)) ? (airTo - airNow) : NaN;
+      /* Live Steam/Carbon (S/C) coking watch & APH stack temperature watch */
+      var scLowAlert = false;
+      if(!scAssumed && isFinite(scLive) && scLive < scMinLim){
+        scLowAlert = true;
+        notes.push("Low Steam/Carbon ratio (S/C " + f(scLive, 2) + " < " + f(scMinLim, 1) + "): catalyst coking watch — verify FIC-2402 steam flow.");
+      }
+      if(m && m.aphStatus === "dewpoint") notes.push("Low Stack Temp (TI-2302 " + f(m.stackTemp, 1) + " °C < 140 °C): APH cold-end acid dew-point corrosion watch.");
+      if(m && m.aphStatus === "fouling") notes.push("High Stack Temp (TI-2302 " + f(m.stackTemp, 1) + " °C > 180 °C): APH fouling or air-preheater leakage watch.");
       if(!noDcs && live && o2To < o2){ var eaC = o2 / (21 - o2), eaT = o2To / (21 - o2To), eff0 = m.overallEff > 0 ? m.overallEff / 100 : NaN;
         var stoichAirKg = (m.stoichAirNm3 > 0) ? (m.stoichAirNm3 * 1.293) : (m.fuelKgh * 16.25);
         var cpStk = (m.cpFlueStack > 0.15) ? m.cpFlueStack : 0.247;
@@ -2731,7 +2783,13 @@
       Array.prototype.forEach.call(document.querySelectorAll(".ct-6m-nudge-banner"), function(nd){ notes.push(esc(nd.textContent.replace(/^\S+\s*/, ""))); });
       /* goal ladder — Cash saving ONLY + separate non-cash Tube life value line */
       var RS = function(v){ return Math.abs(v) < 0.5 ? "₹ 0" : (v > 0 ? "+" : "−") + "₹ " + f(Math.abs(v), 0); };
-      var rsCash = noDcs ? 0 : ((isFinite(rsFuel) ? rsFuel : 0) + rsCot);
+      /* Universal sign convention (+ = cash saved, - = cash cost) for all 3 components */
+      var partsObj = {
+        feed: (!noDcs && isFinite(ec.feedRs)) ? ec.feedRs : 0,
+        fuel: (!noDcs && isFinite(ec.fuelRs)) ? -ec.fuelRs : 0,
+        air:  (!noDcs && isFinite(rsFuel)) ? rsFuel : 0
+      };
+      var rsCash = noDcs ? 0 : ((safetyForced ? 0 : (partsObj.feed + partsObj.fuel)) + partsObj.air);
       var G = [
         ["★", "Peep holes above " + LIM + " °C (of " + nTubes + ")", nOver0, "0", nOver1, "", 0, function(v){ return v === 0; }, null, null, "in tube life"],
         ["★", "TST peak" + (Object.keys(sus).length ? " (recheck excluded)" : ""), peakNow, "≤ " + LIM, peakF, "°C", 0, function(v){ return v <= LIM; }, null, null, "in tube life"],
@@ -2783,10 +2841,12 @@
         swingFuel: swingFuel,
         feedMode: feedMode,
         rsCash: rsCash,
-        parts: { feed: ec.feedRs || 0, fuel: ec.fuelRs || 0, air: isFinite(rsFuel) ? rsFuel : 0 },
+        parts: partsObj,
         lifeValue: lifeValueShift,
         cot: { a0: cot.AB, c0: cot.CD, a1: cB.AB + dc.AB, c1: cB.CD + dc.CD },
-        o2: { from: o2, to: isFinite(o2To) ? o2To : o2, untrusted: o2Untrusted, reason: o2Reason, source: o2Source },
+        o2: { from: o2, to: isFinite(o2To) ? o2To : o2, untrusted: o2Untrusted, reason: o2Reason, source: o2Source, airNow: airNow, airTo: airTo, airDelta: airDelta, lowO2: !!o2LowAlert, skewed: !!(m && m.o2SoftSkewed) },
+        sc: { val: scAssumed ? NaN : scLive, low: !!scLowAlert, min: scMinLim },
+        aph: { stackT: (m && m.stackTempLive ? m.stackTemp : NaN), airT: (m && m.airTempLive ? m.airTemp : NaN), status: (m && m.aphStatus) || "ok" },
         askMoves: adv,
         askText: cotSteps.map(function(s){ return s.text; }).join(" "),
         peak0: peakNow, peak1: peakF, slip0: slipNow, slip1: slipAfter, feed0: feedNow,
