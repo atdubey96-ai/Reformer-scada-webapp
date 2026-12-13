@@ -2464,11 +2464,19 @@
   function status(t){ set("auraStatus", esc(t)); }
 
   window.triggerAuraOptimizer = function(){
+    /* If user manually clicks Run while silent background sync is running, pause background sync cleanly */
+    if(!window.__auraLedgerMode && building && !window.__auraLedgerExplicit){
+      window.__auraLedgerAbort = true;
+      window.__auraLedgerMode = false;
+      window.__auraOptPending = false;
+    }
     if(window.__auraOptPending) return;
     if(typeof window.runCuboidAiPrediction !== "function"){ window.__auraRunSummary(); return; }
     if(!window.__auraLedgerMode) try{ window.auraFillSurveys(); }catch(e){}
     window.__auraOptPending = true; window.__furnaceOptLast = null;
-    var b0 = document.getElementById("btnRunAuraOptimization"); if(b0) b0.disabled = true; status("Running…");
+    if(!window.__auraLedgerMode){
+      var b0 = document.getElementById("btnRunAuraOptimization"); if(b0) b0.disabled = true; status("Running…");
+    }
     var done = false, go = function(){ if(done) return; done = true; window.removeEventListener("furnaceopt:done", go); window.__auraOptPending = false; window.__auraRunSummary(); };
     window.addEventListener("furnaceopt:done", go); setTimeout(go, 18000);
     var skipLiveSnap = !!window.__auraLedgerMode || !!window.__auraSurveyDt;
@@ -2491,9 +2499,9 @@
       if(!fo || !pl){ set("auraPrescriptionSummary", '<div class="au-notes">No saved TST survey could be read. Save a TST survey, then press Run.</div>'); if(btn) btn.disabled = false; status("No TST survey"); if(window.__auraRunDone) window.__auraRunDone(null); return; }
       if(fo.emptySurvey){
         var eRec = { v:2, model:MODEL_VER, limit:LIM, rsCash:0, parts:{feed:0,fuel:0,air:0}, lifeValue:0, cot:{a0:NaN,c0:NaN,a1:NaN,c1:NaN}, o2:{from:NaN,to:NaN}, askMoves:[], askText:"No TST readings recorded", peak0:NaN, peak1:NaN, slip0:NaN, slip1:NaN, feed0:NaN, dcs:false, burners:fo.burnersRecorded ? "rec" : "nr", lifeShift:{ actualHrs:NaN, planHrs:NaN, remYears:NaN } };
-        window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:0, plan:{}, v2:eRec, isHist:isHist };
-        if(btn) btn.disabled = false;
-        if(window.__auraRunDone) window.__auraRunDone(window.__auraLastRun);
+        var eRes = { dt:String(fo.surveyDt || ""), rsH:0, plan:{}, v2:eRec, isHist:isHist };
+        if(!window.__auraLedgerMode){ window.__auraLastRun = eRes; if(btn) btn.disabled = false; }
+        if(window.__auraRunDone) window.__auraRunDone(eRes);
         if(!window.__auraLedgerMode){ set("auraPrescriptionSummary", '<div class="au-notes">No peep-hole TST readings recorded for this survey.</div>'); window.auraRenderLedger(); }
         return;
       }
@@ -2786,7 +2794,8 @@
         burners: fo.burnersRecorded ? "rec" : "nr",
         lifeShift: { actualHrs: actLifeHrsShift, planHrs: planLifeHrsShift, remYears: lifeNow }
       };
-      window.__auraLastRun = { dt:String(fo.surveyDt || ""), rsH:rsCash, plan:advMap, v2:v2Rec, isHist:isHist };
+      var runRes = { dt:String(fo.surveyDt || ""), rsH:rsCash, plan:advMap, v2:v2Rec, isHist:isHist };
+      if(!window.__auraLedgerMode) window.__auraLastRun = runRes;
       var tiles = [
         ["is-money", isHist ? "Plan saving" : "Saving now", noDcs ? "₹ 0" : (rsCash >= 0 ? "₹ " + f(rsCash, 0) + " / h" : "−₹ " + f(-rsCash, 0) + " / h"), noDcs ? "no DCS at survey time" : (rsCash >= 0 ? "₹ " + f(rsCash * 8, 0) + " per 8 h shift (cash)" : "cash cost to keep TST ≤ " + LIM + " °C")],
         ["", "Efficiency", isFinite(effNow) ? f(effNow, 1) + (effAfter > effNow + 0.05 ? " → " + f(effAfter, 1) : "") + " %" : "—", scAssumed ? "overall · S/C 3.0 assumed" : "overall reformer"],
@@ -2809,25 +2818,25 @@
         + "Heat model fitted on " + fo.nSurveys + " TST surveys (" + f(fo.nObs, 0) + " readings), β " + f(fo.beta, 1) + " °C/unit, COT→TST γ " + f(g, 2) + ", ± " + f(fo.band, 0) + " °C." + chk
         + " Pre-reformer bed +" + f(fitBed, 3) + " °C per °C flue gas (live DCS fit, n=" + ((window.__foBedFit && window.__foBedFit.n) || 0) + "). SMR equilibrium CH₄ slope " + f(smrSlopePct, 2) + "%/°C COT at 22 kg/cm²g."
         + (fo.surveyDt ? " Survey " + esc(svLabel) + "." : ""));
-      if(typeof window.renderAdjustmentFromOptimiser === "function") window.renderAdjustmentFromOptimiser();
-      if(btn) btn.disabled = false;
+      if(!window.__auraLedgerMode && typeof window.renderAdjustmentFromOptimiser === "function") window.renderAdjustmentFromOptimiser();
+      if(!window.__auraLedgerMode && btn) btn.disabled = false;
       var nx = new Date(Date.now() + 15 * 60000);
-      if(window.__auraRunDone) window.__auraRunDone(window.__auraLastRun);
+      if(window.__auraRunDone) window.__auraRunDone(runRes);
       if(!window.__auraLedgerMode){
         try{ if(window.tubeLifeRun) window.tubeLifeRun(false); }catch(e){}
         try{ if(window.tubeLifeUsageRender) window.tubeLifeUsageRender(); }catch(e){}
         /* Only a live run (latest survey) writes to Ledger V2; passively viewing past surveys NEVER writes to DB */
-        if(!isHist && v2Rec && window.__auraLastRun.dt){
+        if(!isHist && v2Rec && runRes.dt){
           try{
-            var lv2 = ld2Load(), dtNow = String(window.__auraLastRun.dt), prevRow = lv2.rows[dtNow] || {};
+            var lv2 = ld2Load(), dtNow = String(runRes.dt), prevRow = lv2.rows[dtNow] || {};
             var isLiveIssued = dtNow >= liveIssueStart();
             lv2.rows[dtNow] = Object.assign({}, v2Rec, { issued: isLiveIssued, issuedAt: isLiveIssued ? (prevRow.issuedAt || Date.now()) : null });
             ld2Save(lv2);
           }catch(e){}
         }
         try{ window.auraRenderLedger(); }catch(e){}
+        status((window.__auraSurveyDt ? "Survey " + svLabel + " · " : "") + "Updated " + new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) + (isHist ? " · replay" : " · next " + nx.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })));
       }
-      status((window.__auraSurveyDt ? "Survey " + svLabel + " · " : "") + "Updated " + new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) + (isHist ? " · replay" : " · next " + nx.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })));
     });
   };
   /* survey selector: default = latest saved survey; picking one reruns the advisor on that survey and the DCS data at that time */
@@ -3046,22 +3055,29 @@
     (function next(){
       if(window.__auraLedgerAbort){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        window.__auraSurveyDt = keep;
+        ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         window.auraRenderLedger(); return;
       }
       if(i >= dirty.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
+        window.__auraSurveyDt = keep;
         ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
-        window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
+        window.auraRenderLedger();
+        if(typeof window.v3AdvisorRender === "function") window.v3AdvisorRender();
         return;
       }
       var curIdx = ++i, e = dirty[curIdx - 1];
-      if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger("auto " + curIdx + "/" + dirty.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
           var old = curRows[e.dt] || {}, keepIssued = String(e.dt) >= glStart;
           nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
-        setTimeout(next, 0);
+        /* Checkpoint every 40 shifts so progress is never lost on refresh/close */
+        if(curIdx % 40 === 0){
+          ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
+        }
+        setTimeout(next, 20);
       });
     })();
   };
@@ -3071,8 +3087,8 @@
     var ready = window.__sharedKvReadyPromise ? Promise.race([window.__sharedKvReadyPromise, new Promise(function(r){ setTimeout(r, 8000); })]) : Promise.resolve();
     Promise.resolve(ready).then(function(){
       if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt){
-        try{ window.auraAutoSyncLedger(); }catch(e){}
-        if(!building) try{ window.triggerAuraOptimizer(); }catch(e){}
+        try{ window.triggerAuraOptimizer(); }catch(e){}
+        setTimeout(function(){ if(!building && !window.__auraSurveyDt) try{ window.auraAutoSyncLedger(); }catch(e){} }, 3500);
       }
     });
   }
