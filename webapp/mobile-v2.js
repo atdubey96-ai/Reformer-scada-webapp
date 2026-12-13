@@ -2465,11 +2465,12 @@
   function status(t){ set("auraStatus", esc(t)); }
 
   window.triggerAuraOptimizer = function(){
-    /* If user manually clicks Run while silent background sync is running, pause background sync cleanly */
+    /* If user manually picks a shift or clicks Run while silent background sync is running, pause background sync cleanly WITHOUT overwriting the user's chosen shift */
     if(!window.__auraLedgerMode && building && !window.__auraLedgerExplicit){
       window.__auraLedgerAbort = true;
       window.__auraLedgerMode = false;
       window.__auraOptPending = false;
+      building = false;
     }
     if(window.__auraOptPending) return;
     if(typeof window.runCuboidAiPrediction !== "function"){ window.__auraRunSummary(); return; }
@@ -3115,9 +3116,9 @@
     (function next(){
       if(window.__auraLedgerAbort){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
-        window.__auraSurveyDt = keep;
+        /* Preserve user's newly selected shift; only checkpoint rows computed so far */
         ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
-        window.auraRenderLedger(); return;
+        return;
       }
       if(i >= dirty.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
