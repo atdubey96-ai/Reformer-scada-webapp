@@ -337,11 +337,12 @@
         why: o2.reason || "Flue O₂ reading outside trusted SMR range (1.0–7.5%) or frozen. Air trim and its phantom savings are excluded until the analyzer is calibrated."
       });
     } else if(isNum(o2.from) && isNum(o2.to) && o2.from > o2.to + 0.15){
+      var o2SrcLbl = o2.source === "soft-sensor" ? " (Soft-Sensor FI-2301)" : "";
       list.push({
         id: "o2-trim", n: num++, hold: false,
-        title: "Trim combustion air — Flue O₂ " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (in small steps)",
+        title: "Trim combustion air — Flue O₂" + o2SrcLbl + " " + f(o2.from, 1) + "% → " + f(o2.to, 1) + "% (in small steps)",
         eff: airRs > 0 ? "+" + rsFmt(airRs) + "/h" : "Fuel save",
-        effSub: "Stack loss cut",
+        effSub: o2.source === "soft-sensor" ? "Soft-Sensor · Stack loss" : "Stack loss cut",
         code: "O2-TRIM", side: ["ECON"],
         why: "Excess flue O₂ (" + f(o2.from, 1) + "%) carries extra heat up the stack. Trimming combustion air toward " + f(o2.to, 1) + "% cuts fuel consumption while watching CO and flame stability."
       });
@@ -466,6 +467,26 @@
         code: "ECON",
         why: "SMR equilibrium links COT and CH₄ slip (fixed 88% overall efficiency); COT will not be lowered past the Admin CH₄ slip limit.",
         room: (function(){ var sm = 2.3; try{ var p = JSON.parse(localStorage.getItem("auraPricesV1") || "null"); if(p && Number(p.slipMax) > 0.5) sm = Number(p.slipMax); }catch(e){} return isNum(v2.slip1) ? (f(Math.max(0, sm - v2.slip1), 2) + " % to " + f(sm, 1)) : "—"; })()
+      },
+      {
+        val: "Steam / Carbon (S/C · FIC-2402)",
+        now: (function(){ var rd = window.__reformerDashState; var sc = rd && rd.metrics && isNum(rd.metrics.scRatio) ? rd.metrics.scRatio : NaN; return isFinite(sc) ? f(sc, 2) + " mol/mol" : "—"; })(),
+        pred: "Hold",
+        act: "—",
+        movedBy: "FIC-2402 / FIC-2405",
+        code: "NONE",
+        why: "Live molar Steam-to-Carbon ratio from Process Steam (FIC-2402) and Feed (FIC-2405); protects catalyst coking margin and sets SMR CH₄ equilibrium.",
+        room: "Design 2.9–3.3"
+      },
+      {
+        val: "Stack temp (TI-2302)",
+        now: (function(){ var rd = window.__reformerDashState; var st = rd && rd.metrics && rd.metrics.stackTempLive ? rd.metrics.stackTemp : (isNum(cur.stackTemp) ? Number(cur.stackTemp) : NaN); return isFinite(st) ? f(st, 1) + " °C" : "—"; })(),
+        pred: "—",
+        act: isNum(nxt.stackTemp) ? f(Number(nxt.stackTemp), 1) + " °C" : "—",
+        movedBy: "Air trim & APH",
+        code: "NONE",
+        why: "Live flue gas stack temperature (TI-2302) drives true stack sensible heat loss and overall thermal efficiency.",
+        room: "Target ≤ 175 °C"
       },
       {
         val: "Pre-reformer bed (TI-2412)",

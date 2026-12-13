@@ -1534,6 +1534,26 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
             <input type="number" id="td-ng-fuel-temp" class="td-input" placeholder="Enter value" step="0.1">
           </div>
 
+          <div class="td-field-group">
+            <label class="td-label">Combustion Air Flow <span class="td-unit">(Nm3/h, FI-2301)</span></label>
+            <input type="number" id="td-comb-air-flow" class="td-input" placeholder="Enter value" step="1">
+          </div>
+
+          <div class="td-field-group">
+            <label class="td-label">Process Steam Flow <span class="td-unit">(kg/h, FIC-2402)</span></label>
+            <input type="number" id="td-proc-steam" class="td-input" placeholder="Enter value" step="1">
+          </div>
+
+          <div class="td-field-group">
+            <label class="td-label">Stack Temp <span class="td-unit">(°C, TI-2302)</span></label>
+            <input type="number" id="td-stack-temp" class="td-input" placeholder="Enter value" step="0.1">
+          </div>
+
+          <div class="td-field-group">
+            <label class="td-label">Comb. Air Inlet Temp <span class="td-unit">(°C, TIC-2308)</span></label>
+            <input type="number" id="td-comb-air-temp" class="td-input" placeholder="Enter value" step="0.1">
+          </div>
+
         </div>
       </div>
       </div>
@@ -2951,11 +2971,12 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     cotAB:["GJA.2041ti2503b.pv","GJA.2041ti2501.pv"], cotCD:["GJA.2041ti2503c.pv","GJA.2041ti2502.pv"],
     ch4:"GJA.2041ai2901.pv", o2:"GJA.2041ai2401.pv", o2Lab:"GJA.EXCESS_O2_LAB.pv",
     flue:"GJA.2041ti2408.pv", feed:"GJA.2041fic2405.pv",
-    psa1:"GJA.2041fic2904.pv", offgas:"GJA.2041fic3009.pv", procSteam:"GJA.PROC_STEAM.pv",
+    psa1:"GJA.2041fic2904.pv", offgas:"GJA.2041fic3009.pv", procSteam:"GJA.2041fic2402.pv",
+    combAirFlow:"GJA.2041fi2301.pv", combAirTemp:"GJA.2041tic2308.pv", stackTemp:"GJA.2041ti2302.pv",
     bed:"GJA.2041ti2412.pv", tipOg:"GJA.2041pi2501a.pv", tipNg:"GJA.2041pi2504a.pv", tipNap:"GJA.2041pi2507a.pv",
     fuelNap:"GJA.2041fi6301.pv", fuelNg:"GJA.2041fic6311.pv"
   };
-  var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], o2Lab:[0.3,15], flue:[800,1200], feed:[5000,30000], psa1:[5000,60000], procSteam:[5000,120000], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
+  var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], o2Lab:[0.3,15], flue:[800,1200], feed:[5000,30000], psa1:[5000,60000], procSteam:[5000,120000], combAirFlow:[20000,250000], combAirTemp:[50,750], stackTemp:[80,450], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
   /* pre-reformer bed (naphtha mode): heated by reformer flue gas. Auto-fitted from 120d DCS (empirical HGU-3 prior 0.126 x 0.404 = 0.051) */
   var BED_MIN = 485, BED_PER_FLUE = 0.126, FLUE_PER_COT = 0.404, FLUE_PER_UPPER = 60;
   window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT };
@@ -5115,7 +5136,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=162"></script>
+<script src="./js/scada-engine.js?v=169"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -5825,9 +5846,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=162"></script>
+<script src="./js/energy-balance.js?v=169"></script>
 <script src="./js/jobs-engine.js?v=162"></script>
-<script src="./mobile-v2.js?v=156"></script>
+<script src="./mobile-v2.js?v=169"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -7015,8 +7036,8 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=163" defer></script>
+<script src="./v3-shell.js?v=169" defer></script>
 <script src="./v3-tubelife.js?v=152" defer></script>
-<script src="./v3-advisor.js?v=163" defer></script>
+<script src="./v3-advisor.js?v=169" defer></script>
 </body>
 </html>

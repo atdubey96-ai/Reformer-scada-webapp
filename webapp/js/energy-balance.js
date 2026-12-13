@@ -5,11 +5,11 @@
   var REFORMER_DASH_HISTORY_WINDOW_MS = 8 * 60 * 60 * 1000;
   var REFORMER_DASH_BUCKET_MS = 15 * 60 * 1000;
   var REFORMER_DASH_DYNAMIC_TAGS = {
-    combAirFlow: "GJA.COMB_AIR_FLOW.pv",   /* Nm3/h (fallback: component-wise stoichiometry) */
-    combAirTemp: "GJA.COMB_AIR_TEMP.pv",   /* degC (fallback: 540 degC APH air) */
-    excessO2Lab: "GJA.EXCESS_O2_LAB.pv",   /* %Vol (fallback: AI-2401 / manual 6.1%) */
-    stackTemp:   "GJA.STACK_TEMP.pv",      /* degC (fallback: 160 degC) */
-    procSteam:   "GJA.PROC_STEAM.pv"       /* kg/h (optional; fallback: 3 x Feed) */
+    combAirFlow: "GJA.2041fi2301.pv",      /* Nm3/h, FD fan combustion air (fallback: stoichiometry) */
+    combAirTemp: "GJA.2041tic2308.pv",     /* degC, APH preheated air to 2041-F-101 (fallback: 540 C) */
+    excessO2Lab: "GJA.EXCESS_O2_LAB.pv",   /* %Vol (fallback: Soft-Sensor FI-2301 / manual / AI-2401) */
+    stackTemp:   "GJA.2041ti2302.pv",      /* degC, flue gas to chimney (fallback: 160 C) */
+    procSteam:   "GJA.2041fic2402.pv"      /* kg/h, process steam to reformer (live S/C ratio) */
   };
   var REFORMER_DASH_AIR_INLET_TEMP_DEFAULT = 540; /* degC, HGU-3 APH combustion air inlet */
   var REFORMER_DASH_CASING_LOSS_FRAC = 0.015;     /* 1.5% LHV radiation/casing loss (API 560) */
@@ -60,7 +60,11 @@
     ngTipP: "ngTip",
     naphthaTipP: "ngFlow",
     tag2411: "preInlet",
-    ngFuelTemp: "preOutlet"
+    ngFuelTemp: "preOutlet",
+    combAirFlow: "combAirFlow",
+    procSteam: "procSteam",
+    stackTemp: "stackTemp",
+    combAirTemp: "combAirTemp"
   };
   var REFORMER_DASH_PROCESS_ROWS = [
     { label:"HGU Load", key:"hguLoad", unit:"%", min:65, max:110 },
@@ -1003,14 +1007,25 @@
       + nz(naphthaMassKgh) * stoichNapNm3PerKg
       + ngFuelFlow * gpNg.stoichAirNm3;
 
-    /* Dynamic Excess O2 priority: live GJA.EXCESS_O2_LAB.pv -> manual lab override -> AI-2401 */
+    /* Dynamic Combustion Air Flow (GJA.2041fi2301.pv) & Stoichiometric Dry Flue O2 Soft-Sensor */
+    var airFlowLive = isFiniteNumber(pv.combAirFlow) && pv.combAirFlow > 5000;
+    var o2Soft = NaN, o2SoftValid = false;
+    if(airFlowLive && stoichAirNm3 > 5000){
+      var eaSoft = (pv.combAirFlow - stoichAirNm3) / stoichAirNm3;
+      if(eaSoft > -0.25 && eaSoft < 2.0){
+        var o2c = (20.95 * eaSoft) / (1 + eaSoft);
+        if(isFinite(o2c)){
+          o2Soft = Math.round(o2c * 100) / 100;
+          o2SoftValid = (o2Soft >= 0.5 && o2Soft <= 9.0);
+        }
+      }
+    }
+    /* Dynamic Excess O2 priority: live GJA.EXCESS_O2_LAB.pv -> valid Soft-Sensor (FI-2301) -> manual lab override -> AI-2401 */
     var o2LabLive = isFiniteNumber(pv.excessO2Lab) && pv.excessO2Lab > 0 && pv.excessO2Lab < 20;
-    var o2Manual = !pv.__isHistorical && !o2LabLive && REFORMER_DASH_MANUAL_O2 > 0 && REFORMER_DASH_MANUAL_O2 < 20;
-    var o2 = o2LabLive ? pv.excessO2Lab : (o2Manual ? REFORMER_DASH_MANUAL_O2 : (isFiniteNumber(pv.excessO2) && pv.excessO2 >= 0 && pv.excessO2 < 20 ? pv.excessO2 : 0));
+    var o2Manual = !pv.__isHistorical && !o2LabLive && !o2SoftValid && REFORMER_DASH_MANUAL_O2 > 0 && REFORMER_DASH_MANUAL_O2 < 20;
+    var o2 = o2LabLive ? pv.excessO2Lab : (o2SoftValid ? o2Soft : (o2Manual ? REFORMER_DASH_MANUAL_O2 : (isFiniteNumber(pv.excessO2) && pv.excessO2 >= 0 && pv.excessO2 < 20 ? pv.excessO2 : 0)));
     var excessAir = o2 / Math.max(1, 21 - o2);
 
-    /* Dynamic Combustion Air Flow (GJA.COMB_AIR_FLOW.pv) or exact stoich*(1+EA) fallback */
-    var airFlowLive = isFiniteNumber(pv.combAirFlow) && pv.combAirFlow > 5000;
     var airNm3h = airFlowLive ? pv.combAirFlow : (stoichAirNm3 > 0 ? stoichAirNm3 * (1 + excessAir) : REFORMER_DASH_COMB_AIR_NM3H);
     var airKgh = airNm3h * REFORMER_DASH_AIR_DENSITY;
     var fuelKgh = fuelMassKgh > 0 ? fuelMassKgh : (airKgh / (REFORMER_DASH_STOICH_AIR_KG * (1 + excessAir)));
@@ -1045,8 +1060,11 @@
     var slipLossFactor = 0, balanceLossFactor = 0;
     var totalLossFactor = flueLossFactor;
     var procSteam = isFiniteNumber(pv.procSteam) && pv.procSteam > 0 ? pv.procSteam : null;
-    var scRatio = (procSteam !== null && isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000)
-      ? (procSteam / pv.feedFlowKgh) * (14.2 / 18.015) /* molar S/C for naphtha CH2.2 */
+    var feedForSc = isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000 ? pv.feedFlowKgh : (typeof getCurrentReformerHguFeedFlowRaw === "function" ? getCurrentReformerHguFeedFlowRaw() : null);
+    var activeFeedMode = sanitizeReformerDashHguMode(REFORMER_DASH_HGU_MODE);
+    var cFrac = activeFeedMode === "ng" ? 0.75 : 0.848;
+    var scRatio = (procSteam !== null && isFiniteNumber(feedForSc) && feedForSc > 1000)
+      ? (procSteam / 18.015) / ((feedForSc * cFrac) / 12.011)
       : null;
     return {
       psa1NCV: psa1NCV,
@@ -1057,13 +1075,16 @@
       ngFuelFlow: ngFuelFlow,
       ngIsLive: ngIsLive,
       airNm3h: airNm3h,
+      airFlowLive: airFlowLive,
       airKgh: airKgh,
       airTemp: airTemp,
+      airTempLive: airTempLive,
       airPreheatHeat: airPreheatHeat,
       stoichAirNm3: stoichAirNm3,
       cpFlueExit: cpFlueExit,
       cpFlueStack: cpFlueStack,
       stackTemp: stackTemp,
+      stackTempLive: stackTempLive,
       stackLoss: stackLoss,
       casingLoss: casingLoss,
       convRecovered: convRecovered,
@@ -1071,6 +1092,8 @@
       overallEff: overallEff,
       excessAir: excessAir,
       o2Used: o2,
+      o2Soft: o2Soft,
+      o2SoftValid: o2SoftValid,
       o2Manual: o2Manual,
       o2LabLive: o2LabLive,
       fuelKgh: fuelKgh,
@@ -1250,14 +1273,14 @@
         buildHeatDutyCalcCard("Fuel Heat Duty", "var(--refdash-accent-2)", fuels.map(function(item){
           return buildHeatDutyCalcRow(item.name, item.formula, formatValue(item.duty, 3) + " Gcal/h", item.color);
         }), "Gas duties use Nm3/h x kcal/Nm3. Naphtha duty uses (FI-6301 - 500) kg/h x kcal/kg."),
-        buildHeatDutyCalcCard("Flue Gas Loss (reformer exit)", "var(--refdash-red)", [
-          buildHeatDutyCalcRow("Combustion air", "design 133 kNm3/h x 1.293 kg/Nm3", formatValue(metrics.airKgh, 0) + " kg/h", "var(--refdash-cyan)"),
-          buildHeatDutyCalcRow("Excess air", "O2 / (21 - O2), O2 = " + formatValue(metrics.o2Used, 2) + (metrics.o2Manual ? " % (manual lab value)" : " % (AI-2401)"), formatValue(metrics.excessAir * 100, 1) + " %", "var(--refdash-cyan)"),
-          buildHeatDutyCalcRow("Fuel fired", "air / (16.25 x (1 + excess air))", formatValue(metrics.fuelKgh, 0) + " kg/h", "var(--refdash-accent-2)"),
-          buildHeatDutyCalcRow("Flue gas flow", "air + fuel (17.25 kg/kg at 0% excess air)", formatValue(metrics.flueGasKgh, 0) + " kg/h", "var(--refdash-red)"),
-          buildHeatDutyCalcRow("Flue gas temp", "TI-2408 reformer exit", formatValue(metrics.flueT, 1) + " degC", "var(--refdash-red)"),
-          buildHeatDutyCalcRow("Flue gas heat loss", "flue gas x 0.3059 kcal/kg C x (TI-2408 - 25) / 1,000,000", formatValue(metrics.flueLoss, 3) + " Gcal/h", "var(--refdash-red)")
-        ], "Heat leaving the radiant box with the flue gas at reformer exit (not stack), from design combustion data and Cp 0.3059 kcal/kg C."),
+        buildHeatDutyCalcCard("Flue Gas, APH & Stack Loss", "var(--refdash-red)", [
+          buildHeatDutyCalcRow("Combustion air (FI-2301)", (metrics.airFlowLive ? "live FI-2301 (" + formatValue(metrics.airNm3h, 0) + " Nm3/h)" : "stoich fallback") + " x 1.293 kg/Nm3", formatValue(metrics.airKgh, 0) + " kg/h", "var(--refdash-cyan)"),
+          buildHeatDutyCalcRow("Air inlet temp (TIC-2308)", metrics.airTempLive ? "live APH outlet to 2041-F-101" : "default 540 C APH", formatValue(metrics.airTemp, 1) + " degC (+" + formatValue(metrics.airPreheatHeat, 2) + " Gcal/h)", "var(--refdash-accent)"),
+          buildHeatDutyCalcRow("Excess air & O2", "O2 = " + formatValue(metrics.o2Used, 2) + (metrics.o2LabLive ? " % (Lab tag)" : metrics.o2SoftValid ? " % (Soft-Sensor FI-2301)" : metrics.o2Manual ? " % (manual lab)" : " % (AI-2401)"), formatValue(metrics.excessAir * 100, 1) + " %", "var(--refdash-cyan)"),
+          buildHeatDutyCalcRow("Stack temp (TI-2302)", metrics.stackTempLive ? "live chimney exit temp" : "default 160 C stack", formatValue(metrics.stackTemp, 1) + " degC (loss " + formatValue(metrics.stackLoss, 2) + " Gcal/h)", "var(--refdash-red)"),
+          buildHeatDutyCalcRow("Process steam & S/C (FIC-2402)", metrics.procSteam ? (formatValue(metrics.procSteam, 0) + " kg/h steam") : "no live FIC-2402", metrics.scRatio ? (formatValue(metrics.scRatio, 2) + " mol/mol") : "—", "var(--refdash-green)"),
+          buildHeatDutyCalcRow("Flue gas exit (TI-2408)", "flue gas x Cp x (TI-2408 - 25) / 1e6", formatValue(metrics.flueLoss, 3) + " Gcal/h", "var(--refdash-red)")
+        ], "Uses live FI-2301 combustion air, TIC-2308 APH air temp, TI-2302 stack temp, and FIC-2402 process steam."),
         buildHeatDutyCalcCard("Heat Balance", "var(--refdash-blue)", [
           buildHeatDutyCalcRow("Total heat input", "PSA-1 + PSA-2 + naphtha + natural gas duties", formatValue(metrics.totalHeat, 3) + " Gcal/h", "var(--refdash-accent-2)"),
           buildHeatDutyCalcRow("Flue gas loss", "from flue gas card", formatValue(metrics.flueLoss, 3) + " Gcal/h", "var(--refdash-red)"),
