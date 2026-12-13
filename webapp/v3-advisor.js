@@ -542,7 +542,7 @@
 
     var goalTxt = isNum(v2.peak0)
       ? ("Keep peak TST (" + f(v2.peak0, 0) + " °C · " + f(bNow, 2) + " h/h) under " + lim + " °C while balancing firing & fuel. Est. cash " + (shiftCash >= 0 ? "+" : "") + rsFmt(shiftCash) + " / 8h shift.")
-      : "Run the advisor on a saved TST survey to generate shift actions.";
+      : "Run APC Control on a saved TST survey to generate shift actions.";
 
     var quals = [
       '<span class="v3a-q ok"><i></i>TST ' + curZ.count + ' / 60 readings</span>',
@@ -813,7 +813,7 @@
     /* 1. Two-card 30-second summary: Tube Protection vs Cash Impact */
     var tubeTitle = isNum(v2.peak0) && isNum(v2.peak1)
       ? (dTst <= -1 ? ("Cool peak tube: " + f(v2.peak0, 0) + " → " + f(v2.peak1, 0) + " °C (" + f(dTst, 0) + " °C)") : ("Peak tube steady at " + f(v2.peak0, 0) + " °C"))
-      : "Run Advisor to check tube temperatures";
+      : "Run APC Control to check tube temperatures";
     var tubeSub = isNum(bNow) && isNum(bPln)
       ? ("Tube wear drops from <b>" + f(bNow, 2) + " → " + f(bPln, 2) + " h life / op. h</b>" + (dropPct > 5 ? (" (" + dropPct + "% slower aging)") : "") + " · Hot tubes (≥ 950 °C): <b>" + curZ.nOver950 + " → " + hotAfter + "</b>.")
       : "No TST readings for this shift.";

@@ -59,7 +59,7 @@
   /* ---------- page map ---------- */
   var OPS = [
     { id:"overview", label:"Overview", desc:"Live reformer state for this shift.", tab:"cuboidstack" },
-    { id:"advisor", label:"Advisor", desc:"Recommended burner and fuel moves for this shift. Runs every 15 minutes.", tab:"cuboidstack" },
+    { id:"advisor", label:"APC Control", desc:"Recommended burner and fuel moves for this shift. Runs every 15 minutes.", tab:"cuboidstack" },
     { id:"analytics", label:"Analytics", desc:"Process trends, TST trends, tube creep life, burner mix and cleaning log.",
       subs:[["trends","Trends","reformerdash"],["tst","TST trends","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
     { id:"perf", label:"Energy Balance", desc:"Live efficiency and heat duty from DCS values.",
@@ -70,13 +70,13 @@
     { id:"alarms", label:"Alarms", desc:"Active alarms and acknowledgement.", tab:"alarms" }
   ];
   var ADM = [
-    { id:"limits", label:"Limits & targets", desc:"Hard limits and targets used by alarms, the advisor and tube life." },
+    { id:"limits", label:"Limits & targets", desc:"Hard limits and targets used by alarms, APC Control and tube life." },
     { id:"basis", label:"Plant & fuel basis", desc:"Fuel compositions, NCVs and the HGU load basis used by every calculation.", tab:"reformerdash", rd:"composition" },
     { id:"tube", label:"Tube design basis", desc:"Creep design inputs, metallurgy and the tube in-service date." },
     { id:"dcs", label:"DCS tags & data health", desc:"Where each value comes from, how fresh it is, and the Excel push.", tab:"reformerdash", rd:"overview" },
     { id:"fix", label:"Data corrections", desc:"Back-dating, OCR, deleting surveys and clearing cleaning records.",
       subs:[["burner","Burner snapshots","burner"],["tst","TST surveys","tempdata"],["clean","Cleaning records","cleaning"],["book","Workbook",""]] },
-    { id:"model", label:"Model & ledger", desc:"Advisor model diagnostics, ledger rebuild and the heat-duty formula audit.", tab:"reformerdash", rd:"heatduty" },
+    { id:"model", label:"Model & ledger", desc:"APC Control model diagnostics, ledger rebuild and the heat-duty formula audit.", tab:"reformerdash", rd:"heatduty" },
     { id:"instr", label:"Instructions", desc:"Publish the shift instruction shown at the top of every operator screen." },
     { id:"access", label:"Access & devices", desc:"Password, login devices, alerts and the admin auto-lock." },
     { id:"look", label:"Appearance", desc:"Theme and burner icon style." }
@@ -636,7 +636,7 @@
       var sub = rows.length ? '<div class="v3-mu s v3-mv-sub">' + esc(rows.join("  |  ")) + '</div>' : '';
       return '<div class="v3-mv"><span class="n">' + (i + 1) + '</span><div class="v3-mv-body"><div class="b v3-mv-t">' + esc(title) + '</div>' + sub + '</div></div>';
     }).join("")
-      : '<p class="v3-mu">' + esc((($("#stack-adjustment-list") || {}).textContent || "No moves yet. The advisor runs every 15 minutes.").replace(/\s+/g, " ").trim()) + '</p>';
+      : '<p class="v3-mu">' + esc((($("#stack-adjustment-list") || {}).textContent || "No moves yet. APC Control runs every 15 minutes.").replace(/\s+/g, " ").trim()) + '</p>';
     var tl = $$("#tluMain .tlu-t > div");
     var tval = function(i){ var d = tl[i]; return d ? { b:((d.querySelector("b") || {}).textContent || "—").replace(/\s*used$/i, ""), i:(d.querySelector("i") || {}).textContent || "" } : { b:"—", i:"" }; };
     var t0 = tval(0), t1 = tval(1);
@@ -647,7 +647,7 @@
     var openJobs = 0;
     try{ (JSON.parse(localStorage.getItem("jobsReformerData") || localStorage.getItem("jobsReformerJobs") || "[]") || []).forEach(function(j){ if(j && j.status !== "done" && j.status !== "Done") openJobs++; }); }catch(e){}
     el.innerHTML =
-      '<div class="v3-card"><div class="v3-ch"><h3>Shift actions</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-advisor">Open advisor →</button></div>' + acts + '</div>' +
+      '<div class="v3-card"><div class="v3-ch"><h3>Shift actions</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-advisor">Open APC Control →</button></div>' + acts + '</div>' +
       '<div class="v3-card"><div class="v3-ch"><h3>Tube life used</h3><span class="v3-sp"></span><button type="button" class="v3-link" data-act="go-tube">Details →</button></div>' +
         '<div class="v3-two"><div><div class="v3-mu s">Worst tube (h life / op. h)</div><div class="num big">' + esc(t0.b) + '</div><div class="v3-mu s">' + esc(t0.i) + '</div></div>' +
         '<div><div class="v3-mu s">Design life used</div><div class="num big">' + esc(t1.b) + '</div><div class="v3-mu s">' + esc(t1.i) + '</div></div></div></div>' +
@@ -877,7 +877,7 @@
       (directive && directive.text ? '<h4>Shift instruction</h4><p>' + esc(directive.text) + '</p>' : "") +
       '<h4>Key values</h4><div class="g">' + k + '</div>' +
       '<h4>Latest TST survey</h4><p>' + (sv ? esc(String(sv.dt).replace("T", " ") + " · " + sv.shift + (pk ? " · peak " + pk.v + " °C at " + pk.where : "")) : "None") + '</p>' +
-      '<h4>Advisor moves</h4>' + (moves ? '<ol>' + moves + '</ol>' : '<p>None</p>') +
+      '<h4>APC Control moves</h4>' + (moves ? '<ol>' + moves + '</ol>' : '<p>None</p>') +
       '<h4>Alarms</h4><p>' + esc((($("#headerAlarmDropdownMeta") || {}).textContent || "No active alarms").trim()) + '</p>';
     window.print();
   }
@@ -954,7 +954,7 @@
     var bLeg = $("#tab-burner .legend-item.li-B");
     if(bLeg && /\bFO\b/.test(bLeg.textContent)) bLeg.textContent = bLeg.textContent.replace(/\bFO\b/g, "Off gas");
     var auT = $("#auraReformerWidget .au-title");
-    if(auT && auT.textContent.trim().toUpperCase() !== "ADVISOR") auT.textContent = "ADVISOR";
+    if(auT && auT.textContent.trim().toUpperCase() !== "APC CONTROL") auT.textContent = "APC CONTROL";
     var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
     if(cs && /Select the date/i.test(cs.textContent)){
       cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift Logs Entry → 3 · Cleaning & tips.";
