@@ -273,44 +273,54 @@
       return NaN;
     }
 
-    /* COT / Fuel step or Hold card (uses active Swing Fuel valve & absolute kg/h or Nm3/h, no % shown) */
+    /* COT / Fuel step or Hold card (uses active Swing Fuel valve & absolute kg/h or Nm3/h, never vague "Adjust") */
     var cot = v2.cot || {};
     var dcAB = isNum(cot.a1) && isNum(cot.a0) ? cot.a1 - cot.a0 : 0;
     var dcCD = isNum(cot.c1) && isNum(cot.c0) ? cot.c1 - cot.c0 : 0;
+    var avgDc = (dcAB + dcCD) / 2;
     var askTxt = String(v2.askText || "").trim();
-    if(askTxt && (Math.abs(dcAB) >= 0.5 || Math.abs(dcCD) >= 0.5 || /FIC|fuel/i.test(askTxt))){
-      var fuelRs = isNum(v2.parts && v2.parts.fuel) ? v2.parts.fuel : 0;
-      var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
-      var pctNum = mFic ? parseFloat(mFic[1].replace("−", "-")) : NaN;
-      var flNow = swingFlowAt(D.curEntry, !D.lr.isHist);
-      var flDelta = (isFinite(flNow) && isFinite(pctNum)) ? Math.round(flNow * pctNum / 100) : NaN;
-      var flTgt = (isFinite(flNow) && isFinite(flDelta)) ? Math.round(flNow + flDelta) : NaN;
+    var flNow = swingFlowAt(D.curEntry, !D.lr.isHist);
+    var mFic = askTxt.match(/FIC\s*([+\-−]?\d+(?:\.\d+)?)%/i);
+    var pctNum = mFic ? parseFloat(mFic[1].replace("−", "-")) : (Math.abs(avgDc) >= 0.5 ? avgDc * 0.45 : 0);
+    var flDelta = isFinite(flNow)
+      ? Math.round(flNow * pctNum / 100)
+      : (Math.abs(pctNum) >= 0.1 ? Math.round((isNapSwing ? 3400 : 950) * pctNum / 100) : 0);
+    var flTgt = isFinite(flNow) ? Math.round(flNow + flDelta) : NaN;
+    var cotTgtStr = (isNum(cot.a1) && isNum(cot.c1))
+      ? (" · Target COT AB " + f(cot.a1, 0) + " / CD " + f(cot.c1, 0) + " °C")
+      : (isNum(cot.a0) && isNum(cot.c0) ? (" · COT AB " + f(cot.a0, 0) + " / CD " + f(cot.c0, 0) + " °C") : "");
+    var fuelRs = isNum(v2.parts && v2.parts.fuel) ? v2.parts.fuel : 0;
+
+    if(Math.abs(flDelta) >= 5){
       var ficPart = isFinite(flTgt)
         ? (swingTag + ": " + f(flNow, 0) + " → " + f(flTgt, 0) + " " + swingUnit + " (" + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + ")")
-        : ("Adjust " + swingTag);
-      var shortFuel = ficPart
-        + (isNum(cot.a1) && isNum(cot.c1) ? (" · Target COT AB " + f(cot.a1, 0) + " / CD " + f(cot.c1, 0) + " °C") : "");
+        : (swingTag + ": " + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + " (est.)");
       var whyAbs = isFinite(flTgt)
-        ? ("Move " + swingTag + " from " + f(flNow, 0) + " to " + f(flTgt, 0) + " " + swingUnit + " (" + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + ") to balance burner cuts and hold COT target AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.")
-        : askTxt.replace(/[+\-−]?\d+(?:\.\d+)?%/g, function(){ return "step"; });
+        ? ("Move " + swingTag + " from " + f(flNow, 0) + " to " + f(flTgt, 0) + " " + swingUnit + " (" + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + ") to balance burner cuts and reach COT AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.")
+        : ("Change " + swingTag + " by " + (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit + " to balance burner cuts and reach COT AB " + f(cot.a1, 0) + " °C / CD " + f(cot.c1, 0) + " °C in 2 °C steps.");
       list.push({
         id: "cot-fuel", n: num++, hold: false,
-        title: shortFuel,
-        eff: isFinite(flDelta) ? ((flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit) : (fuelRs !== 0 ? (fuelRs > 0 ? "+" + rsFmt(fuelRs) + "/h" : rsFmt(fuelRs) + "/h") : ("AB " + (dcAB >= 0 ? "+" : "") + f(dcAB, 1) + " °C")),
+        title: ficPart + cotTgtStr,
+        eff: (flDelta >= 0 ? "+" : "−") + f(Math.abs(flDelta), 0) + " " + swingUnit,
         effSub: fuelRs !== 0 ? (rsFmt(fuelRs) + "/h · Fuel & COT") : "Fuel & COT",
         code: Math.abs(dcAB) < 1 && moves.length ? "HEAT-KEEP" : "ECON",
         side: ["FUEL-ONE"],
         why: whyAbs
       });
-    } else if(isNum(cot.a0)){
+    } else if(isFinite(flNow) || isNum(cot.a0)){
+      var holdTitle = isFinite(flNow)
+        ? ("Hold " + swingTag + " at " + f(flNow, 0) + " " + swingUnit + cotTgtStr)
+        : ("Hold COT at AB " + f(cot.a0, 0) + " / CD " + f(cot.c0, 0) + " °C — no fuel setpoint change");
       list.push({
-        id: "cot-hold", n: num++, hold: true,
-        title: "Hold COT at " + f(cot.a0, 0) + " / " + f(cot.c0, 0) + " °C — do not change firing setpoint",
-        eff: isNum(D.curEntry && D.curEntry.preRefMin) ? f(Number(D.curEntry.preRefMin) - 485, 0) + " °C" : "Hold",
-        effSub: "Bed margin",
-        code: (isNum(D.curEntry && D.curEntry.preRefMin) && Number(D.curEntry.preRefMin) <= 492) ? "BED-MIN" : "ECON",
+        id: "cot-hold", n: "–", hold: true,
+        title: holdTitle,
+        eff: isFinite(flNow) ? (f(flNow, 0) + " " + swingUnit) : "Hold",
+        effSub: "Hold · Fuel & COT",
+        code: (isNum(D.curEntry && D.curEntry.preRefMin) && Number(D.curEntry.preRefMin) <= 492) ? "BED-MIN" : "HEAT-KEEP",
         side: ["COT-MAX"],
-        why: "Current COT sits at the economic optimum within Pre-reformer bed (≥ 485 °C), CH₄ slip, and 900 °C COT limits."
+        why: isFinite(flNow)
+          ? ("Net fuel change is negligible (< 5 " + swingUnit + "). Keep " + swingTag + " steady at " + f(flNow, 0) + " " + swingUnit + " within Pre-reformer bed (≥ 485 °C), CH₄ slip, and 900 °C COT limits.")
+          : "Current COT sits at the economic optimum within Pre-reformer bed (≥ 485 °C), CH₄ slip, and 900 °C COT limits."
       });
     }
 
