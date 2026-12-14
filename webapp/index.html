@@ -3665,7 +3665,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
 <div id="auraReformerWidget">
   <div class="au-head">
     <div class="au-title">AI-Assisted Advanced Process Control Advisor<small>Reformer firing optimisation · study → plan → burner steps · runs every 15 min</small></div>
-    <div class="au-hr"><label class="au-sv" title="TST survey the advisor works on">Survey <select id="auraSurveySel" onchange="window.auraPickSurvey(this.value)"><option value="">Latest saved</option></select></label><button type="button" id="btnRebuildAuraLedgerV2" class="au-btn-rebuild" data-admin-only="true" onclick="window.auraRebuildLedgerV2()" title="Admin only: recompute Ledger V2 back-test across all surveys cleanly">🔄 Rebuild ledger V2</button><span id="auraStatus"></span><button id="btnRunAuraOptimization" class="au-run" onclick="window.triggerAuraOptimizer()">⚡ Run</button></div>
+    <div class="au-hr"><label class="au-sv" title="TST survey the advisor works on">Survey <select id="auraSurveySel" onchange="window.auraPickSurvey(this.value)"><option value="">Latest saved</option></select></label><button type="button" id="btnRebuildAuraLedgerV2" class="au-btn-rebuild" data-admin-only="true" onclick="window.auraRebuildLedgerV2()" title="Admin only: manually recalculate all historical shifts after editing past TST, burner, DCS, or price data">🔄 Recalculate Past Shifts</button><span id="auraStatus"></span><button id="btnRunAuraOptimization" class="au-run" onclick="window.triggerAuraOptimizer()">⚡ Run</button></div>
   </div>
   <div id="auraModeBanner"></div>
   <div class="au-ledger" id="auraLedger"></div>
@@ -5377,7 +5377,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v175";
+      var swBuild = "v176";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5886,7 +5886,7 @@ body.light-theme .btab-alarm-count{
 </style>
 <script src="./js/energy-balance.js?v=173"></script>
 <script src="./js/jobs-engine.js?v=162"></script>
-<script src="./mobile-v2.js?v=175"></script>
+<script src="./mobile-v2.js?v=176"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
