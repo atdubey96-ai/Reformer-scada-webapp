@@ -170,14 +170,19 @@ html[data-scada-auth-boot="1"] #loginScreen{
   SP.getItem = function(k){ if(synced(this, k)) return mem[k] == null ? null : J(mem[k]); return g.apply(this, arguments); };
   SP.setItem = function(k, v){ if(synced(this, k)){ var o; try{ o = JSON.parse(v); }catch(e){ return; } put(k, o); return; } return s.apply(this, arguments); };
   SP.removeItem = function(k){ if(synced(this, k)) return; return r.apply(this, arguments); }; /* shared data is never wiped by one browser */
+  function isDel(v){ return v && typeof v === "object" && v.__del === 1; }
+  function ledgerVer(o){ var m = o && o.model ? String(o.model).match(/-v(\d+)/) : null; return m ? Number(m[1]) : 0; }
   function put(k, o){
+    if(k === "auraLedgerV2"){
+      var curV = Math.max(ledgerVer(mem[k]), window.__sharedKvCloudLedgerVer || 0), newV = ledgerVer(o);
+      if(curV > 0 && newV < curV){ console.warn("[shared store] blocked stale auraLedgerV2 downgrade", o && o.model, "< v" + curV); return; }
+    }
     if(OBJ[k]){ var old = mem[k] || {}; o = o && typeof o === "object" ? o : {};
       Object.keys(o).forEach(function(sk){ if(J(old[sk]) !== J(o[sk])) dirty[P + k + ":" + sk] = o[sk]; });
       Object.keys(old).forEach(function(sk){ if(!(sk in o)) dirty[P + k + ":" + sk] = DEL; }); }
     else if(J(mem[k]) !== J(o)) dirty[P + k] = o;
     mem[k] = o; if(loaded) flushSoon(); }
   function split(full){ var key = String(full).slice(P.length), i = key.indexOf(":"); return { k:i < 0 ? key : key.slice(0, i), sub:i < 0 ? null : key.slice(i + 1) }; }
-  function isDel(v){ return v && typeof v === "object" && v.__del === 1; }
   function pull(first){
     var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraLedgerV2),key.like.kv:auraTicksV1:*)";
     return fetch(URL0 + "?" + activeFilter + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
@@ -185,9 +190,16 @@ html[data-scada-auth-boot="1"] #loginScreen{
       .then(function(rows){ var m = {};
         (rows || []).forEach(function(row){ var x = split(row.key);
           if(OBJ[x.k] && x.sub != null){ if(first) delete dirty[row.key]; m[x.k] = m[x.k] || {}; if(!isDel(row.value)) m[x.k][x.sub] = row.value; }
-          else if(WHOLE[x.k] && x.sub == null){ if(first) delete dirty[row.key]; m[x.k] = row.value; } }); /* first load: what is already shared wins */
+          else if(WHOLE[x.k] && x.sub == null){
+            if(x.k === "auraLedgerV2" && row.value){ var cv = ledgerVer(row.value); if(cv > (window.__sharedKvCloudLedgerVer || 0)) window.__sharedKvCloudLedgerVer = cv; }
+            if(first) delete dirty[row.key]; m[x.k] = row.value;
+          } }); /* first load: what is already shared wins */
         Object.keys(dirty).forEach(function(dk){ var x = split(dk);
-          if(OBJ[x.k] && x.sub != null){ m[x.k] = m[x.k] || {}; if(isDel(dirty[dk])) delete m[x.k][x.sub]; else m[x.k][x.sub] = dirty[dk]; } else if(WHOLE[x.k]) m[x.k] = dirty[dk]; });
+          if(OBJ[x.k] && x.sub != null){ m[x.k] = m[x.k] || {}; if(isDel(dirty[dk])) delete m[x.k][x.sub]; else m[x.k][x.sub] = dirty[dk]; }
+          else if(WHOLE[x.k]){
+            if(x.k === "auraLedgerV2" && m[x.k] && ledgerVer(m[x.k]) > ledgerVer(dirty[dk])){ delete dirty[dk]; return; }
+            m[x.k] = dirty[dk];
+          } });
         var changed = J(m) !== J(mem); mem = m; loaded = true; window.__sharedKvReady = true; if(first && kvResolve){ kvResolve(true); kvResolve = null; } flushSoon();
         if(changed || first){ try{ if(window.auraRenderLedger) window.auraRenderLedger(); }catch(e){} try{ if(first && window.renderAdjustmentFromOptimiser) window.renderAdjustmentFromOptimiser(); }catch(e){} } })
       .catch(function(e){ console.warn("[shared store] load failed", e); if(!loaded) setTimeout(function(){ pull(true); }, 15000); }); }
@@ -5365,7 +5377,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "20260414-reformer-trend-hotfix-1";
+      var swBuild = "v175";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5379,22 +5391,41 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
             }
           });
         });
-        if(typeof reg.update === "function"){
-          reg.update().catch(function(){});
+        var lastSwChk = Date.now();
+        function checkSwUpdate(){
+          if(typeof reg.update === "function"){
+            lastSwChk = Date.now();
+            reg.update().catch(function(){});
+          }
         }
-        if(reg.scope !== expectedScope && typeof reg.update === "function"){
-          reg.update().catch(function(){});
-        }
+        checkSwUpdate();
+        if(reg.scope !== expectedScope) checkSwUpdate();
+        setInterval(function(){ if(!document.hidden) checkSwUpdate(); }, 10 * 60000);
+        document.addEventListener("visibilitychange", function(){
+          if(!document.hidden && (Date.now() - lastSwChk > 5 * 60000)) checkSwUpdate();
+        });
       }).catch(function(){});
     });
     navigator.serviceWorker.addEventListener("controllerchange", function(){
       if(window.__scadaSwControllerHandled) return;
       window.__scadaSwControllerHandled = true;
+      var nowTs = Date.now();
       try{
-        if(sessionStorage.getItem("scadaSwControllerReloaded") === "1") return;
-        sessionStorage.setItem("scadaSwControllerReloaded", "1");
+        var lastTs = Number(sessionStorage.getItem("scadaSwLastReloadTs") || 0);
+        if(lastTs && (nowTs - lastTs) < 30000) return;
+        sessionStorage.setItem("scadaSwLastReloadTs", String(nowTs));
       }catch(e){}
-      window.location.reload();
+      function safeReload(){
+        var ae = document.activeElement;
+        var typing = ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable);
+        if(typing && !window.__scadaSwReloadDeferred){
+          window.__scadaSwReloadDeferred = true;
+          ae.addEventListener("blur", function(){ setTimeout(function(){ window.location.reload(); }, 400); }, { once: true });
+          return;
+        }
+        window.location.reload();
+      }
+      safeReload();
     });
   }
 
@@ -5855,7 +5886,7 @@ body.light-theme .btab-alarm-count{
 </style>
 <script src="./js/energy-balance.js?v=173"></script>
 <script src="./js/jobs-engine.js?v=162"></script>
-<script src="./mobile-v2.js?v=174"></script>
+<script src="./mobile-v2.js?v=175"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
