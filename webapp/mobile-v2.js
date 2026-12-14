@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v175";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v176";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2464,7 +2464,8 @@
   function sdv(a){ a = (a || []).filter(isFinite); if(a.length < 2) return NaN; var m = a.reduce(function(s, x){ return s + x; }, 0) / a.length; return Math.sqrt(a.reduce(function(s, x){ return s + (x - m) * (x - m); }, 0) / a.length); }
   function status(t){ set("auraStatus", esc(t)); }
 
-  window.triggerAuraOptimizer = function(){
+  window.triggerAuraOptimizer = function(opts){
+    var isSilent = !!(opts && opts.silent);
     /* If user manually picks a shift or clicks Run while silent background sync is running, pause background sync cleanly WITHOUT overwriting the user's chosen shift */
     if(!window.__auraLedgerMode && building && !window.__auraLedgerExplicit){
       window.__auraLedgerAbort = true;
@@ -2476,7 +2477,7 @@
     if(typeof window.runCuboidAiPrediction !== "function"){ window.__auraRunSummary(); return; }
     if(!window.__auraLedgerMode) try{ window.auraFillSurveys(); }catch(e){}
     window.__auraOptPending = true; window.__furnaceOptLast = null;
-    if(!window.__auraLedgerMode){
+    if(!window.__auraLedgerMode && !isSilent){
       var b0 = document.getElementById("btnRunAuraOptimization"); if(b0) b0.disabled = true; status("Running…");
     }
     var done = false, go = function(){ if(done) return; done = true; window.removeEventListener("furnaceopt:done", go); window.__auraOptPending = false; window.__auraRunSummary(); };
@@ -3075,6 +3076,15 @@
       + shiftCard
       + (rows.length ? '<details><summary>Per survey (' + rows.length + ' shifts)</summary><div class="au-scroll" style="max-height:260px"><table><tr><th>Survey</th><th>Cash ₹/h</th><th>Hours</th><th>Verdict</th><th>Achieved</th><th>Tube life (non-cash)</th><th>Plan cash ₹</th><th>Real (ind.)</th></tr>' + rows.slice().reverse().join("") + '</table></div><div style="font-size:11px;opacity:.7;margin-top:4px">Burners = not recorded when historical snapshot wasn\'t manually entered. Real (indicative) compares full previous interval vs full shift interval (excluding COT &lt; 800 °C or load &lt; 50%). Tube life value stays non-cash.</div></details>' : '<div style="font-size:12px;opacity:.7;margin-top:6px;">No Ledger V2 rows stored yet. Click <b>🔄 Rebuild ledger V2</b> (Admin) or run Live advisory.</div>');
   };
+  /* Unthrottled yield via MessageChannel so manual rebuild never stalls when user switches browser tabs */
+  var fastNext = (function(){
+    if(typeof MessageChannel === "function"){
+      var ch = new MessageChannel(), q = [];
+      ch.port1.onmessage = function(){ var fn = q.shift(); if(fn) fn(); };
+      return function(fn){ q.push(fn); ch.port2.postMessage(0); };
+    }
+    return function(fn){ setTimeout(fn, 0); };
+  })();
   function runOne(dt){ return new Promise(function(res){ var done = false, fin = function(x){ if(done) return; done = true; window.__auraRunDone = null; res(x); };
     window.__auraRunDone = fin; window.__auraSurveyDt = dt; window.__auraOptPending = false; window.triggerAuraOptimizer(); setTimeout(function(){ fin(null); }, 10000); }); }
   window.auraRebuildLedgerV2 = function(){ return window.auraBuildLedger(true); };
@@ -3085,36 +3095,41 @@
     building = true;
     var rbBtn = document.getElementById("btnRebuildAuraLedgerV2");
     function setBtn(txt, dis){ if(rbBtn){ rbBtn.disabled = !!dis; rbBtn.textContent = txt; } }
-    setBtn("⏳ Rebuilding 0/" + L.length + "…", true);
+    setBtn("⏳ Recalculating 0/" + L.length + "…", true);
     var keep = window.__auraSurveyDt || null, i = 0, prevDb = ld2Load(), prevRows = prevDb.rows || {}, nextRows = {}, glStart = liveIssueStart();
     window.__auraLedgerMode = true; window.__auraLedgerRebuilding = true; window.__auraLedgerExplicit = true;
     (function next(){
       if(window.__auraLedgerAbort){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; window.__auraLedgerExplicit = false; building = false;
-        setBtn("🔄 Rebuild ledger V2", false);
+        setBtn("🔄 Recalculate Past Shifts", false);
         window.auraRenderLedger(); return;
       }
       if(i >= L.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; window.__auraLedgerExplicit = false; building = false;
-        setBtn("🔄 Rebuild ledger V2", false);
-        /* Atomic commit: only write to Supabase kv:auraLedgerV2 once all N/N shifts finish cleanly */
+        /* Atomic commit: write all N/N shifts cleanly to Supabase kv:auraLedgerV2 */
         ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
-        window.__auraSurveyDt = keep; window.__auraOptPending = false; window.triggerAuraOptimizer();
+        setBtn("✓ Saved " + L.length + "/" + L.length + " shifts", false);
+        setTimeout(function(){ setBtn("🔄 Recalculate Past Shifts", false); }, 4000);
+        window.__auraSurveyDt = keep; window.__auraOptPending = false;
+        window.auraRenderLedger();
+        if(typeof window.v3AdvisorRender === "function") window.v3AdvisorRender();
+        window.triggerAuraOptimizer({ silent: true });
         return;
       }
       var curIdx = ++i, e = L[curIdx - 1];
-      setBtn("⏳ Rebuilding " + curIdx + "/" + L.length + "…", true);
+      if(curIdx === 1 || curIdx % 10 === 0 || curIdx === L.length) setBtn("⏳ Recalculating " + curIdx + "/" + L.length + "…", true);
       if(curIdx === 1 || curIdx % 25 === 0) window.auraRenderLedger(curIdx + " / " + L.length);
       runOne(e.dt).then(function(x){
         if(x && x.dt === String(e.dt) && x.v2){
           var old = prevRows[e.dt] || {}, keepIssued = String(e.dt) >= glStart;
           nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
-        setTimeout(next, 0);
+        fastNext(next);
       });
     })();
   };
-  /* Automatic incremental catch-up: computes ONLY missing or older-model shifts in background so Ledger V2 stays synced without manual Admin Rebuild */
+  /* Automatic append-only sync: calculates ONLY brand-new shifts not yet saved in Ledger V2.
+     Already-calculated historical shifts stay untouched in Supabase unless Admin clicks "Recalculate Past Shifts". */
   window.auraAutoSyncLedger = function(){
     if(building || window.__auraSurveyDt) return;
     var L = surveyList().slice().reverse(); if(!L.length) return;
@@ -3129,18 +3144,13 @@
       return;
     }
     L.forEach(function(e){ validSet[e.dt] = 1; });
-    var dirty = L.filter(function(e){
-      var r = curRows[e.dt], wantIss = String(e.dt) >= glStart;
-      if(!r) return true;
-      var rv = verNum(r.model);
-      if(rv > myV) return false;
-      return rv < myV || (!!r.issued !== wantIss);
-    });
+    /* Append-only: ONLY compute brand-new shifts missing from Supabase; never auto-recompute saved past shifts */
+    var dirty = L.filter(function(e){ return !curRows[e.dt]; });
     var hasOrphans = Object.keys(curRows).some(function(k){ return !validSet[k]; });
     if(!dirty.length && !hasOrphans) return;
     if(!dirty.length && hasOrphans){
       var pruned = {}; L.forEach(function(e){ if(curRows[e.dt]) pruned[e.dt] = curRows[e.dt]; });
-      ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:pruned });
+      ld2Save({ ver:2, model:db.model || MODEL_VER, rebuiltAt:db.rebuiltAt || new Date().toISOString(), rows:pruned });
       window.auraRenderLedger(); return;
     }
     building = true; window.__auraLedgerAbort = false;
@@ -3150,14 +3160,13 @@
     (function next(){
       if(window.__auraLedgerAbort){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
-        /* Preserve user's newly selected shift; only checkpoint rows computed so far */
-        ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
+        ld2Save({ ver:2, model:db.model || MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         return;
       }
       if(i >= dirty.length){
         window.__auraLedgerMode = false; window.__auraLedgerRebuilding = false; building = false;
         window.__auraSurveyDt = keep;
-        ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
+        ld2Save({ ver:2, model:db.model || MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         window.auraRenderLedger();
         if(typeof window.v3AdvisorRender === "function") window.v3AdvisorRender();
         return;
@@ -3168,21 +3177,20 @@
           var old = curRows[e.dt] || {}, keepIssued = String(e.dt) >= glStart;
           nextRows[e.dt] = Object.assign({}, x.v2, { model:MODEL_VER, issued: keepIssued, issuedAt: keepIssued ? (old.issuedAt || tms(e.dt) || Date.now()) : null });
         }
-        /* Checkpoint every 40 shifts so progress is never lost on refresh/close */
-        if(curIdx % 40 === 0){
-          ld2Save({ ver:2, model:MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
+        if(curIdx % 25 === 0){
+          ld2Save({ ver:2, model:db.model || MODEL_VER, rebuiltAt:new Date().toISOString(), rows:nextRows });
         }
-        setTimeout(next, 20);
+        fastNext(next);
       });
     })();
   };
-  /* Live auto-refresh waits for sharedKv readiness so startup never races empty localStorage */
+  /* Silent live DCS refresh waits for sharedKv readiness; appends any brand-new shift without recalculating past shifts */
   function auto(){
     if(!(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt)) return;
     var ready = window.__sharedKvReadyPromise ? Promise.race([window.__sharedKvReadyPromise, new Promise(function(r){ setTimeout(r, 8000); })]) : Promise.resolve();
     Promise.resolve(ready).then(function(){
       if(document.getElementById("auraReformerWidget") && !document.hidden && !building && !window.__auraSurveyDt){
-        try{ window.triggerAuraOptimizer(); }catch(e){}
+        try{ window.triggerAuraOptimizer({ silent: true }); }catch(e){}
         setTimeout(function(){ if(!building && !window.__auraSurveyDt) try{ window.auraAutoSyncLedger(); }catch(e){} }, 3500);
       }
     });
