@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v173";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v175";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2910,6 +2910,7 @@
   window.auraPickSurvey = function(v){ if(window.__auraLedgerExplicit){ return; } window.__auraLedgerAbort = true; window.__auraLedgerMode = false; window.__auraSurveyDt = v || null; window.__auraOptPending = false; window.triggerAuraOptimizer(); };
   /* ---------- Ledger V2 (WHOLE key auraLedgerV2; V1 backup kv:auraLedgerV1:* never touched) ---------- */
   var LKEY2 = "auraLedgerV2", building = false;
+  function verNum(m){ var r = String(m || "").match(/-v(\d+)/); return r ? Number(r[1]) : 0; }
   function ld2Load(){
     try{
       var raw = JSON.parse(localStorage.getItem(LKEY2) || "null");
@@ -2917,7 +2918,25 @@
     }catch(e){}
     return { ver:2, model:MODEL_VER, rebuiltAt:null, rows:{} };
   }
-  function ld2Save(o){ try{ localStorage.setItem(LKEY2, JSON.stringify(o)); }catch(e){} }
+  function ld2Save(o){
+    try{
+      if(!o || typeof o !== "object") return;
+      var cur = ld2Load();
+      var curV = Math.max(verNum(cur && cur.model), window.__sharedKvCloudLedgerVer || 0);
+      var newV = verNum(o.model);
+      if(curV > 0 && newV < curV){
+        console.warn("[auraLedgerV2] blocked downgrade write", o.model, "< v" + curV);
+        return;
+      }
+      if(cur && cur.rows && o.rows){
+        Object.keys(cur.rows).forEach(function(k){
+          var cr = cur.rows[k], nr = o.rows[k];
+          if(cr && nr && verNum(cr.model) > verNum(nr.model)) o.rows[k] = cr;
+        });
+      }
+      localStorage.setItem(LKEY2, JSON.stringify(o));
+    }catch(e){}
+  }
   function tms(dt){ return typeof window.parseIstMs === "function" ? window.parseIstMs(dt) : Date.parse(String(dt).replace(" ", "T") + "+05:30"); }
   function burnerCompliance(moves, nextEntry){
     if(!moves || !moves.length) return { kind:"none", pct:null };
@@ -3100,8 +3119,23 @@
     if(building || window.__auraSurveyDt) return;
     var L = surveyList().slice().reverse(); if(!L.length) return;
     var db = ld2Load(), curRows = db.rows || {}, validSet = {}, glStart = liveIssueStart();
+    var myV = verNum(MODEL_VER), cloudV = Math.max(verNum(db && db.model), window.__sharedKvCloudLedgerVer || 0);
+    if(cloudV > myV){
+      console.warn("[auraAutoSyncLedger] stale tab detected (v" + myV + " < cloud v" + cloudV + "); aborting sync and refreshing");
+      if(!window.__auraStaleReloaded){
+        window.__auraStaleReloaded = true;
+        setTimeout(function(){ window.location.reload(); }, 1500);
+      }
+      return;
+    }
     L.forEach(function(e){ validSet[e.dt] = 1; });
-    var dirty = L.filter(function(e){ var r = curRows[e.dt], wantIss = String(e.dt) >= glStart; return !r || r.model !== MODEL_VER || (!!r.issued !== wantIss); });
+    var dirty = L.filter(function(e){
+      var r = curRows[e.dt], wantIss = String(e.dt) >= glStart;
+      if(!r) return true;
+      var rv = verNum(r.model);
+      if(rv > myV) return false;
+      return rv < myV || (!!r.issued !== wantIss);
+    });
     var hasOrphans = Object.keys(curRows).some(function(k){ return !validSet[k]; });
     if(!dirty.length && !hasOrphans) return;
     if(!dirty.length && hasOrphans){
