@@ -3,7 +3,7 @@
   "use strict";
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
-  var MODEL = "scada-burner-v177";
+  var MODEL = "scada-burner-v178";
   function number(v){ return typeof v === "number" && isFinite(v); }
   function read(v){ return number(v) || (typeof v === "string" && v.trim() && isFinite(+v)) ? +v : null; }
   function time(s){
@@ -129,7 +129,7 @@
       if(group.some(function(a){return a.t===t;})){ issues.push("Duplicate "+k); return; }
       group.push({t:t,v:v,unit:r.unit,source:r.source});
     });
-    var required=["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","procSteam","combAirFlow","tipOg","bed"];
+    var required=["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","procSteam","combAirFlow","combAirTemp","stackTemp","tipOg","bed"];
     required.forEach(function(k){ if(!groups[k]) bad=true; });
     if(bad) issues.push("Incomplete 20 min DCS window");
     Object.keys(groups).sort().forEach(function(k){
@@ -142,7 +142,12 @@
       }
       if(a.length>=3 && peak(vals)===Math.min.apply(null,vals) && (k==="o2" || k==="ch4")) issues.push("Flat "+k);
       if(k==="feed" && peak(vals)-Math.min.apply(null,vals)>4000) issues.push("Feed discontinuity");
-      if(k==="offgas" && (!unit || !last.unit || !(unit==="kg" ? /^kg/i : /^nm3/i).test(last.unit))) issues.push("FIC-3009 unit");
+      if(k==="offgas" && !unit) issues.push("Confirm FIC-3009 unit");
+      var bases={feed:"KG",procSteam:"KG",fuelNap:"KG",fuelNg:"NM3",psa1:"NM3",offgas:unit==="nm3"?"NM3":"KG",combAirFlow:"NM3"};
+      if(bases[k] && a.some(function(x){
+        var u=String(x.unit || "").toUpperCase().replace("³","3").replace(/\s/g,"");
+        return u!==bases[k]+"/HR" && u!==bases[k]+"/H";
+      })) issues.push(k==="offgas"?"FIC-3009 unit mismatch":"Unit "+k);
       values[k]={cur:median(vals),at:last.t,first:a[0].t,n:a.length,unit:last.unit,source:last.source,mode:"settled"};
     });
     if(!aligned(at,stamps)) issues.push("Stale or skewed DCS");

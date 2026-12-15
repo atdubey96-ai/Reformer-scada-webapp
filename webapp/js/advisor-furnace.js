@@ -471,7 +471,7 @@
     var url="/api/sb/rest/v1/plant_data_history?select=tag_id,value,recorded_at,unit,source&recorded_at=gte."+start+
       "&recorded_at=lte."+end+"&order=recorded_at.desc&limit=1000";
     return fetch(url,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("DCS");return r.json();}).then(function(rows){
-      var sample=H.settled(rows,TAGS,RANGE,at,auraP().psa2Unit || "nm3");
+      var sample=H.settled(rows,TAGS,RANGE,at,auraP().psa2Unit || "");
       if(rows.length>=1000) sample.issues.push("Truncated window");
       return sample;
     }).catch(function(){return {values:{},issues:["DCS window unavailable"]};});
@@ -534,6 +534,11 @@
         var by=results[0] || {}, sample=results[1], kpis={},cotBox=null,dCot=0;
         fitBed(by,at);
         Object.keys(TAGS).forEach(function(k){kpis[k]=sample.values[k] || kpi(by,k,at);});
+        // TI-2412 is an outlet measurement. Preserve it as context only.
+        kpis.preOutlet=kpis.bed;
+        kpis.bed=H.number(survey.bed) && survey.bed>=350 && survey.bed<=650 ?
+          {cur:survey.bed,mode:"survey minimum",at:at,n:1,unit:"°C"}:null;
+        if(!kpis.bed && (typeof getActiveReformerHguMode!=="function" || getActiveReformerHguMode()!=="ng")) sample.issues.push("Measured bed minimum missing");
         var surveyHeat=fromKpis(sample.values,at), scAssumed=!(surveyHeat && H.number(surveyHeat.scRatio));
         var noDcs=!!sample.issues.length;
         if(!scAssumed) kpis.sc={cur:surveyHeat.scRatio,mode:"settled",at:at};

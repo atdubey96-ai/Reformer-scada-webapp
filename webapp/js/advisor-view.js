@@ -124,14 +124,22 @@
   }
   function health(d){
     var rows=scoreRows(d), s=H.score(rows,970,0,false), now=Date.now(), live=H.score(rows,970,now-28*H.day,true);
-    var m=s.metrics.peak || {}, lm=live.metrics.peak || {},weeks=[],pass=true;
-    for(var j=0;j<4;j++){
-      var end=now-j*7*H.day;
-      var week=H.score(rows.filter(function(r){return r.x.at<end;}),970,end-7*H.day,true);
-      var p=week.metrics.peak || {};
-      if(week.healthy<20) pass=false;
-      weeks.push([ist(end).slice(0,10),week.healthy+"/21",p.n || 0,f(p.mae),f(p.baseline),week.miss+"/"+week.events]);
-    }
+    var monitor=JSON.parse(localStorage.getItem("auraMonitorV178") || "null") || {};
+    var cohort=H.trial(rows,monitor.start,now), m=s.metrics.peak || {}, lm=live.metrics.peak || {},weeks=[];
+    var pass=cohort.pass && monitor.model===H.model && now-monitor.checked<2*3600000;
+    cohort.weeks.forEach(function(week){
+      var q=week.score,p=q.metrics.peak || {};
+      weeks.push([ist(week.end),week.timely+"/21",week.due,q.healthy,p.n || 0,f(p.mae),f(p.baseline),q.miss,q.unassessed,q.events]);
+    });
+    var watch=monitor.watch || {};
+    var status=grid(card("Server check · IST",ist(monitor.checked),!monitor.checked || now-monitor.checked>2*3600000?"Check overdue":"Last completed run")+
+      card("Latest survey · IST",stamp(monitor.latest),monitor.frozen?"Saved":"Awaiting record")+
+      card("Trial starts · IST",ist(cohort.start),"06, 14 and 22 IST · 84 shifts")+
+      card("Final outcome due · IST",ist(cohort.end),cohort.complete?"Window elapsed":num(cohort.timely)?cohort.timely+" on time · "+cohort.due+" windows closed":"Waiting for server"));
+    status+='<details><summary>Instrument sync times</summary>'+table(["DCS tag","Unit","Last sync · IST","Age at check"],Object.keys(watch).sort().map(function(k){
+      var v=watch[k],age=num(v.at)?(monitor.checked-v.at)/60000:null;
+      return [esc(k.toUpperCase()),esc(v.unit),ist(v.at),num(age)?f(age,0)+" min"+(age>20?" · stale":""):"Missing"];
+    }))+'<p>Sync times are diagnostic. Forecasts require measured history in the preceding 20 minutes.</p></details>';
     var month=H.score(rows,970,now-30*H.day,true);
     var enough=[s,live,month].every(function(result){
       return ["ab","cd","slip","fuelNap","fuelNg","o2"].every(function(k){
@@ -139,15 +147,15 @@
       });
     });
     var uptake=s.asks ? f(100*s.matches/s.asks,1)+"%" : "unavailable";
-    return grid(card("Walk-forward MAE",f(m.mae)+" °C",f(m.n)+" paired shifts")+
+    return status+grid(card("Walk-forward MAE",f(m.mae)+" °C",f(m.n)+" paired shifts")+
       card("Pass mark",f(m.baseline*0.9)+" °C","10% below rolling median")+
       card("90% interval coverage",num(s.coverage)?f(s.coverage*100,1)+"%":"—",s.bands+" pairs · mean width "+f(s.width)+" °C")+
       card("Live · four weeks",f(lm.mae)+" °C",live.healthy+"/84 healthy shifts"))+
       '<p>Historical forecasts without frozen inputs are reconstructed for scoring only. Unobserved outcomes are excluded. Skill gate '+(s.skill && live.skill && month.skill && enough && pass?"ready for engineering review":"closed")+
       '. No automatic promotion. Last 30 days · '+f(month.metrics.peak && month.metrics.peak.mae)+' °C MAE.</p>'+table(["Variable","Pairs","MAE","Median 3","Last value","Bias"],Object.keys(s.metrics).map(function(key){
         var o=s.metrics[key];return [labels[key],o.n,f(o.mae),f(o.baseline),f(o.last),f(o.bias)];
-      }))+'<h4>Prospective evidence</h4>'+table(["Week ending","Healthy","Pairs","Peak MAE","Median 3","Missed / events"],weeks)+
-      '<p>'+s.miss+' missed or unassessed of '+s.events+' paired events at or above 970 °C. Brier score '+f(s.brier,3)+
+      }))+'<h4>Prospective evidence</h4>'+table(["Week ending · IST","On time","Due","Healthy","Pairs","Peak MAE","Median 3","Missed","No interval","Events"],weeks)+
+      '<p>'+s.miss+' missed and '+s.unassessed+' without intervals out of '+s.events+' paired events at or above 970 °C. Brier score '+f(s.brier,3)+
       '. Pattern matches '+s.matches+' of '+s.asks+' ('+uptake+'). All listed positions matched in '+s.full+
       ' pairs, with '+s.fullHot+' subsequent peaks at or above 970 °C. Legacy lists can omit swaps. A match cannot prove execution or causation.</p>';
   }
@@ -187,9 +195,100 @@
       '<label>Review reference <input name="note" required maxlength="240"></label> <button>Record reviewed shift</button></form>';
     return out;
   }
+  var streams=[
+    ["feed","Process feed"],["steam","Process steam"],["product","Product gas"],["water","Water out incl. vapour"],
+    ["psa1","PSA-1 off-gas"],["psa2","PSA-2 off-gas"],["ng","NG fuel"],["nap","Naphtha fuel"],
+    ["radiant","Radiant duty"],["recovered","Net convection recovery"],["stack","Stack loss"],["loss","Other losses"]
+  ];
+  function balanceRows(d){
+    var p=d.row.input || {}, tags=p.tags || {}, heat=p.heat || {}, comp=heat.composition || {}, guessed={};
+    function v(k){var r=tags[k];return r && r.mode==="settled" && num(r.cur)?r.cur:null;}
+    guessed.feed=v("feed");guessed.steam=v("procSteam");
+    guessed.nap=num(v("fuelNap"))?Math.max(0,v("fuelNap")-500):null;
+    var draft=streams.map(function(s,i){
+      var k=s[0],b=H.balance.gas(comp[k]),q=guessed[k],nc=k==="nap"?heat.naphthaNCV:null;
+      if(b){
+        var raw=v({ng:"fuelNg",psa1:"psa1",psa2:"offgas"}[k]);
+        if(num(raw)) q=k==="psa2" && /^kg/i.test(tags.offgas.unit)?raw:raw*b.density;
+        if(num(heat[k+"NCV"])) nc=heat[k+"NCV"]/b.density;
+      }
+      return {id:k,label:s[1],rate:q,ncv:nc,fraction:b?b.fraction:[],duty:i>=8};
+    });
+    return draft;
+  }
+  function streamLine(x){
+    var k=x.id,assay=["feed","product","psa1","psa2"].indexOf(k)>=0 || /^extra/.test(k);
+    function input(field,n){
+      return '<input aria-label="'+esc(x.label+" "+field)+'" type="number" min="0" step="any" name="'+k+'_'+field+'" value="'+(num(n)?H.round(n):"")+'">';
+    }
+    var label=esc(x.label);
+    if(k==="psa2") label+='<br><select name="psa2_dir" aria-label="PSA-2 boundary"><option value="">Confirm boundary</option><option value="0">External fuel</option><option value="-1">Process outlet</option></select>';
+    if(/^extra/.test(k)) label='<input required maxlength="36" placeholder="Stream name" name="'+k+'_label"> <select name="'+k+'_dir"><option value="1">In</option><option value="-1">Out</option></select> <button type="button" data-drop>Remove</button>';
+    return [label,x.duty?"Gcal/h":"kg/h",input("rate",x.rate),input("sd",x.sd)].concat(H.balance.elements.map(function(a,i){
+      return assay?input(a,num(x.fraction[i])?x.fraction[i]*100:null):"—";
+    }),[["psa1","psa2","ng","nap"].indexOf(k)>=0?input("ncv",x.ncv):"—"]);
+  }
+  function reportBalance(r){
+    if(!r || !Array.isArray(r.issues)) return "";
+    var out='<p><b>'+(r.ok?"Within declared uncertainty":"Review required")+'</b> '+esc(r.issues.join(" · "))+'</p>';
+    if(!Array.isArray(r.residual) || !Array.isArray(r.fit)) return out;
+    return out+'<p>χ² '+f(r.cost,3)+' · 95% threshold '+f(r.limit,3)+' · '+f(r.rank)+' independent constraints. Positive gap means excess input.</p>'+
+      table(["Boundary","Measured in","Measured out","Raw gap","Fitted gap"],r.residual.map(function(x){
+        return [esc(x.label)+(x.label==="Heat"?" · Gcal/h":" · kg/h"),f(x.input,3),f(x.output,3),f(x.gap,3),f(x.after,5)];
+      }))+'<details><summary>Instrument adjustments for review only</summary>'+table(["Stream","Measured","Reconciled","Shift in σ"],r.fit.map(function(x){
+        return [esc(x.id),f(x.raw,4),f(x.rate,4),f(x.z,3)];
+      }))+'</details>';
+  }
+  function balance(d){
+    var records=evidence.filter(function(e){return e.dt===d.dt && e.kind==="balance";});
+    var html='<h4>Process mass and furnace heat balance</h4><p>Use one steady interval ending at the survey. Include all process inputs and outlets through PSA. Steam and net water use H₂O. Enter elemental mass percentages for the other process streams. The remainder is tracked as other mass. Include PSA-2 as a process outlet only if it comes from this boundary.</p>'+
+      '<p>Fuel heat uses NCV in kcal/kg. Supply independent duties and losses, excluding internal air preheat. σ is the standard uncertainty in the rate unit. A confirmed absent stream needs zero for both. Missing inputs stay blank.</p>';
+    if(records.length) html+='<h4>Last reviewed balance</h4>'+reportBalance(records[records.length-1].info.result);
+    if(d.preview) return html+'<p>Return to the saved shift to review measurements.</p>';
+    html+='<p>Check prefilled measurements against the source. Gas conversion requires an assay totalling 100% and a 0 °C normal-volume basis. Raw measurements and stored forecasts stay unchanged.</p>';
+    return html+'<form id="hgu-balance" data-shift="'+esc(d.dt)+'">'+
+      table(["Stream","Unit","Rate","σ","C wt%","H wt%","O wt%","N wt%","NCV"],balanceRows(d).map(streamLine))+
+      '<p><button type="button" data-extra>Add process stream</button> <button type="submit">Reconcile</button></p>'+
+      '<section aria-live="polite"></section>'+
+      (window.hguAdminUnlocked && window.hguAdminUnlocked()?'<p><label>Lab and meter reference <input maxlength="240" name="source"></label> <label><input type="checkbox" name="reviewed"> Same interval, complete streams and assays confirmed</label> <button type="submit" name="archive">Save review</button></p>':"")+'</form>';
+  }
+  function balanceSubmit(form,save){
+    var d=data(),fields=form.elements,el=form.querySelector("section");
+    if(d.dt!==form.getAttribute("data-shift") || d.preview) return;
+    function get(k){return fields[k]?H.read(fields[k].value):null;}
+    var items=Array.prototype.map.call(form.querySelectorAll('input[name$="_rate"]'),function(inp){
+      var k=inp.name.split("_")[0];
+      return {id:k,label:fields[k+"_label"]?fields[k+"_label"].value:k,rate:get(k+"_rate"),sd:get(k+"_sd"),dir:get(k+"_dir"),
+        fraction:H.balance.elements.map(function(a){var v=get(k+"_"+a);return num(v)?v/100:null;}),ncv:get(k+"_ncv")};
+    });
+    var r=H.balance.solve(items);el.innerHTML=reportBalance(r);
+    if(!save || !r.fit || !window.hguAdminUnlocked || !window.hguAdminUnlocked()) return;
+    if(!fields.source || !fields.source.value.trim() || !fields.reviewed.checked) return window.alert("Confirm the interval and enter the evidence reference.");
+    var info={note:fields.source.value.trim(),reference:d.row.fingerprint || d.row.model,items:items,result:r,
+      by:typeof getLoggedInEmpId==="function"?getLoggedInEmpId():""};
+    fields.archive.disabled=true;
+    H.store.event(d.dt,"balance",info).then(function(){form.setAttribute("data-saved","1");el.innerHTML+="<p>Review saved</p>";refresh();}).catch(function(){fields.archive.disabled=false;window.alert("Review was not saved.");});
+  }
+  var extraId=0;
+  document.addEventListener("click",function(e){
+    var el=e.target, form=el.closest && el.closest("#hgu-balance");
+    if(!form) return;
+    if(el.hasAttribute("data-drop")) el.closest("tr").remove();
+    if(el.hasAttribute("data-extra")){
+      var row=form.querySelector("tbody").insertRow();
+      streamLine({id:"extra"+(++extraId),label:"Other",fraction:[]}).forEach(function(cell){row.insertCell().innerHTML=cell;});
+    }
+  });
+  document.addEventListener("input",function(e){
+    var form=e.target.closest && e.target.closest("#hgu-balance");
+    if(form && e.target.name!=="source" && e.target.name!=="reviewed"){
+      form.querySelector("section").innerHTML="";
+      if(form.elements.reviewed) form.elements.reviewed.checked=false;
+    }
+  });
   function body(tab,d){
     if(!d.curEntry) return '<div class="hgu-panel">Waiting for saved surveys…</div>';
-    return '<div class="hgu-panel">'+banner(d)+(tab==="health"?health(d):tab==="ledger"?ledger(d):tab==="why"?details(d):
+    return '<div class="hgu-panel">'+banner(d)+(tab==="balance"?balance(d):tab==="health"?health(d):tab==="ledger"?ledger(d):tab==="why"?details(d):
       tab==="evidence"?review(d):overview(d,tab==="simple"))+"</div>";
   }
   function classic(){
@@ -212,6 +311,7 @@
   });
   document.addEventListener("submit",function(e){
     var form=e.target;
+    if(form.id==="hgu-balance"){e.preventDefault();return balanceSubmit(form,e.submitter && e.submitter.name==="archive");}
     if(form.id!=="hgu-evidence" && form.id!=="hgu-measure") return;
     e.preventDefault();
     var d=data(),fields=form.elements, info={note:fields.note.value.trim(),by:typeof getLoggedInEmpId==="function"?getLoggedInEmpId():"",

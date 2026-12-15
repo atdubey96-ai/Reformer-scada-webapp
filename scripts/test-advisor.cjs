@@ -106,10 +106,55 @@ test("only timely unedited submissions can qualify and matching positions do not
   const x=H.profile(data().profiles[0]),y={...x,dt:dt(time+H.step),at:time+H.step,map:x.map.slice()};
   y.map[0]="O100";y.map[1]="N100";
   const f=H.forecast([x],970)[0], row={input:{survey:structuredClone(x),quality:[]},forecast:f,model:H.model,
-    dcs:true,sc:{val:3},o2:{untrusted:false},issued:false,prospective:true,calculatedAt:time+30000,askMoves:H.changes(x.map,y.map,weights)};
+    dcs:true,sc:{val:3},o2:{untrusted:false},issued:false,runner:"scheduled",receivedAt:time+35000,prospective:true,calculatedAt:time+30000,askMoves:H.changes(x.map,y.map,weights)};
   const score=()=>H.score([{row,x,f},{x:y}],970,0,true);
   assert.equal(score().healthy,1);assert.equal(score().full,1);assert.equal(score().fullHot,1);
   assert.equal(score().matches,2);assert.equal(row.issued,false);
   row.calculatedAt+=1200000;assert.equal(score().pairs.length,0);
   row.calculatedAt=time; x.ab+=1;assert.equal(score().healthy,0);assert.equal(score().pairs.length,0);
+});
+
+require("../webapp/js/advisor-balance.js");
+const {calculate,candidates}=require("./schedule-advisor.cjs");
+test("server calculates only missing slots, preserves source and rejects duplicates",async()=>{
+  const d=data(),p=d.profiles[0],w=engine(d);
+  assert.equal(candidates(d.profiles,{rows:{[p.dt]:{}}},time).length,0);
+  assert.equal(candidates(d.profiles,{rows:{}},time-1).length,0);
+  assert.throws(()=>candidates([p,p],{rows:{}},time));
+  const r=await calculate(w,d.profiles,p,()=>time+100);
+  audit(r,w.HGU);assert(r.prospective);assert.equal(r.runner,"scheduled");
+  assert.equal((await calculate(w,d.profiles,p,()=>time+1200001)).prospective,false);
+});
+test("four weeks need 84 origins and an exact next outcome, never a backdated forecast",()=>{
+  const base=H.profile(data().profiles[0]);
+  const xs=Array.from({length:85},(_,i)=>({...base,at:time+i*H.step,dt:dt(time+i*H.step)}));
+  const forecasts=H.forecast(xs,970);
+  const rows=xs.map((x,i)=>({x,f:forecasts[i],row:{input:{survey:x,quality:[]},forecast:forecasts[i],model:H.model,
+    dcs:true,sc:{val:3},o2:{untrusted:false},prospective:true,calculatedAt:x.at+1000,receivedAt:x.at+2000,runner:"scheduled"}}));
+  const end=xs[84].at;
+  const s=H.trial(rows,time,end);
+  assert.equal(s.timely,84);assert.equal(s.score.pairs.length,84);assert.equal(s.weeks[0].score.pairs.length,21);
+  assert.equal(s.score.healthy,84);assert.equal(s.score.unassessed,20);
+  assert(!H.trial(rows,time,end-1).complete);assert.equal(H.trial(rows,time,time-1).timely,0);
+  rows[1].row.receivedAt+=1200000;rows.splice(6,1);
+  const partial=H.trial(rows,time,end);assert.equal(partial.timely,82);assert.equal(partial.score.pairs.length,81);
+  assert(!partial.pass);assert.equal(partial.weeks[0].score.healthy,19);
+});
+function closedStreams(){
+  const add=(id,rate,fraction,ncv)=>({id,rate,sd:rate*0.01,fraction,ncv});
+  return [add("feed",100,[0.8,0.2,0,0]),add("steam",50),add("product",10,[0,1,0,0]),add("water",50),
+    add("psa1",90,[8/9,1/9,0,0],5000),{...add("psa2",10,null,5000),dir:0},add("ng",0),add("nap",0),
+    add("radiant",0.3),add("recovered",0.1),add("stack",0.08),add("loss",0.02)];
+}
+test("WLS closes independent process element and furnace heat constraints without rewriting measurements",()=>{
+  const x=closedStreams(),b=H.balance.solve(x);assert(b.ok);assert(b.cost<1e-15);
+  x[0].rate+=0.5;const saved=structuredClone(x),r=H.balance.solve(x);
+  assert(r.ok);assert(Math.abs(r.residual[0].gap-0.4)<1e-7);
+  assert(r.residual.every(v=>Math.abs(v.after)<1e-7));assert.deepEqual(x,saved);
+  x[1].sd=null;assert(!H.balance.solve(x).ok);
+  x[1].sd=0.5;x[5].dir=null;assert(!H.balance.solve(x).ok);
+  x[5].dir=0;x[0].rate=220;assert(!H.balance.solve(x).ok);
+  const ch4={CH4:100,C2H6:0,C3H8:0,H2:0,CO:0,CO2:0,N2:0};
+  assert.equal(H.balance.gas({...ch4,CH4:93.9}),null);
+  assert(Math.abs(H.balance.gas(ch4).density-16.043/22.414)<1e-7);
 });

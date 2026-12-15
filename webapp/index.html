@@ -32,8 +32,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
-<link rel="stylesheet" href="./mobile-v2.css?v=177">
-<link rel="stylesheet" href="./css/advisor.css?v=177">
+<link rel="stylesheet" href="./mobile-v2.css?v=178">
+<link rel="stylesheet" href="./css/advisor.css?v=178">
 <style id="mobile-v2-boot-style">
 html[data-scada-auth-boot="1"] #loginScreen{
   display:none !important;
@@ -160,7 +160,7 @@ html[data-scada-auth-boot="1"] #loginScreen{
    (rows "kv:<name>" or "kv:<name>:<sub>"), not in this browser, so every device shows the same numbers. */
 (function(){
   if(window.__sharedKv || typeof Storage === "undefined") return; window.__sharedKv = true;
-  var OBJ = { auraTicksV1:1 }, WHOLE = { auraPlanLogV1:1, auraPricesV1:1, auraLedgerV2:1 };
+  var OBJ = { auraTicksV1:1 }, WHOLE = { auraPlanLogV1:1, auraPricesV1:1, auraLedgerV2:1, auraMonitorV178:1 };
   var URL0 = "/api/sb/rest/v1/app_settings", P = "kv:", DEL = { __del:1 };
   var mem = {}, dirty = {}, loaded = false, timer = null, SP = Storage.prototype, g = SP.getItem, s = SP.setItem, r = SP.removeItem;
   var kvResolve = null; window.__sharedKvReadyPromise = new Promise(function(res){ kvResolve = res; });
@@ -174,7 +174,7 @@ html[data-scada-auth-boot="1"] #loginScreen{
   function isDel(v){ return v && typeof v === "object" && v.__del === 1; }
   function ledgerVer(o){ var m = o && o.model ? String(o.model).match(/-v(\d+)/) : null; return m ? Number(m[1]) : 0; }
   function put(k, o){
-    if(k === "auraLedgerV2") return; /* conditional writer only */
+    if(k === "auraLedgerV2" || k === "auraMonitorV178") return; /* conditional writer only */
     if(OBJ[k]){ var old = mem[k] || {}; o = o && typeof o === "object" ? o : {};
       Object.keys(o).forEach(function(sk){ if(J(old[sk]) !== J(o[sk])) dirty[P + k + ":" + sk] = o[sk]; });
       Object.keys(old).forEach(function(sk){ if(!(sk in o)) dirty[P + k + ":" + sk] = DEL; }); }
@@ -182,7 +182,7 @@ html[data-scada-auth-boot="1"] #loginScreen{
     mem[k] = o; if(loaded) flushSoon(); }
   function split(full){ var key = String(full).slice(P.length), i = key.indexOf(":"); return { k:i < 0 ? key : key.slice(0, i), sub:i < 0 ? null : key.slice(i + 1) }; }
   function pull(first){
-    var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraLedgerV2),key.like.kv:auraTicksV1:*)";
+    var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraLedgerV2,kv:auraMonitorV178),key.like.kv:auraTicksV1:*)";
     return fetch(URL0 + "?" + activeFilter + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
       .then(function(res){ if(!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function(rows){ var m = {};
@@ -243,18 +243,19 @@ window.tstLimit = function(){
 <script src="./vendor/three.min.js"></script>
 
 <link rel="stylesheet" href="./css/scada-core.css?v=162">
-<script src="./js/advisor-core.js?v=177"></script>
-<script src="./js/advisor-model.js?v=177"></script>
-<script src="./js/advisor-store.js?v=177"></script>
-<script src="./js/advisor-view.js?v=177"></script>
-<script src="./js/auth-core.js?v=177"></script>
+<script src="./js/advisor-core.js?v=178"></script>
+<script src="./js/advisor-model.js?v=178"></script>
+<script src="./js/advisor-store.js?v=178"></script>
+<script src="./js/advisor-balance.js?v=178"></script>
+<script src="./js/advisor-view.js?v=178"></script>
+<script src="./js/auth-core.js?v=178"></script>
 <style id="global-font-times-new-roman-2026">
 html, body, body *, body *::before, body *::after, svg text{
   font-family:"Times New Roman", Times, serif !important;
 }
 </style>
 <link rel="stylesheet" href="./css/scada-panels.css?v=162">
-<link rel="stylesheet" href="./v3-shell.css?v=177">
+<link rel="stylesheet" href="./v3-shell.css?v=178">
 <style>
 @media (min-width:901px){
   body[data-v3-shell="1"] .app-header,
@@ -2969,7 +2970,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       </div>
       <div class="cuboid-followup-stack">
-        <script src="./js/advisor-furnace.js?v=177"></script>
+        <script src="./js/advisor-furnace.js?v=178"></script>
         <!-- ===== Reformer Tube Remaining Life (creep, API 530 Larson-Miller + Robinson life fraction) ===== -->
 <!-- AURA Reformer: one integrated model (study -> plan -> burner management), goals in strict priority order -->
 <style>
@@ -3082,7 +3083,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
       <label>Target O₂ %<input id="auraTargetO2" type="number" step="0.1"></label>
       <label>Low O₂ safety floor %<input id="auraO2Low" type="number" step="0.1" placeholder="1.5"></label>
       <label>Min S/C ratio<input id="auraScMin" type="number" step="0.1" placeholder="2.8"></label>
-      <label>PSA-2 Flow Unit<select id="auraPsa2Unit"><option value="nm3">Nm³/h (default)</option><option value="kg">kg/h</option></select></label>
+      <label>PSA-2 Flow Unit<select id="auraPsa2Unit"><option value="">Unconfirmed · tag says kg/h</option><option value="kg">kg/h</option><option value="nm3">Nm³/h</option></select></label>
       <label>Flue O₂ tag status<select id="auraO2Mode"><option value="auto">Auto-guard (1.0–7.5%, not frozen)</option><option value="bypass">Faulty / Bypassed (skip air trim)</option><option value="trust">Always Trusted</option></select></label>
       <label>Swing / Opt. Fuel<select id="auraSwingFuel"><option value="naphtha">Naphtha Fuel (FI-6301, kg/h)</option><option value="ng">NG Fuel (FIC-6311, Nm³/h)</option><option value="mixed">Mixed / Blended (NG + Naphtha)</option></select></label>
       <label>Hours / yr<input id="auraHours" type="number" step="1"></label>
@@ -4538,7 +4539,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=177"></script>
+<script src="./js/scada-engine.js?v=178"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -4760,7 +4761,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v177";
+      var swBuild = "v178";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5267,9 +5268,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=177"></script>
-<script src="./js/jobs-engine.js?v=177"></script>
-<script src="./mobile-v2.js?v=177"></script>
+<script src="./js/energy-balance.js?v=178"></script>
+<script src="./js/jobs-engine.js?v=178"></script>
+<script src="./mobile-v2.js?v=178"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -6447,8 +6448,8 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=177" defer></script>
-<script src="./v3-tubelife.js?v=177" defer></script>
-<script src="./v3-advisor.js?v=177" defer></script>
+<script src="./v3-shell.js?v=178" defer></script>
+<script src="./v3-tubelife.js?v=178" defer></script>
+<script src="./v3-advisor.js?v=178" defer></script>
 </body>
 </html>

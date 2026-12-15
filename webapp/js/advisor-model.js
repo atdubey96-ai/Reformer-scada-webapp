@@ -148,7 +148,7 @@
       !H.anomaly(x.at));
   }
   function score(rows,lim,from,prospective){
-    var followed=0, followedHot=0;
+    var followed=0, followedHot=0, noBand=0;
     var metrics={}, matches=0,asks=0,events=0,miss=0,covered=0,bands=0,intervals=[],brier=[],pairs=[],healthy=0;
     function add(k,y,p,b,x){
       if(!num(y) || !num(p) || !num(x) || !num(b)) return;
@@ -158,7 +158,8 @@
     rows.forEach(function(item,i){
       var x=item.x, f=item.f, row=item.row, nx=rows[i+1], y=nx && nx.x;
       if(x.at<from || (prospective && (!row || !row.prospective || row.model!==H.model))) return;
-      if(prospective && (!row.forecast || !num(row.calculatedAt) || row.calculatedAt<x.at ||
+      if(prospective && (!row.forecast || !num(row.receivedAt) || row.receivedAt>x.at+1200000 ||
+         row.receivedAt<row.calculatedAt || row.runner!=="scheduled" || !num(row.calculatedAt) || row.calculatedAt<x.at ||
          row.calculatedAt>x.at+1200000 || !sameSurvey(row,x))) return;
       if(H.healthy(row,x)) healthy++;
       if(!y || y.at-x.at!==step || !num(x.peak) || !num(y.peak)) return;
@@ -182,16 +183,16 @@
         if(Math.abs(y.peak-f.a.peak)<=f.width) covered++;
         brier.push(Math.pow((y.peak>=lim?1:0)-f.risk,2));
       }
-      if(y.peak>=lim){ events++; if(!num(f.width) || f.a.peak+f.width<lim) miss++; }
+      if(y.peak>=lim){ events++; if(!num(f.width)) noBand++; else if(f.a.peak+f.width<lim) miss++; }
       pairs.push({dt:x.dt,a:f.a.peak,b:row && row.peak1,actual:y.peak,hits:hits,c:c});
     });
     Object.keys(metrics).forEach(function(k){
       var m=metrics[k]; ["mae","baseline","last","bias"].forEach(function(v){ m[v]=round(m[v]/m.n); });
     });
     var pm=metrics.peak, coverage=bands ? covered/bands : null;
-    return {metrics:metrics,matches:matches,asks:asks,full:followed,fullHot:followedHot,pairs:pairs,healthy:healthy,events:events,miss:miss,bands:bands,
+    return {metrics:metrics,matches:matches,asks:asks,full:followed,fullHot:followedHot,pairs:pairs,healthy:healthy,events:events,miss:miss,unassessed:noBand,bands:bands,
       coverage:coverage,width:mean(intervals),brier:mean(brier),skill:!!(pm && pm.mae<=pm.baseline*0.9 &&
-        coverage>=0.85 && coverage<=0.95 && bands>=0.95*pm.n && events && !miss)};
+        coverage>=0.85 && coverage<=0.95 && bands>=0.95*pm.n && events && !miss && !noBand)};
   }
   /* Fit baseline fuel + feed cost vs measured saleable H2. Require comparable
      operation and closed, reviewed intervals. Report a day-clustered 90% interval. */
@@ -217,5 +218,37 @@
     var margin=1.73*Math.sqrt(keys.reduce(function(s,k){return s+by[k]*by[k];},0)*keys.length/(keys.length-1));
     return {estimate:total,low:total-margin,high:total+margin,verified:total-margin>0,n:b.length};
   }
+  // Use 84 scheduled origins and the 85th observation for the last outcome.
+  // A missing observation never shifts the clock. Only frozen receipts qualify.
+  function trial(rows,start,now){
+    var end=start+84*step, index={}, weeks=[], good=true, n=0;
+    rows.forEach(function(v){ if(v.x.at<=now) index[v.x.at]=v; });
+    if(!num(start) || !num(now)) return {pass:false,weeks:[]};
+    function period(a,b){
+      var list=[],i,timely=0,due=0;
+      for(i=a;i<=b;i+=step){
+        var r=index[i], row=r && r.row;
+        if(i<b && i+1200000<=now) due++;
+        if(!r) continue;
+        // Keep Y for the last target but exclude that row as an origin.
+        var valid=i<b && row && row.prospective && row.model===H.model && row.runner==="scheduled" &&
+          row.forecast && num(row.receivedAt) && row.receivedAt<=now && row.receivedAt<=i+1200000 &&
+          num(row.calculatedAt) && row.calculatedAt>=i && row.calculatedAt<=row.receivedAt && sameSurvey(row,r.x);
+        if(valid) timely++;
+        list.push({x:r.x,row:valid?row:null,f:valid?row.forecast:null});
+      }
+      var q=score(list,970,a,true);
+      return {end:b,score:q,timely:timely,due:due};
+    }
+    for(var i=0;i<4;i++){
+      var week=period(start+i*21*step,start+(i+1)*21*step);
+      weeks.push(week);n+=week.timely;
+      if(week.score.healthy<20 || week.score.pairs.length<20) good=false;
+    }
+    var combined=period(start,end);
+    return {start:start,end:end,score:combined.score,weeks:weeks,timely:n,due:combined.due,
+      complete:now>=end,pass:now>=end && good && combined.score.skill};
+  }
+  H.trial=trial;
   H.sameSurvey=sameSurvey; H.healthy=healthy; H.forecast=forecast; H.score=score; H.cash=cash; H.response=response; H.fields=fields;
 })(typeof window!=="undefined" ? window.HGU : require("./advisor-core.js").HGU);

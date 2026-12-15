@@ -1,0 +1,32 @@
+name: Scheduled advisor
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/advisor-scheduled.yml', 'scripts/schedule-advisor.cjs']
+  schedule:
+    # Shifts start at 06, 14 and 22 IST. Retry the 20-minute window, then check for late reports.
+    - cron: '32,40,46 0,8,16 * * *'
+    - cron: '13 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hgu-advisor-production
+  cancel-in-progress: false
+jobs:
+  freeze:
+    if: github.ref == 'refs/heads/main' && github.repository == 'atdubey96-ai/Reformer-scada-webapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --quiet openpyxl==3.1.5 defusedxml==0.7.1 et-xmlfile==2.0.0
+      - run: node scripts/schedule-advisor.cjs --append
