@@ -1037,21 +1037,22 @@
     /* Dynamic Combustion Air Flow (GJA.2041fi2301.pv) & Exact 7-Species Molar Dry/Wet Flue O2 Soft-Sensor */
     var airFlowLive = isFiniteNumber(pv.combAirFlow) && pv.combAirFlow > 5000;
     var o2Soft = NaN, o2WetSoft = NaN, o2SoftValid = false, o2SoftSkewed = false;
-    if(!pv.__isHistorical){
-      try{
-        var _lmap = (typeof window !== "undefined" && window.tdPlantLatestByTag) ? window.tdPlantLatestByTag : (typeof tdPlantLatestByTag !== "undefined" ? tdPlantLatestByTag : (reformerDashState && reformerDashState.latestMap ? reformerDashState.latestMap : null));
-        if(_lmap && typeof _lmap.get === "function"){
-          var _rAir = _lmap.get("GJA.2041fi2301.pv"), _rFuel = _lmap.get("GJA.2041fi6301.pv");
-          var _dAir = _rAir ? parseDashDate(_rAir.pushed_at || _rAir.synced_at || _rAir.phd_timestamp || _rAir.timestamp || _rAir.recorded_at || _rAir.updated_at || _rAir.created_at || _rAir.ts) : null;
-          var _dFuel = _rFuel ? parseDashDate(_rFuel.pushed_at || _rFuel.synced_at || _rFuel.phd_timestamp || _rFuel.timestamp || _rFuel.recorded_at || _rFuel.updated_at || _rFuel.created_at || _rFuel.ts) : null;
-          var _tAir = _dAir ? _dAir.getTime() : NaN;
-          var _tFuel = _dFuel ? _dFuel.getTime() : NaN;
-          if(isFinite(_tAir) && isFinite(_tFuel) && Math.abs(_tAir - _tFuel) > 15 * 60000){
-            o2SoftSkewed = true;
-          }
-        }
-      }catch(e){}
+    var H=window.HGU, at=pv.__isHistorical ? pv.__at : Date.now();
+    function stamp(k,id){
+      if(pv.__isHistorical) return (pv.__times || {})[k];
+      var map=reformerDashState.latestMap || window.tdPlantLatestByTag;
+      var r=map && map.get && map.get("GJA.2041"+id+".pv");
+      return r ? H.time(r.recorded_at || r.phd_timestamp || r.timestamp || r.synced_at) : NaN;
     }
+    var basis={need:o2StoichNm3,offset:co2Tot+n2Fuel-o2StoichNm3};
+    var marks=[stamp("combAirFlow","fi2301"),stamp("fuelNap","fi6301"),stamp("fuelNg","fic6311"),
+      stamp("psa1","fic2904"),stamp("offgas","fic3009")];
+    o2SoftSkewed=!H.aligned(at,marks);
+    var gasOK=["psa1","psa2","ng"].every(function(key){
+      var g=reformerDashState.composition[key] || {};
+      var sum=Object.keys(COMP_MW).reduce(function(a,k){return a+nz(g[k]);},0);
+      return Math.abs(sum-100)<=1;
+    });
     if(airFlowLive && stoichAirNm3 > 5000){
       var o2In = pv.combAirFlow * 0.2095;
       var n2In = pv.combAirFlow * 0.7905;
@@ -1060,10 +1061,10 @@
       var fgDry = co2Tot + n2Tot + o2Rem;
       var fgWet = fgDry + h2oTot;
       if(fgDry > 1000){
-        var o2d = 100 * o2Rem / fgDry;
+        var o2d=H.oxygen(pv.combAirFlow,basis);
         if(isFinite(o2d)){
           o2Soft = Math.round(o2d * 100) / 100;
-          o2SoftValid = !o2SoftSkewed && (o2Soft >= 0.5 && o2Soft <= 9.0);
+          o2SoftValid = !o2SoftSkewed && gasOK && ngIsLive && o2d>=0 && o2d<=9 && [pv.psa1Flow,pv.psa2Flow,pv.naphthaFuel].every(isFiniteNumber);
         }
       }
       if(fgWet > 1000){
@@ -1112,10 +1113,10 @@
     var slipLossFactor = 0, balanceLossFactor = 0;
     var totalLossFactor = flueLossFactor;
     var procSteam = isFiniteNumber(pv.procSteam) && pv.procSteam > 0 ? pv.procSteam : null;
-    var feedForSc = isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000 ? pv.feedFlowKgh : (typeof getCurrentReformerHguFeedFlowRaw === "function" ? getCurrentReformerHguFeedFlowRaw() : null);
+    var feedForSc = isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000 ? pv.feedFlowKgh : (!pv.__isHistorical && typeof getCurrentReformerHguFeedFlowRaw === "function" ? getCurrentReformerHguFeedFlowRaw() : null);
     var activeFeedMode = sanitizeReformerDashHguMode(REFORMER_DASH_HGU_MODE);
     var cFrac = activeFeedMode === "ng" ? 0.75 : 0.848;
-    var scRatio = (procSteam !== null && isFiniteNumber(feedForSc) && feedForSc > 1000)
+    var scRatio = (H.aligned(at,[stamp("feed","fic2405"),stamp("procSteam","fic2402")]) && procSteam !== null && isFiniteNumber(feedForSc) && feedForSc > 1000)
       ? (procSteam / 18.015) / ((feedForSc * cFrac) / 12.011)
       : null;
     return {
@@ -1144,7 +1145,7 @@
       overallEff: overallEff,
       excessAir: excessAir,
       o2Used: o2,
-      o2Soft: o2Soft,
+      o2Soft:o2Soft, airBasis:basis, gasOK:gasOK, composition:reformerDashState.composition,
       o2WetSoft: o2WetSoft,
       o2SoftValid: o2SoftValid,
       o2SoftSkewed: o2SoftSkewed,

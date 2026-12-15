@@ -1,0 +1,32 @@
+name: Advisor validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check application and PostgreSQL ledger contract
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" @electric-sql/pglite@0.6.3 acorn@8.19.2
+          export NODE_PATH="$RUNNER_TEMP/check/node_modules"
+          node scripts/validate-inline-scripts.cjs webapp/index.html
+          node --test scripts/test-advisor.cjs
+          node scripts/test-ledger-guard.cjs
+          node -e 'const fs=require("node:fs");for(const f of fs.readdirSync("webapp/js").filter(n=>n.startsWith("advisor-")))require("acorn").parse(fs.readFileSync("webapp/js/"+f,"utf8"),{ecmaVersion:5})'
+      - name: Replay private fixtures when supplied by the runner
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -f data_import/advisor/tt ]; then
+            node scripts/replay-advisor.cjs data_import/advisor
+          else
+            echo "Private plant fixtures unavailable on this runner. Only synthetic tests ran." >> "$GITHUB_STEP_SUMMARY"
+          fi

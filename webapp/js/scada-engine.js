@@ -3153,7 +3153,7 @@ async function exportToExcel(options){
   });
   tdHeaders.push("Burner Snapshot JSON");
   tdHeaders.push("Burner Opening Snapshot JSON");
-  tdHeaders.push("Burners Recorded");
+  tdHeaders.push("Burners Recorded","Advisor audit");
   var tdRows = [tdHeaders];
   if(Array.isArray(tempDataEntries) && tempDataEntries.length){
     tempDataEntries.forEach(function(e){
@@ -3182,7 +3182,7 @@ async function exportToExcel(options){
       var openingSnapshot = getEntryBurnerOpeningSnapshot(e, snapshot || data);
       row.push(snapshot ? JSON.stringify(snapshot) : "");
       row.push(openingSnapshot ? JSON.stringify(openingSnapshot) : "");
-      row.push(e && e.burnersRecorded === true ? "true" : "false");
+      row.push(e && e.burnersRecorded === true ? "true" : "false", e && e.advisorAudit ? JSON.stringify(e.advisorAudit) : "");
       tdRows.push(row);
     });
   }
@@ -3500,6 +3500,7 @@ function _doImport(file, onDone, silent){
             var idxTag2411    = colIdx(["gja.2041tic2411","tag 2411","unknown"], -1);
             var idxSnapshot   = colIdx(["burner snapshot json","burner snapshot","snapshot"], -1);
             var idxOpeningSnapshot = colIdx(["burner opening snapshot json","burner opening snapshot","opening snapshot json","opening snapshot"], -1);
+            var auditIndex=colIdx(["advisor audit"],-1);
             var idxBurnersRec = colIdx(["burners recorded","burnersrecorded","burner state recorded"], -1);
             var phRowKeys2    = ["ab-bot","cd-bot","ab-top","cd-top"];
             var peepColumnMeta = buildTempDataPeepColumnMap(tdHeader);
@@ -3571,6 +3572,7 @@ function _doImport(file, onDone, silent){
                 }
               }
               sanitizeTempEntryRecord(entry);
+              if(auditIndex>=0 && row[auditIndex]) try{ entry.advisorAudit=JSON.parse(row[auditIndex]); }catch(auditError){}
               var recRaw = idxBurnersRec >= 0 ? row[idxBurnersRec] : "";
               entry.burnersRecorded = (recRaw === true || /^true|1|yes$/i.test(String(recRaw || "").trim()));
               tempDataEntries.push(entry);
@@ -13011,6 +13013,23 @@ async function saveTempData(){
     }
   });
   sanitizeTempEntryRecord(entry);
+  var H=window.HGU, prior=tempDataEntries.filter(function(e){return H.time(e.dt)<H.time(dt);})
+    .sort(function(a,b){return H.time(b.dt)-H.time(a.dt);})[0];
+  var here=H.profile(cuboidAiBuildProfileFromEntry(entry)), before=prior && H.profile(cuboidAiBuildProfileFromEntry(prior));
+  var changes=before && H.changes(before.map,here.map,{N:1,O:1,B:2,C:0});
+  var oldAudit=(prevEditEntry && prevEditEntry.advisorAudit) || {};
+  var stamp=new Date().toISOString(), author=typeof getLoggedInEmpId==="function"?getLoggedInEmpId():"";
+  entry.advisorAudit={enteredAt:wasEdit ? oldAudit.enteredAt || null : stamp,enteredBy:wasEdit ? oldAudit.enteredBy || null : author,
+    modifiedAt:stamp,modifiedBy:author,changes:changes ? changes.length : null,previous:prior ? prior.dt : null};
+  var basis={};
+  try{basis=JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}") || {};}catch(ignoreBasis){}
+  entry.advisorAudit.pyroCorrection=H.read(basis.pyroCorr);
+  entry.advisorAudit.raw=here.t;
+  entry.advisorAudit.corrected=here.t.map(function(t){return H.number(t) && H.number(entry.advisorAudit.pyroCorrection)?t+entry.advisorAudit.pyroCorrection:null;});
+  var check=here.t.filter(function(t){return t>=950;}).length;
+  var review=changes ? changes.slice(0,10).map(function(m){return m.w+" R"+m.r+" B"+m.b+" "+m.s0+" "+m.o0+" → "+m.s+" "+m.open;}).join("\n") : "";
+  if((changes && changes.length || check) && !window.confirm((check?check+" readings at or above 950 °C. Repeat check required. Raw values are retained.\n":"")+
+      (changes?changes.length+" changed burner positions since "+prior.dt+"\n"+review+(changes.length>10?"\n…":""):"")+"\nSave this survey?")) return;
 
   if(wasEdit){
     tempDataEntries[tdEditingIndex] = entry;
