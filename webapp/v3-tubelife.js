@@ -1,6 +1,6 @@
 /* ==========================================================================
    HGU-3 Reformer — Unified Licensor Tube Life Burn-Rate Model (v2.html only)
-   Basis: 970 °C (or Admin tmtLimit) = 100,000 design hours (C = 20).
+   Basis: 970 °C = 100,000 design hours (C = 20).
    Metric: Design-equivalent hours consumed per operating hour (hr / hr).
      - 970 °C => 1.00 hr/hr (8.0 design-h per 8-hr shift)
      - 960 °C => 0.55 hr/hr (4.4 design-h per 8-hr shift)
@@ -23,18 +23,8 @@
     }catch(e){}
     return 970;
   }
-  function getDesignH(){
-    try{
-      var t = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "null");
-      var n = Number(t && t.designLife);
-      if(isFinite(n) && n >= 10000) return n;
-    }catch(e){}
-    return DESIGN_H;
-  }
-  function getP(){
-    var lim = getLim(), dh = getDesignH();
-    return (lim + 273.15) * (C + Math.log(dh) / Math.LN10);
-  }
+  function getDesignH(){ return DESIGN_H; }
+  function getP(){ return 1243.15*25; }
   function tr(T){
     if(!isFinite(T) || T <= 300) return Infinity;
     return Math.pow(10, Math.min(12, getP() / (T + 273.15) - C));
@@ -64,39 +54,26 @@
   function lbl(k){ return Z[Math.floor(k / 15)][1] + " PH" + (k % 15 + 1); }
 
   function temps(e){
-    var pr = null;
-    try{ pr = cuboidAiBuildProfileFromEntry(e); }catch(x){}
-    if(!pr || !pr.zones) return null;
-    var out = [];
-    Z.forEach(function(z){
-      var v = ((pr.zones[z[0]] && pr.zones[z[0]].values) || []).map(Number).map(function(t){ return t > 700 && t < 1100 ? t : NaN; });
-      var zm = med(v);
-      for(var i = 0; i < 15; i++){
-        var nb = [];
-        for(var q = i - 2; q <= i + 2; q++) if(q !== i && isFinite(v[q])) nb.push(v[q]);
-        var nm = med(nb), t = v[i];
-        if(!isFinite(t)) t = isFinite(nm) ? nm : zm;
-        else if(isFinite(nm) && t - nm > 40) t = nm;
-        out.push(t);
-      }
-    });
-    return out.some(isFinite) ? out : null;
+    var p=cuboidAiBuildProfileFromEntry(e);
+    if(!p) return null;
+    var a=window.HGU.profile(p).t.map(function(t){return t===null?NaN:t;});
+    return a.some(isFinite)?a:null;
   }
 
   function compute(){
     var START = getStartMs(), dh = getDesignH(), L = [];
     try{ L = cuboidGetSortedTempEntries() || []; }catch(e){}
-    var nowT = Date.now() + 10 * 60000;
+    var nowT = Date.now();
     L = L.filter(function(e){ var t = e && e.dt ? tms(e.dt) : NaN; return isFinite(t) && t <= nowT; })
          .sort(function(a, b){ return tms(a.dt) - tms(b.dt); });
     var S = L.map(function(e){ return { e:e, t:tms(e.dt), T:temps(e) }; }).filter(function(x){ return x.T; });
     var first = S.filter(function(x){ return x.t >= START; })[0];
     if(!first) return null;
     var prev = S.filter(function(x){ return x.t < START; }).pop();
-    var seq = [{ t:START, T:(prev || first).T, e:(prev || first).e, lead:true }].concat(S.filter(function(x){ return x.t >= START; }));
+    var seq=S.filter(function(x){return x.t>=START;});
     var usedH = new Array(60).fill(0), rows = [], hist = [], now = Date.now(), elapsedH = 0;
     seq.forEach(function(x, i){
-      var t0 = Math.max(START, x.t), t1 = Math.min(now, i + 1 < seq.length ? seq[i + 1].t : now);
+      var t0 = Math.max(START, x.t), t1 = Math.min(x.t+28800000, now, i + 1 < seq.length ? seq[i + 1].t : now);
       var h = Math.max(0, (t1 - t0) / 3600000);
       if(!(h > 0)) return;
       elapsedH += h;
@@ -116,13 +93,15 @@
       });
       hist.push({ t0:t0, t:t1, elH:elapsedH, uH:usedH.slice(), br:br.slice(), T:x.T.slice() });
     });
+    if(!hist.length) return null;
     var Tl = seq[seq.length - 1].T;
-    var brNow = Tl.map(function(T){ return isFinite(T) ? burnRate(T) : 0; });
+    var brNow = Tl.map(function(T){ return isFinite(T) ? burnRate(T) : NaN; });
     return { usedH:usedH, brNow:brNow, Tl:Tl, rows:rows, hist:hist, elapsedH:elapsedH, dh:dh, lim:getLim(), START:START };
   }
 
   /* Heatmap color scaled directly around 1.00 hr/hr licensor limit (0.0 green -> 0.30 watch amber -> 1.00+ red) */
   function brColor(r){
+    if(!isFinite(r)) return "#94a3b8";
     if(r >= 1.0) return "#f87171";
     if(r >= 0.6) return "#fb923c";
     if(r >= 0.3) return "#fbbf24";
@@ -252,7 +231,7 @@
     /* Chart 2: Tube Life Burn Rate per Operating Hour (hr / hr) */
     var burnDatasets = [
       {
-        label: "1.00 h life / op. h (" + R.lim + " °C Limit)",
+        label: "1.00 h life / op. h (970 °C design)",
         data: H.map(function(){ return 1.0; }),
         borderColor: "#DC2626",
         borderDash: [6, 4],
@@ -366,9 +345,9 @@
     }
 
     var uH = R.usedH, br = R.brNow, dh = R.dh;
-    var wk = 0; br.forEach(function(v, k){ if(v > br[wk]) wk = k; });
+    var wk = 0; br.forEach(function(v, k){ if(isFinite(v) && (!isFinite(br[wk]) || v > br[wk])) wk = k; });
     var wu = 0; uH.forEach(function(v, k){ if(v > uH[wu]) wu = k; });
-    var avgBr = br.reduce(function(a, b){ return a + b; }, 0) / 60;
+    var avgBr = window.HGU.mean(br);
     var avgUsedH = uH.reduce(function(a, b){ return a + b; }, 0) / 60;
     var overCount = br.filter(function(v){ return v > 1.0; }).length;
     var watchCount = br.filter(function(v){ return v >= 0.30 && v <= 1.0; }).length;
@@ -378,7 +357,7 @@
     var brTone = br[wk] >= 1.0 ? "#ef4444" : (br[wk] >= 0.6 ? "#f97316" : (br[wk] >= 0.3 ? "#d97706" : "#15803d"));
 
     var tiles = '<div class="tlu-t tlu-t2">' +
-      '<div><span>Worst tube life usage rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' h life / op. h</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · hours of tube life used per hour of plant operation</i></div>' +
+      '<div><span>Last survey · worst life rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' h life / op. h</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · hours of tube life used per hour of plant operation</i></div>' +
       '<div><span>Cumulative tube life used (worst)</span><b>' + f(uH[wu], 0) + ' h <small style="font-size:12px;opacity:.65">/ ' + f(dh, 0) + ' h</small></b><i>' + esc(lbl(wu)) + ' · ' + f(uH[wu] / dh * 100, 2) + '% · ' + (bankedH >= 0 ? '+' + f(bankedH, 0) + ' h banked' : f(Math.abs(bankedH), 0) + ' h over') + '</i></div>' +
     '</div>';
 
@@ -391,12 +370,12 @@
       return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>';
     }).join("") + '<div class="tlu-n">Cell = <b>hours of tube life used per hour of plant operation</b> (green &lt;0.30 · amber 0.30–0.60 · orange 0.60–1.00 · red &gt;1.00 = above ' + R.lim + ' °C). Hover any cell for cumulative hours used.</div></div>';
 
-    var fast = br.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 8);
-    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Tube life used (h life / op. h)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
+    var fast = br.map(function(v, k){ return [v, k]; }).filter(function(x){return isFinite(x[0]);}).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 8);
+    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>Last TST</th><th>Tube life used (h life / op. h)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
       fast.map(function(x){
         var k = x[1], r = x[0], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
         return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' h life / op. h</td><td>' + f(r * 8, 1) + ' h</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
-      }).join("") + '</table><div class="tlu-n">1.00 h tube life / operating h = exact Licensor design pace (' + R.lim + ' °C = ' + f(dh, 0) + ' h). Cutting firing on these burners directly reduces tube life used per hour of plant operation.</div>';
+      }).join("") + '</table><div class="tlu-n">1.00 h life / op. h at 970 °C. Screening uses raw pyrometer readings. Missing measurements leave gaps in cumulative usage.</div>';
 
     var tbl = '<details><summary>Per survey (hours of tube life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Run hrs</th><th>Peak TST</th><th>Peak (h life / op. h)</th><th>Avg used (h)</th><th>Worst tube used (h)</th></tr>' +
       R.rows.slice().reverse().map(function(r){
@@ -406,75 +385,23 @@
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
 
     main.innerHTML =
-      '<div class="tlu-h">Tube life used per hour of plant operation <small>Licensor basis: ' + R.lim + ' °C = ' + f(dh, 0) + ' h (1.00 h life / op. h) · Paralloy H39 WM · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' run-h)</small>' + datePickerHtml + '</div>' +
+      '<div class="tlu-h">Tube life used per hour of plant operation <small>Licensor basis 970 °C = ' + f(dh, 0) + ' h (1.00 h life / op. h) · Paralloy H39 WM · 60 locations × 4 tubes · Raw TST screening · Gaps beyond 8 h excluded · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' covered hours)</small>' + datePickerHtml + '</div>' +
       tiles +
-      '<div class="tlu-s">Live tube life used by peep hole (hours tube life used per hour of plant operation)</div>' + hm +
+      '<div class="tlu-s">Last measured rate by peep hole (h life / op. h)</div>' + hm +
       '<div class="tlu-f"><b>Tube life trends over time</b>' +
         sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) +
         sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) +
         sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) +
       '</div><div id="tluPair"></div>' +
-      '<div class="tlu-s">Highest tube life usage now (hours tube life used per hour of plant operation)</div>' + focus + tbl;
+      '<div class="tlu-s">Highest measured rates (h life / op. h)</div>' + focus + tbl;
     drawPair();
     window.__v3TubeLifeSummary = { worstLbl:lbl(wk), worstBr:br[wk], worstUsedH:uH[wu], dh:dh, remYrs:Math.min(99, yrsAtPace), bankedH:bankedH, avgBr:avgBr };
-  }
-
-  /* Enhance Advisor Tube Life KPI tile & Goals row to display unified hr/hr burn-rate impact */
-  function syncAdvisorTubeLife(){
-    var w = document.getElementById("auraReformerWidget"); if(!w) return;
-    var bCur = NaN, bPln = NaN, shCur = NaN, shPln = NaN;
-    var fo = window.__furnaceOptLast;
-    if(fo && fo.cur && fo.plan){
-      var pCur = Number((fo.cur.e && fo.cur.e.peak) || fo.cur.peak);
-      var pPln = Number((fo.plan.e && fo.plan.e.peak) || fo.plan.peak);
-      if(isFinite(pCur) && isFinite(pPln)){
-        bCur = burnRate(pCur); bPln = burnRate(pPln);
-        shCur = bCur * 8; shPln = bPln * 8;
-      }
-    }
-    var tiles = w.querySelectorAll(".au-tile");
-    tiles.forEach(function(tile){
-      var sp = tile.querySelector("span");
-      if(!sp || !/tube life/i.test(sp.textContent || "")) return;
-      var b = tile.querySelector("b"), i = tile.querySelector("i");
-      if((!isFinite(bCur) || !isFinite(bPln)) && i){
-        var m = (i.textContent || "").match(/([\d.]+)\s*h\s*\(plan\s*([\d.]+)\s*h\)/i);
-        if(m){ shCur = Number(m[1]); shPln = Number(m[2]); bCur = shCur / 8; bPln = shPln / 8; }
-      }
-      if(!isFinite(bCur) || !isFinite(bPln)) return;
-      var savedH = shCur - shPln;
-      var wantB = f(bCur, 2) + " → " + f(bPln, 2) + " h life / op. h";
-      var wantI = f(shCur, 1) + " → " + f(shPln, 1) + " h / 8h shift (" + (savedH >= 0 ? "+" + f(savedH, 1) + " h saved" : f(savedH, 1) + " h") + ")";
-      if(b && b.textContent !== wantB) b.textContent = wantB;
-      if(i && i.textContent !== wantI) i.textContent = wantI;
-    });
-    if(!isFinite(bCur) || !isFinite(bPln)) return;
-    var savedH = shCur - shPln;
-    var rows = w.querySelectorAll(".au-goals tr");
-    rows.forEach(function(tr){
-      var tds = tr.querySelectorAll("td");
-      if(tds.length >= 5 && /tube life/i.test(tds[1].textContent || "")){
-        var w2 = f(bCur, 2) + " h life / op. h", w3 = "≤ 1.00 h life / op. h (" + getLim() + " °C)", w4 = f(bPln, 2) + " h life / op. h";
-        var w5 = (savedH >= 0 ? "+" + f(savedH, 1) : f(savedH, 1)) + " h / 8h";
-        if(tds[2].textContent !== w2) tds[2].textContent = w2;
-        if(tds[3].textContent !== w3) tds[3].textContent = w3;
-        if(tds[4].textContent !== w4) tds[4].textContent = w4;
-        if(tds[5] && tds[5].textContent !== w5) tds[5].textContent = w5;
-      }
-    });
   }
 
   function install(){
     window.tubeLifeUsageRender = renderV3TubeLife;
     window.v3BurnRate = burnRate;
     renderV3TubeLife();
-    syncAdvisorTubeLife();
-    var au = document.getElementById("auraReformerWidget");
-    if(au && !au.__v3TlObs){
-      au.__v3TlObs = true;
-      var tmr = null;
-      new MutationObserver(function(){ clearTimeout(tmr); tmr = setTimeout(syncAdvisorTubeLife, 80); }).observe(au, { childList:true, subtree:true });
-    }
   }
 
   window.addEventListener("load", function(){ setTimeout(install, 400); setTimeout(install, 2500); });

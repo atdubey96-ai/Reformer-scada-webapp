@@ -1923,45 +1923,7 @@ function renderAdjustmentFromOptimiser(){
   var targets = Array.prototype.slice.call(document.querySelectorAll("[data-cuboid-adjust-list]"));
   if(!targets.length){ var fb = document.getElementById("hm-adjustment-list"); if(fb) targets = [fb]; }
   if(!targets.length) return;
-  var fo = window.__furnaceOptLast, ex = window.__auraExtras || {}, html = "";
-  if(!fo || !fo.plans){
-    html = '<div class="hm-adjust-empty">Press <b>Run</b> above to get the work list.</div>';
-    targets.forEach(function(el){ if(el) el.innerHTML = html; }); return;
-  }
-  var pl = fo.plans[fo.bestIdx || 0], mv = (pl && pl.p && pl.p.moves) || [];
-  var log = {}, hist = {}; try{ if(typeof loadCleaningLog === "function") log = loadCleaningLog() || {}; }catch(e){} try{ if(typeof loadCleaningHistory === "function") hist = loadCleaningHistory() || {}; }catch(e){}
-  var fuel = { B:"Both", N:"NG", O:"Off-gas" }, lim = fo.limit || (typeof window.tstLimit === "function" ? window.tstLimit() : 970), ticks = auraLoadTicks(), sv = String(fo.surveyDt || "");
-  /* one row per burner, split into two tables: where to cut fuel (hot tubes) and where to take it (cool tubes) */
-  var by = {}, ord = [];
-  function ent(q){ var k = q.w + q.r + "-" + q.b; if(!by[k]){ by[k] = { k:k, w:q.w, r:q.r, b:q.b, s:q.s, sTo:null, from:null, to:null, cat:null }; ord.push(k); } return by[k]; }
-  ((pl.p && pl.p.swaps) || []).forEach(function(x){ var h = ent(x.hot); h.sTo = x.cool.s; h.cat = h.cat || "cut"; var c = ent(x.cool); c.sTo = x.hot.s; c.cat = c.cat || "take"; });
-  mv.forEach(function(m){ var e = ent(m); if(e.from == null) e.from = m.from; e.to = m.to; e.cat = m.to < m.from ? "cut" : "take"; });
-  var list = ord.map(function(k){ return by[k]; }).filter(function(e){ return (e.sTo && e.sTo !== e.s) || (e.from != null && e.to !== e.from); })
-    .sort(function(x, y){ return (x.w + x.r + String(100 + x.b)).localeCompare(y.w + y.r + String(100 + y.b)); });
-  var tickBox = ex.isHistorical ? function(){ return ''; } : function(key){ var tk = ticks[sv + "|" + key]; return '<input type="checkbox" ' + (tk ? 'checked ' : '') + 'onchange="auraTickStep(\'' + hmEscapeHtml(key) + '\', this.checked)" style="width:15px;height:15px;cursor:pointer;">'; };
-  var th = 'style="text-align:left;padding:5px 6px;font-size:10.5px;opacity:.7;text-transform:uppercase;border-bottom:1px solid var(--au-line,#334155);"', td = 'style="padding:5px 6px;border-bottom:1px solid var(--au-line,#334155);"';
-  function table(cat, title, color){
-    var rs = list.filter(function(e){ return e.cat === cat; }); if(!rs.length) return "";
-    return '<div class="au-col" style="min-width:0;border-top:3px solid ' + color + ';background:var(--au-card,rgba(255,255,255,0.03));border-radius:10px;padding:8px 10px;"><div style="font-weight:800;color:' + color + ';margin-bottom:4px;">' + title + ' <span style="opacity:.7;font-weight:600;">(' + rs.length + ')</span></div>'
-      + '<div class="au-scroll"><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tr><th ' + th + '></th><th ' + th + '>Burner</th><th ' + th + '>Fuel</th><th ' + th + '>Opening</th></tr>'
-      + rs.map(function(e){ var key = cat + "-" + e.k, done = ticks[sv + "|" + key];
-        var fuelT = e.sTo && e.sTo !== e.s ? '<b style="color:' + color + '">' + hmEscapeHtml(fuel[e.s] || e.s) + ' → ' + hmEscapeHtml(fuel[e.sTo] || e.sTo) + '</b>' : '<span style="opacity:.7">' + hmEscapeHtml(fuel[e.s] || e.s) + '</span>';
-        var openT = e.from != null && e.to !== e.from ? '<b style="color:' + color + '">' + hmEscapeHtml(e.from) + ' → ' + hmEscapeHtml(e.to) + '%</b>' + (e.to === 0 ? ' <span style="opacity:.7">off</span>' : '') : '<span style="opacity:.5">—</span>';
-        return '<tr style="' + (done ? 'opacity:.45;' : '') + '"><td ' + td + '>' + tickBox(key) + '</td><td ' + td + ' title="' + (e.r >= 4 ? 'upper rows' : 'lower rows') + '"><b>' + hmEscapeHtml(e.w) + '</b> · R' + hmEscapeHtml(e.r) + ' · B' + hmEscapeHtml(e.b) + '</td><td ' + td + '>' + fuelT + '</td><td ' + td + '>' + openT + '</td></tr>'; }).join("")
-      + '</table></div></div>';
-  }
-  var after = [];
-  /* Single-voice fuel instruction: ex.cotSteps already holds the combined net % Fuel FIC + COT move */
-  if(ex.cotSteps && ex.cotSteps.length) ex.cotSteps.forEach(function(c){ after.push({ key:"cot-" + c.key, text:c.text, note:!!c.note }); });
-  if(ex.cotNote) after.push({ note:true, text:ex.cotNote });
-  if(isFinite(ex.o2From) && isFinite(ex.o2To) && ex.o2From > ex.o2To + 0.05) after.push({ key:"air", text:"Trim combustion air: O₂ " + ex.o2From.toFixed(1) + " → " + ex.o2To.toFixed(1) + "%, in small steps, watching CO and flame." });
-  var afterHtml = after.map(function(st){ if(st.note || ex.isHistorical) return '<div style="padding:5px 8px;border-radius:7px;background:var(--au-card,rgba(255,255,255,0.04));margin-top:6px;font-size:12px;opacity:.9;">' + hmEscapeHtml(st.text) + '</div>';
-    var tk = ticks[sv + "|" + st.key]; return '<label style="display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:7px;background:var(--au-card,rgba(255,255,255,0.04));margin-top:6px;cursor:pointer;' + (tk ? 'opacity:.55;' : '') + '">' + tickBox(st.key) + '<span style="flex:1;">' + hmEscapeHtml(st.text) + '</span></label>'; }).join("");
-  if(!list.length && !after.length) html = '<div style="padding:8px 0;">' + (fo.cur.e.peak > lim ? 'A tube is above ' + lim + ' °C and no burner move lowers it. Recheck the reading, then cut the facing burners by hand or lower COT / total firing.' : 'No change needed. Firing is already near best.') + '</div>';
-  else html = '<div class="au-cols" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;align-items:start;">' + table("cut", "▼ Cut · hot tubes", "#f87171") + table("take", "▲ Take · cool tubes", "#34d399") + '</div>'
-    + (afterHtml ? '<div style="margin-top:10px;font-weight:800;">Then</div>' + afterHtml : '')
-    + '<div style="font-size:11px;opacity:.6;margin-top:6px;">' + (ex.isHistorical ? 'Historical replay (work-list ticks disabled).' : 'Do the cuts and takes together, side by side, then the steps under Then. Tick each one. The next TST survey checks the prediction.') + '</div>';
-  targets.forEach(function(el){ if(el) el.innerHTML = html; });
+  targets.forEach(function(el){ if(el) el.textContent="Advisor in validation · information only. No operating work list issued."; });
 }
 function auraLoadTicks(){ try{ return JSON.parse(localStorage.getItem("auraTicksV1") || "{}") || {}; }catch(e){ return {}; } }
 function auraTickStep(key, on){
@@ -2306,7 +2268,7 @@ function cuboidAiBuildOpeningFingerprint(openingData, hmData){
 var __cuboidProfileWeakCache = typeof WeakMap === "function" ? new WeakMap() : null;
 function cuboidAiBuildProfileFromEntry(entry){
   if(!entry) return null;
-  var cacheKey = String(entry.dt || "") + "|" + (entry.burnersRecorded === true ? 1 : 0);
+  var cacheKey = JSON.stringify(entry);
   if(__cuboidProfileWeakCache){
     var cached = __cuboidProfileWeakCache.get(entry);
     if(cached && cached.__cacheKey === cacheKey) return cached;
@@ -2766,7 +2728,7 @@ function resetCuboidAiAdvisorPanel(snapshot){
     return;
   }
 
-  var sourceLabel = snapshot.filterActive ? "Saved burner + TST snapshot ready" : "Live burners + latest saved TST ready";
+  var sourceLabel = snapshot.filterActive ? "Saved burner + TST snapshot ready" : "Saved survey burner map and TST ready";
   cuboidAiSetStatus(sourceLabel, "ready");
   cuboidAiSetBodyHtml('<div class="stack-ai-empty">Click Start AI Prediction to compare <strong>' + hmEscapeHtml(cuboidAiFormatEntryStamp(snapshot.entryDt)) + '</strong> against saved historical TST cases and generate local suggestions.</div>');
 }
@@ -2794,12 +2756,15 @@ function runCuboidAiPrediction(){
       return;
     }
 
-    var currentProfile = cuboidAiBuildCurrentProfile(snapshot, entry);
+    var currentProfile = cuboidAiBuildProfileFromEntry(entry);
     var allEntries = cuboidGetSortedTempEntries();
     var parseTs = typeof window.parseIstMs === "function" ? window.parseIstMs : function(d){ return Date.parse(String(d || "").replace(" ", "T") + "+05:30"); };
     var ascAll = allEntries.filter(function(x){ return x && x.dt && isFinite(parseTs(x.dt)); }).slice().sort(function(a, b){ return parseTs(a.dt) - parseTs(b.dt); });
     /* advisor survey selector: a chosen saved survey replaces the cuboid's entry (burners + TST from that survey) */
-    window.__foAt = null; window.__foNextAt = null; window.__foIsHistorical = false;
+    if(!window.__auraSurveyDt && ascAll.length && window.__auraOptPending){
+      entry=ascAll[ascAll.length-1]; currentProfile=cuboidAiBuildProfileFromEntry(entry);
+    }
+    window.__foAt = parseTs(entry.dt); window.__foNextAt = null; window.__foIsHistorical = true;
     if(window.__auraSurveyDt){
       var pick = allEntries.filter(function(x){ return x && String(x.dt || "") === String(window.__auraSurveyDt); })[0];
       if(pick){
@@ -2809,7 +2774,7 @@ function runCuboidAiPrediction(){
           var at = parseTs(pick.dt);
           window.__foAt = isFinite(at) ? at : null;
           var latestAsc = ascAll[ascAll.length - 1];
-          window.__foIsHistorical = !latestAsc || String(pick.dt) !== String(latestAsc.dt);
+          window.__foIsHistorical = true;
           var pickIdx = ascAll.indexOf(pick);
           if(pickIdx >= 0 && pickIdx + 1 < ascAll.length){
             var nxtAt = parseTs(ascAll[pickIdx + 1].dt);
@@ -2831,7 +2796,7 @@ function runCuboidAiPrediction(){
     var historyEntries = allEntries.filter(function(item){
       if(!item) return false;
       if(item === entry) return false;
-      if(window.__auraSurveyDt && isFinite(curAt) && parseTs(item.dt) > curAt) return false; /* a past survey learns only from surveys before it */
+      if(isFinite(curAt) && parseTs(item.dt) >= curAt) return false; /* a past survey learns only from surveys before it */
       return String(item.dt || "") !== String(entry.dt || "");
     });
     var historyProfiles = [];

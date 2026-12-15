@@ -31,6 +31,7 @@
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
   function call(fn){ var a = Array.prototype.slice.call(arguments, 1); try{ if(typeof window[fn] === "function") return window[fn].apply(window, a); }catch(e){ console.warn("[v3]", fn, e); } }
   function isAdmin(){ return !!state.pinUnlocked; }
+  window.hguAdminUnlocked = isAdmin;
   function setBodyMode(mode){
     if(body.getAttribute("data-user-mode") === mode) return;
     internalModeSet = true;
@@ -786,7 +787,7 @@
         html = '<p class="v3-mu s v3-note">' + esc({ burner:"Pick a past shift in “Admin shift snapshot” to edit its burners, or copy the previous shift.", tst:"Back-date a survey, use the OCR engines, edit or delete saved surveys below.", clean:"Edit historical cleaning dates or clear cleaning records. Deletes cannot be undone." }[state.admSub] || "") + '</p>';
       }
     } else if(p === "model"){
-      html = card("Ledger and model", "Force a full ledger recompute and inspect the fitted model parameters. The heat-duty formula audit follows below.", '<div id="v3sRebuild" class="v3-row"></div><div id="v3sModel"></div>', true);
+      html = card("Ledger and model", "Recalculation saves a separate revision. All original shifts remain frozen.", '<div id="v3sRebuild" class="v3-row"></div><div id="v3sModel"></div>', true);
     } else if(p === "instr"){
       html = card("Shift instruction", "Shown at the top of every operator page until cleared.",
         '<div class="v3-form"><label>Title<input id="v3DirTitle" type="text" placeholder="e.g. Watch CD bottom PH 13–15"></label>' +
@@ -813,7 +814,7 @@
     var mv = function(sel, slot){ moveInto(typeof sel === "string" ? $(sel) : sel, $(slot)); };
     if(p === "limits") mv("#auraReformerWidget details.au-more", "#v3sPrices");
     if(p === "tube") mv("#tluDesign", "#v3sTube");
-    if(p === "model"){ mv("#btnRebuildAuraLedgerV2", "#v3sRebuild"); mv("#auraModelDetailsWrap", "#v3sModel"); }
+    if(p === "model"){ mv("#btnRebuildAuraLedgerV2", "#v3sRebuild"); window.HGU.view.admin($("#v3sModel")); }
     if(p === "look") mv("#hm-icon-picker", "#v3sIcon");
     if(p === "access"){
       var pbtn = $("#v3PinSaveBtn");
@@ -963,7 +964,7 @@
     var bLeg = $("#tab-burner .legend-item.li-B");
     if(bLeg && /\bFO\b/.test(bLeg.textContent)) bLeg.textContent = bLeg.textContent.replace(/\bFO\b/g, "Off gas");
     var auT = $("#auraReformerWidget .au-title");
-    if(auT && auT.textContent.trim().toUpperCase() !== "APC CONTROL") auT.textContent = "APC CONTROL";
+    if(auT && auT.textContent.trim().toUpperCase() !== "APC ADVISOR") auT.textContent = "APC ADVISOR";
     var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
     if(cs && /Select the date/i.test(cs.textContent)){
       cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift Logs Entry → 3 · Cleaning & tips.";

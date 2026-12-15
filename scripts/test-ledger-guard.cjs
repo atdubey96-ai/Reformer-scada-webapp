@@ -1,0 +1,24 @@
+const {PGlite}=require("@electric-sql/pglite");
+const assert=require("node:assert/strict"),fs=require("node:fs");
+(async()=>{
+  const db=new PGlite();
+  await db.exec("create table public.app_settings(key text primary key, value jsonb not null, updated_at timestamptz default now())");
+  const key="kv:auraLedgerV2", model="scada-burner-v177", dt="2026-12-15T06:00";
+  const before={model:"scada-burner-v175",ver:2,rows:{earlier:{model:"scada-burner-v176",values:[1,2]}}};
+  const update=x=>db.query("update public.app_settings set value=$1 where key=$2",[JSON.stringify(x),key]);
+  await db.query("insert into public.app_settings(key,value) values ($1,$2)",[key,JSON.stringify(before)]);
+  await db.exec(fs.readFileSync("supabase/migrations/20261215_guard_advisor_ledger.sql","utf8"));
+  const valid={...before,model,revision:1,rows:{...before.rows,[dt]:{model,fingerprint:"test",input:{survey:{dt}}}}};
+  await assert.rejects(update(before),/Stale/);
+  await update(valid);
+  await assert.rejects(update(valid),/Stale/);
+  await assert.rejects(update({...valid,revision:2,rows:before.rows}),/immutable/);
+  await assert.rejects(update({...valid,revision:2,rows:{...valid.rows,earlier:{model,values:[1,2,3]}}}),/immutable/);
+  await assert.rejects(update({...valid,revision:2,rows:{...valid.rows,extra:{model}}}),/provenance/);
+  await assert.rejects(db.query("delete from public.app_settings where key=$1",[key]),/remove/);
+  await db.exec("insert into public.app_settings(key,value) values ('kv:auraEvent:test','{}'), ('tube_life_inputs','{}')");
+  await assert.rejects(db.exec("update public.app_settings set value='{}' where key='kv:auraEvent:test'"),/immutable/);
+  await db.exec("update public.app_settings set value='{}' where key='tube_life_inputs'");
+  assert.deepEqual((await db.query("select value from public.app_settings where key=$1",[key])).rows[0].value,valid);
+  await db.close();console.log("PostgreSQL ledger guard passed");
+})().catch(e=>{console.error(e.message);process.exitCode=1;});

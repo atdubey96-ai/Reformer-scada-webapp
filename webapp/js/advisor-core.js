@@ -1,0 +1,195 @@
+/* HGU-3. Pure functions. All survey times use IST, all horizons are scheduled slots. */
+(function(root){
+  "use strict";
+  var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
+  var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
+  var MODEL = "scada-burner-v177";
+  function number(v){ return typeof v === "number" && isFinite(v); }
+  function read(v){ return number(v) || (typeof v === "string" && v.trim() && isFinite(+v)) ? +v : null; }
+  function time(s){
+    if(number(s)) return s;
+    s = String(s || "").replace(" ","T");
+    if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(s)) s += "+05:30";
+    return Date.parse(s);
+  }
+  function mean(a){ a = a.filter(number); return a.length ? a.reduce(function(x,y){ return x+y; },0)/a.length : null; }
+  function peak(a){ a = a.filter(number); return a.length ? Math.max.apply(null,a) : null; }
+  function quant(a,p){
+    a = a.filter(number).sort(function(x,y){ return x-y; });
+    if(!a.length) return null;
+    var x = (a.length-1)*p, i = Math.floor(x);
+    return a[i]+(a[Math.ceil(x)]-a[i])*(x-i);
+  }
+  function median(a){ return quant(a,0.5); }
+  function round(v){ return number(v) ? Math.round(10000*v)/10000 : null; }
+  function rate(t){ return number(t) && t>0 ? 100000/Math.pow(10,1243.15*25/(t+273.15)-20) : null; }
+  function stats(t,lim){
+    var v = t.filter(number), p = peak(v);
+    return {ab:peak(t.slice(0,30)),cd:peak(t.slice(30)),peak:p,life:rate(p),n:v.length,
+      hot:v.filter(function(y){ return y>=lim; }).length,watch:v.filter(function(y){ return y>=950; }).length};
+  }
+  function canonical(o){
+    if(Array.isArray(o)) return "["+o.map(canonical).join(",")+"]";
+    if(!o || typeof o!=="object") return JSON.stringify(o) || "null";
+    return "{"+Object.keys(o).sort().filter(function(k){ return o[k]!==undefined; }).map(function(k){
+      return JSON.stringify(k)+":"+canonical(o[k]);
+    }).join(",")+"}";
+  }
+  /* Stable comparison fingerprint only. Database concurrency uses the row revision. */
+  function fingerprint(o){
+    var s = canonical(o), h = 5381, i;
+    for(i=0;i<s.length;i++) h = ((h*33)^s.charCodeAt(i))>>>0;
+    return h.toString(16)+"-"+s.length;
+  }
+  function position(i){ return {w:"ABCD".charAt(Math.floor(i/90)),r:1+Math.floor(i/15)%6,b:1+i%15}; }
+  function index(m){ return "ABCD".indexOf(m.w)*90+(m.r-1)*15+m.b-1; }
+  function pack(f){
+    var a = [], i, p, x;
+    for(i=0;i<360;i++){
+      p=position(i); x=f[p.w][p.r][p.b];
+      a.push(x.s+String(x.open));
+    }
+    return a;
+  }
+  function validMap(a){
+    return !!a && a.length===360 && a.every(function(x){
+      return typeof x==="string" && /^[BNOC]\d+(\.\d+)?$/.test(x) && +x.slice(1)<=100 && (x[0]!=="C" || +x.slice(1)===0);
+    });
+  }
+  function changes(a,b,weights){
+    var list=[];
+    if(!validMap(a) || !validMap(b)) return null;
+    a.forEach(function(x,i){
+      if(x===b[i]) return;
+      var m=position(i);
+      m.s0=x[0]; m.s=b[i][0]; m.o0=+x.slice(1); m.open=+b[i].slice(1);
+      m.cat=(weights[m.s]*m.open < weights[m.s0]*m.o0) ? "cut" : "take";
+      list.push(m);
+    });
+    return list;
+  }
+  function apply(a,list){
+    if(!validMap(a) || !list) return null;
+    var out=a.slice(), seen={};
+    for(var j=0;j<list.length;j++){
+      var m=list[j], i=index(m);
+      if(seen[i] || i<0 || i>=360 || position(i).w!==m.w || position(i).r!==m.r ||
+        position(i).b!==m.b || out[i]!==m.s0+String(m.o0)) return null;
+      seen[i]=true; out[i]=m.s+String(m.open);
+    }
+    return validMap(out) ? out : null;
+  }
+  function profile(p){
+    var a=[], t=[], j, pt, h, o, entry=p.entry || {}, v, d=p.process || {};
+    for(j=0;j<360;j++){
+      pt=position(j);
+      h=((p.hmData && p.hmData[pt.w] || [])[pt.r-1] || [])[pt.b-1];
+      o=((p.openingData && p.openingData[pt.w] || [])[pt.r-1] || [])[pt.b-1];
+      a.push(String(h)+String(read(o)));
+    }
+    Z.forEach(function(k){
+      for(j=0;j<15;j++){
+        v=read(((p.zones[k] || {}).values || [])[j]);
+        t.push(v!==null && v>700 ? v : null);
+      }
+    });
+    return {dt:p.dt,at:time(p.dt),t:t,peak:peak(t),map:entry.burnersRecorded===true && validMap(a) ? a : null,
+      load:read(d.hguLoad),ab:read(d.abCot),cd:read(d.cdCot),slip:read(d.methaneSlip),bed:read(d.preRefMin),
+      flue:read(d.flueGas),o2:read(d.excessO2),fuelNap:read(entry.naphthaFuel),fuelNg:read(entry.naphthaTipP),
+      audit:entry.advisorAudit || null};
+  }
+  function aligned(at,times){
+    return number(at) && times.length>0 && times.every(function(t){ return number(t) && t<=at && at-t<=20*60000; }) &&
+      Math.max.apply(null,times)-Math.min.apply(null,times)<=15*60000;
+  }
+  /* dry flue volume = air + CO2 + fuel nitrogen - stoichiometric oxygen */
+  function oxygen(air,b){
+    if(!b || !number(air) || !number(b.need) || !number(b.offset) || air+b.offset<=0) return null;
+    return 100*(air*0.2095-b.need)/(air+b.offset);
+  }
+  function airTarget(air,target,b){
+    if(!number(oxygen(air,b)) || !number(target) || target<0 || target>=20.95) return null;
+    var a=(b.need+target*b.offset/100)/(0.2095-target/100);
+    return Math.min(air+8000,Math.max(air-8000,Math.round(a)));
+  }
+  function anomaly(at){
+    return at>=time("2026-10-04T00:00") && at<time("2026-10-09T00:00");
+  }
+  /* Only tag measurements in the preceding window can enter an as-of calculation.
+     Hourly aggregates are handled separately as context. They cannot certify alignment. */
+  function settled(rows,tags,ranges,at,unit){
+    var by={}, values={}, issues=[], sources={}, stamps=[], groups={}, bad=false;
+    Object.keys(tags).forEach(function(k){ by[Array.isArray(tags[k])?tags[k][0]:tags[k]]=k; });
+    rows.forEach(function(r){
+      var k=by[r.tag_id], t=time(r.recorded_at), v=read(r.value);
+      if(!k || !number(t) || t>at || t<at-1200000 || v===null) return;
+      var range=ranges[k.indexOf("cot")===0?"cot":k];
+      if(range && (v<range[0] || v>range[1])){ issues.push("Range "+k); return; }
+      var group=groups[k] || (groups[k]=[]);
+      if(group.some(function(a){return a.t===t;})){ issues.push("Duplicate "+k); return; }
+      group.push({t:t,v:v,unit:r.unit,source:r.source});
+    });
+    var required=["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","procSteam","combAirFlow","tipOg","bed"];
+    required.forEach(function(k){ if(!groups[k]) bad=true; });
+    if(bad) issues.push("Incomplete 20 min DCS window");
+    Object.keys(groups).sort().forEach(function(k){
+      var a=groups[k].sort(function(x,y){return x.t-y.t;}), last=a[a.length-1], vals=a.map(function(x){return x.v;});
+      var requiredTag=required.indexOf(k)>=0;
+      if(requiredTag){
+        stamps.push(last.t);
+        a.forEach(function(x){ sources[x.source || "unknown"]=true; });
+        if(a.length<2 || last.t-a[0].t<15*60000) issues.push("Sparse "+k);
+      }
+      if(a.length>=3 && peak(vals)===Math.min.apply(null,vals) && (k==="o2" || k==="ch4")) issues.push("Flat "+k);
+      if(k==="feed" && peak(vals)-Math.min.apply(null,vals)>4000) issues.push("Feed discontinuity");
+      if(k==="offgas" && (!unit || !last.unit || !(unit==="kg" ? /^kg/i : /^nm3/i).test(last.unit))) issues.push("FIC-3009 unit");
+      values[k]={cur:median(vals),at:last.t,first:a[0].t,n:a.length,unit:last.unit,source:last.source,mode:"settled"};
+    });
+    if(!aligned(at,stamps)) issues.push("Stale or skewed DCS");
+    if(Object.keys(sources).length!==1 || sources.unknown) issues.push("Writer unverified");
+    return {values:values,issues:issues};
+  }
+  function match(list,next){
+    if(!validMap(next) || !list || !list.length) return null;
+    return list.filter(function(m){
+      var x=next[index(m)];
+      return x && (m.open===0 ? +x.slice(1)===0 : x===m.s+String(m.open));
+    }).length;
+  }
+  function check(row,plan){
+    var a=row.input, from=a.survey.map, to=apply(from,row.askMoves), q=a.quality.slice(), c=row.cot, o=row.o2;
+    if(!to || canonical(to)!==canonical(plan)) q.push("Action reconstruction failed");
+    if(to && to.some(function(v,i){return v!==from[i] && /[OB]/.test(v[0]) && +v.slice(1)!==100;})) q.push("Off-gas opening");
+    if(to && !to.some(function(v){return /[OB]/.test(v[0]) && +v.slice(1)>0;})) q.push("Off-gas header unavailable");
+    if(to){
+      for(var i=0;i<360;i+=15){
+        var lit=function(x){return +x.slice(1)>0;};
+        if(from.slice(i,i+15).some(lit) && !to.slice(i,i+15).some(lit)) q.push("Full row cut");
+      }
+    }
+    if(row.askMoves.length>6) q.push("Move budget");
+    if(!number(row.peak1) || !number(row.forecast.margin) || row.peak1+row.forecast.margin>=row.limit) q.push("TST margin unproven");
+    if(row.current.watch) q.push("Repeat pyrometer check");
+    if(row.current.hot) q.push("TST limit");
+    if(row.current.n!==60) q.push("Incomplete TST");
+    if(!number(c.a1) || !number(c.c1) || c.a1>900 || c.c1>900) q.push("COT limit or missing");
+    if(Math.abs(c.a1-c.c1)>Math.max(12,Math.abs(c.a0-c.c0))) q.push("COT gap");
+    if(row.burn.AB+row.burn.CD!==0) q.push("Nonzero burner mean");
+    if(!number(row.tip) || row.tip>1) q.push("Off-gas pressure");
+    if(!number(row.flue1) || row.flue1>1110) q.push("Flue limit or missing");
+    if(row.feedMode!=="ng" && (!number(row.bed1) || row.bed1<485)) q.push("Bed limit or missing");
+    if(!number(row.slip1) || row.slip1>2.3) q.push("CH4 slip");
+    if(o.untrusted || !number(o.from)) q.push("O2 unavailable");
+    if(o.lowO2 || (number(o.from) && o.from<1.5)) q.push("O2-LOW · Add-Air");
+    if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");
+    if(!number(row.sc.val)) q.push("S/C unavailable");
+    else if(row.sc.low || row.sc.val<2.8) q.push("SC-LOW");
+    if(anomaly(a.survey.at)) q.push("AI-2901 under review");
+    if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
+    return q;
+  }
+  root.HGU={step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
+    peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
+    position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
+    airTarget:airTarget,anomaly:anomaly,settled:settled,match:match,check:check};
+})(typeof window!=="undefined" ? window : module.exports);

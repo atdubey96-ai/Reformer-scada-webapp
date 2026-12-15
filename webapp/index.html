@@ -32,7 +32,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
-<link rel="stylesheet" href="./mobile-v2.css">
+<link rel="stylesheet" href="./mobile-v2.css?v=177">
+<link rel="stylesheet" href="./css/advisor.css?v=177">
 <style id="mobile-v2-boot-style">
 html[data-scada-auth-boot="1"] #loginScreen{
   display:none !important;
@@ -173,10 +174,7 @@ html[data-scada-auth-boot="1"] #loginScreen{
   function isDel(v){ return v && typeof v === "object" && v.__del === 1; }
   function ledgerVer(o){ var m = o && o.model ? String(o.model).match(/-v(\d+)/) : null; return m ? Number(m[1]) : 0; }
   function put(k, o){
-    if(k === "auraLedgerV2"){
-      var curV = Math.max(ledgerVer(mem[k]), window.__sharedKvCloudLedgerVer || 0), newV = ledgerVer(o);
-      if(curV > 0 && newV < curV){ console.warn("[shared store] blocked stale auraLedgerV2 downgrade", o && o.model, "< v" + curV); return; }
-    }
+    if(k === "auraLedgerV2") return; /* conditional writer only */
     if(OBJ[k]){ var old = mem[k] || {}; o = o && typeof o === "object" ? o : {};
       Object.keys(o).forEach(function(sk){ if(J(old[sk]) !== J(o[sk])) dirty[P + k + ":" + sk] = o[sk]; });
       Object.keys(old).forEach(function(sk){ if(!(sk in o)) dirty[P + k + ":" + sk] = DEL; }); }
@@ -200,6 +198,9 @@ html[data-scada-auth-boot="1"] #loginScreen{
             if(x.k === "auraLedgerV2" && m[x.k] && ledgerVer(m[x.k]) > ledgerVer(dirty[dk])){ delete dirty[dk]; return; }
             m[x.k] = dirty[dk];
           } });
+        var old = mem.auraLedgerV2, next = m.auraLedgerV2;
+        if(old && (!next || ledgerVer(old)>ledgerVer(next) || (old.revision || 0)>(next.revision || 0) ||
+          Object.keys(old.rows || {}).some(function(k){return !(next.rows && next.rows[k]);}))) m.auraLedgerV2=old;
         var changed = J(m) !== J(mem); mem = m; loaded = true; window.__sharedKvReady = true; if(first && kvResolve){ kvResolve(true); kvResolve = null; } flushSoon();
         if(changed || first){ try{ if(window.auraRenderLedger) window.auraRenderLedger(); }catch(e){} try{ if(first && window.renderAdjustmentFromOptimiser) window.renderAdjustmentFromOptimiser(); }catch(e){} } })
       .catch(function(e){ console.warn("[shared store] load failed", e); if(!loaded) setTimeout(function(){ pull(true); }, 15000); }); }
@@ -230,7 +231,7 @@ window.tstLimit = function(){
   try{
     var t = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "null");
     var n = Number(t && t.tmtLimit);
-    if(isFinite(n) && n > 600) return n;
+    if(isFinite(n) && n > 600) return Math.min(970,n);
   }catch(e){}
   return 970;
 };
@@ -242,14 +243,18 @@ window.tstLimit = function(){
 <script src="./vendor/three.min.js"></script>
 
 <link rel="stylesheet" href="./css/scada-core.css?v=162">
-<script src="./js/auth-core.js?v=162"></script>
+<script src="./js/advisor-core.js?v=177"></script>
+<script src="./js/advisor-model.js?v=177"></script>
+<script src="./js/advisor-store.js?v=177"></script>
+<script src="./js/advisor-view.js?v=177"></script>
+<script src="./js/auth-core.js?v=177"></script>
 <style id="global-font-times-new-roman-2026">
 html, body, body *, body *::before, body *::after, svg text{
   font-family:"Times New Roman", Times, serif !important;
 }
 </style>
 <link rel="stylesheet" href="./css/scada-panels.css?v=162">
-<link rel="stylesheet" href="./v3-shell.css?v=173">
+<link rel="stylesheet" href="./v3-shell.css?v=177">
 <style>
 @media (min-width:901px){
   body[data-v3-shell="1"] .app-header,
@@ -2964,619 +2969,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       </div>
       <div class="cuboid-followup-stack">
-        <script>
-/* ===== Furnace Optimiser: physics-informed TST model + constrained burner optimiser + CH4/COT + KPIs ===== */
-(function(){
-  var WALLS = { ab:["A","B"], cd:["C","D"] };
-  var ZONES = [
-    { key:"abBot", ch:"ab", label:"AB Bottom", rowC:1.5 },
-    { key:"abTop", ch:"ab", label:"AB Top", rowC:3.5 },
-    { key:"cdBot", ch:"cd", label:"CD Bottom", rowC:1.5 },
-    { key:"cdTop", ch:"cd", label:"CD Top", rowC:3.5 }
-  ];
-  var FUEL_W = { B:1.0, N:0.6, O:0.5, C:0 };
-  var SIG_C = 1.0, SIG_R = 1.6, STEP = 25; /* SIG_R=1.6 keeps physical rowC 1.5/3.5 while reaching Rows 5-6 */
-  var PRIOR = { beta:18, gamma:1.0, delta:2.5 }; /* delta: +2.5 C TST per t/h naphtha feed */
-  var COT_DESIGN_LIMIT = 900, FLUE_DESIGN_LIMIT = 1110;
-  var CH4_LN_SLOPE = -0.022; /* van't Hoff SMR equilibrium baseline at 860 C, 22 kg/cm2g, S/C 3.0 */
-  var TAGS = {
-    cotAB:["GJA.2041ti2503b.pv","GJA.2041ti2501.pv"], cotCD:["GJA.2041ti2503c.pv","GJA.2041ti2502.pv"],
-    ch4:"GJA.2041ai2901.pv", o2:"GJA.2041ai2401.pv", o2Lab:"GJA.EXCESS_O2_LAB.pv",
-    flue:"GJA.2041ti2408.pv", feed:"GJA.2041fic2405.pv",
-    psa1:"GJA.2041fic2904.pv", offgas:"GJA.2041fic3009.pv", procSteam:"GJA.2041fic2402.pv",
-    combAirFlow:"GJA.2041fi2301.pv", combAirTemp:"GJA.2041tic2308.pv", stackTemp:"GJA.2041ti2302.pv",
-    bed:"GJA.2041ti2412.pv", tipOg:"GJA.2041pi2501a.pv", tipNg:"GJA.2041pi2504a.pv", tipNap:"GJA.2041pi2507a.pv",
-    fuelNap:"GJA.2041fi6301.pv", fuelNg:"GJA.2041fic6311.pv"
-  };
-  var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], o2Lab:[0.3,15], flue:[800,1200], feed:[5000,30000], psa1:[5000,60000], procSteam:[5000,120000], combAirFlow:[20000,250000], combAirTemp:[50,750], stackTemp:[80,450], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
-  /* pre-reformer bed (naphtha mode): heated by reformer flue gas. Auto-fitted from 120d DCS (empirical HGU-3 prior 0.126 x 0.404 = 0.051) */
-  var BED_MIN = 485, BED_PER_FLUE = 0.126, FLUE_PER_COT = 0.404, FLUE_PER_UPPER = 60;
-  window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT };
-  /* SMR Equilibrium Kinetics (CH4 + H2O <=> CO + 3H2, dH = 206.2 kJ/mol):
-     van't Hoff sensitivity & live Kinetic Approach to Equilibrium (dTeq = COT - Teq) at P (kg/cm2g) and S/C */
-  window.__foSmrKinetics = function(cotC, pKg, scRatio, ch4Pct){
-    var T = (isFinite(cotC) && cotC > 600 ? cotC : 860) + 273.15;
-    var P = isFinite(pKg) && pKg > 5 ? pKg : 22;
-    var sc = isFinite(scRatio) && scRatio > 1.5 && scRatio < 6 ? scRatio : 3.0;
-    /* dH / (R * T^2) = 206200 / (8.314 * T^2) = 24801 / T^2; damped slightly by WGS shift & S/C */
-    var slope = -(24801 / (T * T)) * (1.12 / (1 + 0.06 * (sc - 3.0)));
-    slope = Math.max(-0.032, Math.min(-0.015, slope));
-    /* Theoretical equilibrium dry CH4 %vol at (T, P, S/C): calibrated to HGU naphtha SMR (2.1% @ 860 C, 22 bar, S/C 3.0) */
-    var ch4Eq = 2.10 * Math.pow(P / 22.0, 1.35) * Math.pow(3.0 / sc, 1.65) * Math.exp(slope * ((T - 273.15) - 860));
-    var dTeq = (isFinite(ch4Pct) && ch4Pct > 0.2 && ch4Eq > 0.05) ? Math.log(ch4Pct / ch4Eq) / (-slope) : NaN;
-    return { slope: slope, ch4Eq: ch4Eq, dTeq: dTeq, scUsed: sc, pUsed: P };
-  };
-  /* Row kernel weights (rows 1 = bottom … 6 = top). Process gas flows top → bottom: the lower rows face the outlet and drive COT most;
-     the upper rows face the process inlet where the flue gas leaves, so they drive flue exit and the pre-reformer bed. Gaussian kernel on row distance. */
-  var ROW_SIG = 2.0, ROW_COT_W = [0], ROW_TOP_W = [0];
-  (function(){ var s = 0, r; for(r = 1; r <= 6; r++){ ROW_COT_W[r] = Math.exp(-(r - 1) * (r - 1) / (2 * ROW_SIG * ROW_SIG)); ROW_TOP_W[r] = Math.exp(-(r - 6) * (r - 6) / (2 * ROW_SIG * ROW_SIG)); s += ROW_COT_W[r]; }
-    for(r = 1; r <= 6; r++) ROW_COT_W[r] *= 6 / s; })(); /* COT weights average 1: an even change on all rows moves COT exactly as before */
-  function auraP(){ try{ return JSON.parse(localStorage.getItem("auraPricesV1") || "{}") || {}; }catch(e){ return {}; } }
-  var st = { dcs:null, dcsAt:0 };
-
-  function num(v){ var n = Number(v); return isFinite(n) ? n : NaN; }
-  function esc(v){ return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
-  function f1(v, d){ return isFinite(v) ? Number(v).toFixed(d == null ? 0 : d) : "—"; }
-  function median(a){ a = a.filter(isFinite).sort(function(x, y){ return x - y; }); if(!a.length) return NaN; var m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
-  function mean(a){ a = a.filter(isFinite); return a.length ? a.reduce(function(s, x){ return s + x; }, 0) / a.length : NaN; }
-  function sd(a){ a = a.filter(isFinite); if(a.length < 2) return 0; var m = mean(a); return Math.sqrt(a.reduce(function(s, x){ return s + (x - m) * (x - m); }, 0) / a.length); }
-
-  function tubeLimit(){
-    var lim = typeof window.tstLimit === "function" ? window.tstLimit() : 970;
-    try{ var t = JSON.parse(localStorage.getItem("tubeLifeInputsV1") || "{}"); return { lim:lim, life:Number(t && t.designLife) > 0 ? Number(t.designLife) : 100000 }; }catch(e){}
-    return { lim:lim, life:100000 };
-  }
-  function makeRupture(){ var tl = tubeLimit(), C = 20, P = (tl.lim + 273.15) * (C + Math.log(tl.life) / Math.LN10);
-    return function(T){ var e = P / (T + 273.15) - C; return Math.pow(10, Math.min(9, e)); }; }
-
-  /* ---------- firing + influence ---------- */
-  function firingMap(hmData, openingData){
-    var f = {};
-    ["A","B","C","D"].forEach(function(w){
-      f[w] = [];
-      for(var r = 1; r <= 6; r++){
-        f[w][r] = [];
-        for(var b = 1; b <= 15; b++){
-          var s = hmBurnerStateFromData(hmData, w, r, b);
-          var raw = openingData && openingData[w] && openingData[w][r - 1] ? openingData[w][r - 1][b - 1] : "";
-          var o = typeof normalizeBurnerOpeningValue === "function" ? normalizeBurnerOpeningValue(raw, s) : (s === "C" ? 0 : 100);
-          f[w][r][b] = { s:s, open:o, v:(FUEL_W[s] || 0) * o / 100 };
-        }
-      }
-    });
-    return f;
-  }
-  var KCACHE = null;
-  function kern(){ /* K[zoneIdx][ph][wall,row,b] sparse list */
-    if(KCACHE) return KCACHE;
-    KCACHE = ZONES.map(function(z){
-      var out = [];
-      for(var ph = 1; ph <= 15; ph++){
-        var list = [];
-        WALLS[z.ch].forEach(function(w){
-          for(var r = 1; r <= 6; r++) for(var b = Math.max(1, ph - 3); b <= Math.min(15, ph + 3); b++){
-            var dc = b - ph, dr = r - z.rowC, k = Math.exp(-(dc * dc) / (2 * SIG_C * SIG_C) - (dr * dr) / (2 * SIG_R * SIG_R));
-            if(k > 0.02) list.push({ w:w, r:r, b:b, k:k });
-          }
-        });
-        out[ph] = list;
-      }
-      return out;
-    });
-    return KCACHE;
-  }
-  function heatField(f){ /* returns H[zi][ph] centred per chamber */
-    var K = kern(), H = [];
-    ZONES.forEach(function(z, zi){ H[zi] = []; for(var ph = 1; ph <= 15; ph++){ var s = 0; K[zi][ph].forEach(function(c){ s += f[c.w][c.r][c.b].v * c.k; }); H[zi][ph] = s; } });
-    ["ab","cd"].forEach(function(ch){
-      var vals = []; ZONES.forEach(function(z, zi){ if(z.ch === ch) for(var ph = 1; ph <= 15; ph++) vals.push(H[zi][ph]); });
-      var m = mean(vals); ZONES.forEach(function(z, zi){ if(z.ch === ch) for(var ph = 1; ph <= 15; ph++) H[zi][ph] -= m; });
-    });
-    return H;
-  }
-
-  /* ---------- survey dataset ---------- */
-  function surveyFromProfile(p){
-    if(!p || !p.zones) return null;
-    var f = firingMap(p.hmData, p.openingData), H = heatField(f), obs = [];
-    var cot = { ab:num(p.process && p.process.abCot), cd:num(p.process && p.process.cdCot) };
-    var feedRaw = num(p.process && p.process.feedFlowMixingPoint);
-    if(!(feedRaw > 5000)){ var hl = num(p.process && p.process.hguLoad); if(hl > 20 && hl < 130) feedRaw = hl / 100 * 26636; }
-    var fLoad = isFinite(feedRaw) && feedRaw > 5000 ? (feedRaw - 18000) / 1000 : 0; /* t/h above 18 t/h nominal */
-    ZONES.forEach(function(z, zi){
-      var vals = (p.zones[z.key] && p.zones[z.key].values) || [];
-      var ok = vals.map(Number).filter(function(v){ return v > 700 && v < 1100; }), zm = median(ok);
-      for(var ph = 1; ph <= 15; ph++){
-        var y = Number(vals[ph - 1]); if(!(y > 700 && y < 1100) || (isFinite(zm) && Math.abs(y - zm) > 80)) continue;
-        var nb = []; for(var q = ph - 3; q <= ph + 1; q++){ if(q !== ph - 1){ var v2 = Number(vals[q]); if(v2 > 700 && v2 < 1100) nb.push(v2); } }
-        var nm = median(nb); if(isFinite(nm) && y - nm > 40) continue; /* suspect reading: far above its neighbours, kept out of training */
-        obs.push({ zi:zi, ph:ph, y:y, h:H[zi][ph], c:isFinite(cot[z.ch]) && cot[z.ch] > 700 ? cot[z.ch] - 860 : 0, fl:fLoad });
-      }
-    });
-    return obs.length >= 10 ? { obs:obs, f:f, H:H, cot:cot, fLoad:fLoad, dt:p.dt } : null;
-  }
-  function invertMatrix(A){
-    var n = A.length, M = A.map(function(r, i){ var id = []; for(var j = 0; j < n; j++) id.push(i === j ? 1 : 0); return r.concat(id); });
-    for(var i = 0; i < n; i++){
-      var p = i; for(var j = i + 1; j < n; j++) if(Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
-      var t = M[i]; M[i] = M[p]; M[p] = t; if(Math.abs(M[i][i]) < 1e-12) continue;
-      var piv = M[i][i]; for(var k = i; k < 2 * n; k++) M[i][k] /= piv;
-      for(var j2 = 0; j2 < n; j2++){ if(j2 === i) continue; var fct = M[j2][i]; for(var k2 = i; k2 < 2 * n; k2++) M[j2][k2] -= fct * M[i][k2]; }
-    }
-    return M.map(function(r){ return r.slice(n); });
-  }
-  function solve(A, b){ var n = b.length, M = A.map(function(r, i){ return r.concat([b[i]]); });
-    for(var i = 0; i < n; i++){ var p = i; for(var j = i + 1; j < n; j++) if(Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j;
-      var t = M[i]; M[i] = M[p]; M[p] = t; if(Math.abs(M[i][i]) < 1e-12) continue;
-      for(var j2 = 0; j2 < n; j2++){ if(j2 === i) continue; var fct = M[j2][i] / M[i][i]; for(var k = i; k <= n; k++) M[j2][k] -= fct * M[i][k]; } }
-    return M.map(function(r, i){ return Math.abs(r[i]) < 1e-12 ? 0 : r[n] / r[i]; }); }
-  function fit(surveys){
-    var obs = []; surveys.forEach(function(s){ obs = obs.concat(s.obs); });
-    var n = 7, A = [], b = [], i, j;
-    for(i = 0; i < n; i++){ A.push([0,0,0,0,0,0,0]); b.push(0); }
-    var zm = [0,1,2,3].map(function(zi){ var m = mean(obs.filter(function(o){ return o.zi === zi; }).map(function(o){ return o.y; })); return isFinite(m) ? m : 940; });
-    var prior = [zm[0], zm[1], zm[2], zm[3], PRIOR.beta, PRIOR.gamma, PRIOR.delta], lam = [0.01, 0.01, 0.01, 0.01, 25, 400, 25];
-    obs.forEach(function(o){ var x = [0,0,0,0,o.h,o.c,o.fl || 0]; x[o.zi] = 1; for(i = 0; i < n; i++){ b[i] += x[i] * o.y; for(j = 0; j < n; j++) A[i][j] += x[i] * x[j]; } });
-    for(i = 0; i < n; i++){ A[i][i] += lam[i]; b[i] += lam[i] * prior[i]; }
-    var th = solve(A, b);
-    /* Causal within-zone first-difference beta estimator: avoids reverse-causality collapse when operators cut burners at hot tubes */
-    var sxyC = 0, sxxC = 0, nC = 0;
-    var svSorted = surveys.slice().filter(function(s){ return s && s.dt && s.H; }).sort(function(a, b){ return String(a.dt).localeCompare(String(b.dt)); });
-    for(var si = 1; si < svSorted.length; si++){
-      var sa = svSorted[si - 1], sb = svSorted[si], mapA = {}, mapB = {};
-      sa.obs.forEach(function(o){ mapA[o.zi + "-" + o.ph] = o.y; });
-      sb.obs.forEach(function(o){ mapB[o.zi + "-" + o.ph] = o.y; });
-      for(var ziC = 0; ziC < 4; ziC++){
-        var dHs = [], dTs = [];
-        for(var phC = 1; phC <= 15; phC++){
-          var kC = ziC + "-" + phC, ya = mapA[kC], yb = mapB[kC];
-          if(isFinite(ya) && isFinite(yb) && Math.abs(yb - ya) <= 50){ dHs.push(sb.H[ziC][phC] - sa.H[ziC][phC]); dTs.push(yb - ya); }
-        }
-        if(dHs.length >= 5){
-          var mH = mean(dHs), mT = mean(dTs);
-          for(var di = 0; di < dHs.length; di++){
-            var xC = dHs[di] - mH, yC = dTs[di] - mT;
-            if(Math.abs(xC) > 0.02){ sxxC += xC * xC; sxyC += xC * yC; nC++; }
-          }
-        }
-      }
-    }
-    var betaEst = (sxxC > 5 && sxyC > 0) ? ((sxyC + 25 * PRIOR.beta) / (sxxC + 25)) : PRIOR.beta;
-    th[4] = Math.max(12, Math.min(36, betaEst)); th[5] = Math.max(0.55, Math.min(1.15, th[5])); th[6] = Math.max(-2, Math.min(10, th[6]));
-    var res = {};
-    obs.forEach(function(o){ var k = o.zi + "-" + o.ph, p = th[o.zi] + th[4] * o.h + th[5] * o.c + th[6] * (o.fl || 0); (res[k] = res[k] || []).push(o.y - p); });
-    var bias = {}; Object.keys(res).forEach(function(k){ var r = res[k]; bias[k] = mean(r) * r.length / (r.length + 3); });
-    return { a:th.slice(0, 4), beta:th[4], gamma:th[5], delta:th[6], bias:bias, n:obs.length, Ainv:invertMatrix(A) };
-  }
-  function predict(m, zi, ph, h, c, fl){ return m.a[zi] + m.beta * h + m.gamma * c + (m.delta || 0) * (fl || 0) + (m.bias[zi + "-" + ph] || 0); }
-  function loso(surveys, fittedModel){
-    if(surveys.length < 3) return NaN;
-    /* O(N) closed-form Hat-matrix LOO RMSE (100x faster than O(N^2) refit loop) */
-    var m = fittedModel || fit(surveys), Ainv = m.Ainv;
-    var se = 0, cnt = 0;
-    surveys.forEach(function(s){
-      s.obs.forEach(function(o){
-        var x = [0,0,0,0,o.h,o.c,o.fl || 0]; x[o.zi] = 1;
-        var hii = 0;
-        if(Ainv){ for(var i = 0; i < 7; i++) for(var j = 0; j < 7; j++) hii += x[i] * Ainv[i][j] * x[j]; }
-        var e = (o.y - predict(m, o.zi, o.ph, o.h, o.c, o.fl || 0)) / Math.max(0.25, 1 - Math.min(0.75, hii));
-        se += e * e; cnt++;
-      });
-    });
-    return cnt ? Math.sqrt(se / cnt) : NaN;
-  }
-
-  /* ---------- optimiser ---------- */
-  function evalT(Tarr){ var vals = Tarr.filter(isFinite); var tr = makeRupture();
-    var peak = Math.max.apply(null, vals), lo = Math.min.apply(null, vals), rate = vals.reduce(function(s, t){ return s + 1 / tr(t); }, 0) / vals.length;
-    var LIM = tubeLimit().lim; return { peak:peak, lo:lo, sd:sd(vals), rate:rate, life:tr(peak) / (8760 * 0.96), cold:vals.reduce(function(s, t){ return s + Math.max(0, 905 - t); }, 0), over:vals.reduce(function(s, t){ return s + Math.max(0, t - LIM); }, 0), nOver:vals.filter(function(t){ return t > LIM; }).length }; }
-  function upperShare(ff){ var u = 0, t = 0; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var v = ff[w][r][b].v; t += v; u += v * ROW_TOP_W[r]; } }); return t > 0 ? u / t : 0; }
-  function optimise(cur, model, dCot, w, px){
-    px = px || {};
-    function sideQ(ff){ var q = { AB:0, CD:0 }; ["A","B","C","D"].forEach(function(w){ var sd = (w === "A" || w === "B") ? "AB" : "CD"; for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s !== "C" && x.v > 0) q[sd] += x.v; } }); return q; } /* fired heat per chamber, burner units */
-    function sideQc(ff){ var q = { AB:0, CD:0 }; ["A","B","C","D"].forEach(function(w){ var sd = (w === "A" || w === "B") ? "AB" : "CD"; for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s !== "C" && x.v > 0) q[sd] += x.v * ROW_COT_W[r]; } }); return q; } /* fired heat per chamber weighted by row for COT (outlet rows count most) */
-    var f = JSON.parse(JSON.stringify(cur.f)), Q0 = sideQ(cur.f), K = kern(), moves = [], U0 = upperShare(f), bed0 = px.bed, tipMaxNg = px.tipMaxNg, tipMaxNap = px.tipMaxNap;
-    function bedOf(ff){ return isFinite(bed0) ? bed0 + BED_PER_FLUE * FLUE_PER_UPPER * (upperShare(ff) - U0) : NaN; }
-    var BMIN = Number(auraP().bedMin) > 400 ? Number(auraP().bedMin) : BED_MIN;
-    function bedDef(ff){ var b = bedOf(ff); return isFinite(b) ? Math.max(0, BMIN - b) : 0; }
-    /* patterns: a single burner may be cut down to 0% (off), but no row may average under 50% (no full row or wall cuts) */
-    function patternOk(ff, c){ var x = ff[c.w][c.r][c.b]; if(x.s === "C") return true; if(x.open < 0 || x.open > 100) return false; /* a single burner may go fully off; a whole row may not */
-      var sum = 0, n = 0; for(var b3 = 1; b3 <= 15; b3++){ var z = ff[c.w][c.r][b3]; if(z.s !== "C"){ sum += z.open; n++; } } return !n || sum / n >= 50; }
-    var tipK = 1;
-    /* off-gas: all PSA off-gas must be burnt (no flaring). Total off-gas flow stays fixed, so its tip pressure rises as
-       (open off-gas area before / after)^2; above the off-gas tip limit (default 1.0) the PSA vents to flare. */
-    function ogArea(ff){ var a = 0; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s === "O" || x.s === "B") a += Math.max(0, x.open) / 100; } }); return a; }
-    var OG_A0 = ogArea(f), OGMAX = Number(auraP().tipOg) > 0 ? Number(auraP().tipOg) : 1.0;
-    function ogK(ff){ var a = ogArea(ff); return a > 0 && OG_A0 > 0 ? Math.pow(OG_A0 / a, 2) : 1; }
-    function ogOk(ff, kBefore){ if(!isFinite(px.tipOg)) return ogK(ff) <= Math.max(1.3, kBefore); var t = px.tipOg * ogK(ff); return t <= Math.max(OGMAX, px.tipOg * kBefore) + 1e-9; }
-    function tipOk(k){ var kk = Math.max(tipK, k); if(isFinite(tipMaxNg) && isFinite(px.tipNg) && px.tipNg * kk * kk > tipMaxNg) return false; if(isFinite(tipMaxNap) && isFinite(px.tipNap) && px.tipNap * kk * kk > tipMaxNap) return false; return true; }
-    function temps(ff){ var H = heatField(ff), T = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++){ var t0 = cur.T[zi][ph]; if(!isFinite(t0)){ T.push(NaN); continue; }
-      T.push(t0 + model.beta * (H[zi][ph] - cur.H[zi][ph]) + model.gamma * dCot); } }); return T; }
-    /* strict goal order: TST limit (hard) > tube life (peak + creep rate) > pre-reformer bed >= 485 > uniformity. Same total duty, so slip/fuel are handled after. */
-    function J(T){ var e = evalT(T); return 1000 * e.over + 30 * Math.log(e.rate) / Math.LN2 + 1.0 * e.peak + 40 * bedDef(f) + 0.3 * e.sd + 0.1 * e.cold; }
-    var CLEAN = (function(){ var lg = {}, hs = {}; try{ if(typeof loadCleaningLog === "function") lg = loadCleaningLog() || {}; }catch(e){} try{ if(typeof loadCleaningHistory === "function") hs = loadCleaningHistory() || {}; }catch(e){}
-      return function(c){ try{ var d = typeof hmLatestCleaningDate === "function" ? hmLatestCleaningDate(lg, hs, c.w, c.r, c.b) : ""; var ms = Date.parse(d); return isFinite(ms) && Date.now() - ms < 90 * 86400000; }catch(e){ return false; } }; })();
-    var T = temps(f), best = J(T), makeup = {}, bedOf0 = bedOf(f), swaps = [];
-    for(var it = 0; it < (evalT(T).over > 0 ? 250 : 60); it++){
-      var flat = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++) flat.push({ zi:zi, ph:ph, t:T[zi * 15 + ph - 1] }); });
-      flat = flat.filter(function(x){ return isFinite(x.t); }).sort(function(a, b){ return b.t - a.t; });
-      function near(list){ var seen = {}, out = []; list.forEach(function(x){ K[x.zi][x.ph].forEach(function(c){ if(c.k < (c.r >= 5 ? 0.12 : 0.25)) return; var key = c.w + c.r + "-" + c.b; if(seen[key]) return; seen[key] = 1; out.push(c); }); }); return out; }
-      /* Real-plant rule: PSA Off-gas (O) burners CANNOT be pinched/throttled (25/50/75%).
-         Only NG (N) burners are throttled in 25% steps; Both (B) burners are balanced via fuel swaps (Both <-> Off-gas / NG). */
-      var downs = near(flat.slice(0, Math.max(8, flat.filter(function(x){ return x.t > tubeLimit().lim; }).length))).filter(function(c){ var x = f[c.w][c.r][c.b]; return (x.s === "N" && x.open >= STEP) || x.s === "B"; });
-      var ups = near(flat.slice(-8)).filter(function(c){ var x = f[c.w][c.r][c.b]; return x.s === "N" && x.open <= 100 - STEP; });
-      var cand = null;
-      downs.forEach(function(d){
-        if(f[d.w][d.r][d.b].s !== "N") return; /* only NG burners may be pinched in 25% steps */
-        ups.forEach(function(u){
-        if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; /* same chamber: keep side duty & COT */
-        if(d.w === u.w && d.r === u.r && d.b === u.b) return;
-        var fd = f[d.w][d.r][d.b], fu = f[u.w][u.r][u.b];
-        if(fd.s !== "N" || fu.s !== "N") return;
-        var od = fd.open, ou = fu.open;
-        fd.open -= STEP; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.open += STEP; fu.v = FUEL_W[fu.s] * fu.open / 100;
-        var okP = patternOk(f, d) && patternOk(f, u) && !(bedDef(f) > 0 && bedOf(f) < bedOf0);
-        var Tn = temps(f), j = okP ? J(Tn) - (CLEAN(u) ? 0.3 : 0) + (CLEAN(d) ? 0.3 : 0) : Infinity; /* prefer firing up recently cleaned burners, cutting dirty ones */
-        fd.open = od; fd.v = FUEL_W[fd.s] * od / 100; fu.open = ou; fu.v = FUEL_W[fu.s] * ou / 100;
-        if(j < best - 0.2 && (!cand || j < cand.j)) cand = { d:d, u:u, j:j, T:Tn };
-      }); });
-      /* cut-only moves: NG burners only (never pinch Off-gas). COT controller makes up duty uniformly on lit NG/Both burners. */
-      function sideList(d){ var ws = ["A","B","C","D"], out = []; ws.forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s !== "C" && x.v > 0) out.push(x); } }); return out; }
-      function applyCut(d){ var fd = f[d.w][d.r][d.b]; if(fd.s !== "N") return null; var list = sideList(d).filter(function(x){ return x.s !== "O"; }), tot = list.reduce(function(s, x){ return s + x.v; }, 0), dv = (FUEL_W[fd.s] || 0) * STEP / 100;
-        if(!(tot - dv > 0)) return null; var save = list.map(function(x){ return x.v; }), so = fd.open; fd.open -= STEP; fd.v = (FUEL_W[fd.s] || 0) * fd.open / 100;
-        var others = list.filter(function(x){ return x !== fd; }), rest = others.reduce(function(s, x){ return s + x.v; }, 0), k = rest > 0 ? (tot - fd.v) / rest : 1;
-        others.forEach(function(x){ x.v *= k; });
-        return { undo:function(){ list.forEach(function(x, i){ x.v = save[i]; }); fd.open = so; }, k:k, side:"furnace" }; }
-      /* fuel relocation & paired NG Cut+Take:
-         - Swap fuel between hot Both/NG and cool lower-heat burner (Off-gas stays at 100%).
-         - Paired full NG move: Cut hot NG (100% -> 0% off) + Take on cool Closed (Closed -> NG 100%) or cool Off-gas (Off-gas -> Both 100%). */
-      var swapC = null, coolNear = near(flat.slice(-12));
-      downs.forEach(function(d){ var fd = f[d.w][d.r][d.b]; if(!(fd.s === "B" || fd.s === "N")) return;
-        coolNear.forEach(function(u){ if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; var fu = f[u.w][u.r][u.b];
-          if(fu === fd) return;
-          if(fu.s !== "C" && FUEL_W[fu.s] < FUEL_W[fd.s]){
-            var k0s = ogK(f), sd = fd.s, su = fu.s; fd.s = su; fu.s = sd; fd.v = FUEL_W[fd.s] * fd.open / 100; fu.v = FUEL_W[fu.s] * fu.open / 100;
-            var Tn = temps(f), j = ogOk(f, k0s) ? J(Tn) : Infinity;
-            fd.s = sd; fu.s = su; fd.v = FUEL_W[sd] * fd.open / 100; fu.v = FUEL_W[su] * fu.open / 100;
-            if(j < best - 0.2 && (!swapC || j < swapC.j)) swapC = { d:d, u:u, j:j, T:Tn, kind:"swap" };
-          }
-          if(fd.s === "N" && fd.open === 100 && (fu.s === "C" || (fu.s === "O" && fu.open === 100))){
-            var sd2 = fd.s, od2 = fd.open, vd2 = fd.v, su2 = fu.s, ou2 = fu.open, vu2 = fu.v;
-            var newSu = su2 === "C" ? "N" : "B";
-            fd.open = 0; fd.v = 0;
-            fu.s = newSu; fu.open = 100; fu.v = FUEL_W[newSu];
-            var okNg = patternOk(f, d) && patternOk(f, u) && !(bedDef(f) > 0 && bedOf(f) < bedOf0);
-            var Tn2 = temps(f), j2 = okNg ? J(Tn2) - (CLEAN(u) ? 0.3 : 0) + (CLEAN(d) ? 0.3 : 0) : Infinity;
-            fd.s = sd2; fd.open = od2; fd.v = vd2; fu.s = su2; fu.open = ou2; fu.v = vu2;
-            if(j2 < best - 0.2 && (!swapC || j2 < swapC.j)) swapC = { d:d, u:u, j:j2, T:Tn2, kind:"ngpair", newSu:newSu };
-          }
-        }); });
-      if(swapC && (!cand || swapC.j < cand.j)) cand = swapC;
-      if(!cand || evalT(T).over > 0){
-        /* best NG cut on each side separately when no paired Cut+Take swap beats it */
-        var bySide = {};
-        downs.forEach(function(d){ if(f[d.w][d.r][d.b].s !== "N" || f[d.w][d.r][d.b].open - STEP < 0) return;
-          var k0 = ogK(f), c = applyCut(d); if(!c) return; var cumK = (makeup[c.side] || 1) * c.k; var okC = patternOk(f, d) && c.k <= 1.25 && cumK <= 1.25 && tipOk(cumK) && ogOk(f, k0) && !(bedDef(f) > 0 && bedOf(f) < bedOf0); var Tn = temps(f), j = okC ? J(Tn) + (CLEAN(d) ? 0.3 : 0) : Infinity; c.undo();
-          if(j < best - 0.2 && (!bySide[c.side] || j < bySide[c.side].j)) bySide[c.side] = { d:d, j:j }; });
-        var sides = Object.keys(bySide);
-        if(sides.length && (!cand || sides.some(function(s){ return bySide[s].j < cand.j; }))){
-          sides.forEach(function(s){ var d = bySide[s].d, fc = f[d.w][d.r][d.b], fromO = fc.open, c2 = applyCut(d);
-            moves.push({ w:d.w, r:d.r, b:d.b, s:fc.s, from:fromO, to:fc.open }); makeup[c2.side] = (makeup[c2.side] || 1) * c2.k; tipK = Math.max(tipK, makeup[c2.side]); });
-          T = temps(f); best = J(T); continue;
-        }
-      }
-      if(!cand) break;
-      var a = f[cand.d.w][cand.d.r][cand.d.b], bb = f[cand.u.w][cand.u.r][cand.u.b];
-      if(cand.kind === "swap"){ var sa = a.s, sb = bb.s; swaps.push({ hot:{ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:sa }, cool:{ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:sb } });
-        moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:sa, sTo:sb, from:a.open, to:a.open });
-        moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:sb, sTo:sa, from:bb.open, to:bb.open });
-        a.s = sb; bb.s = sa; a.v = FUEL_W[a.s] * a.open / 100; bb.v = FUEL_W[bb.s] * bb.open / 100; best = cand.j; T = cand.T; continue; }
-      if(cand.kind === "ngpair"){
-        var sb0 = bb.s, ob0 = bb.open;
-        moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:"N", from:100, to:0 });
-        moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:sb0, sTo:cand.newSu, from:sb0 === "C" ? 0 : ob0, to:100 });
-        a.open = 0; a.v = 0; bb.s = cand.newSu; bb.open = 100; bb.v = FUEL_W[cand.newSu];
-        best = cand.j; T = cand.T; continue;
-      }
-      moves.push({ w:cand.d.w, r:cand.d.r, b:cand.d.b, s:a.s, from:a.open, to:a.open - STEP });
-      moves.push({ w:cand.u.w, r:cand.u.r, b:cand.u.b, s:bb.s, from:bb.open, to:bb.open + STEP });
-      a.open -= STEP; a.v = FUEL_W[a.s] * a.open / 100; bb.open += STEP; bb.v = FUEL_W[bb.s] * bb.open / 100;
-      best = cand.j; T = cand.T;
-    }
-    /* common fuel controller: the operator holds COT, so any net change in fired heat from the moves (e.g. opening shifted between
-       burners of different fuel) is made up by the common NG/naphtha fuel set point over all lit NG guns; off-gas total is fixed */
-    (function(){ var q1 = sideQ(f), d = (Q0.AB + Q0.CD) - (q1.AB + q1.CD), ng = []; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s !== "C" && x.s !== "O" && x.v > 0) ng.push(x); } });
-      var qn = ng.reduce(function(a, x){ return a + x.v; }, 0); if(Math.abs(d) > 1e-6 && qn > 0){ var k = Math.max(0.5, (qn + d) / qn); ng.forEach(function(x){ x.v *= k; }); makeup.furnace = (makeup.furnace || 1) * k; tipK = Math.max(tipK, makeup.furnace); T = temps(f); } })();
-    /* why tubes are still over the limit: count burners facing each one that could still be cut */
-    var LIMs = tubeLimit().lim, stuck = [];
-    ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++){ var t = T[zi * 15 + ph - 1]; if(!(t > LIMs)) continue;
-      var face = K[zi][ph].filter(function(c){ return c.k >= 0.3; }), lit = 0, og = 0, off = 0, rowLim = 0;
-      face.forEach(function(c){ var x = f[c.w][c.r][c.b]; if(x.s === "C" || x.open <= 0) off++; else { x.open -= STEP; if(patternOk(f, c)) lit++; else rowLim++; x.open += STEP; } });
-      stuck.push({ idx:zi * 15 + ph - 1, label:z.label + " PH" + ph, t:t, face:face.length, cuttable:lit, offgas:og, off:off, rowLim:rowLim }); } });
-    /* merge repeated burners */
-    var merged = {}; moves.forEach(function(m){ var k = m.w + m.r + "-" + m.b; if(!merged[k]) merged[k] = { w:m.w, r:m.r, b:m.b, s:m.s, sTo:m.sTo, from:m.from, to:m.to }; else { merged[k].to = m.to; if(m.sTo) merged[k].sTo = m.sTo; } });
-    return { moves:Object.keys(merged).map(function(k){ return merged[k]; }).filter(function(m){ return m.to !== m.from; }), swaps:swaps, stuck:stuck, T:T, e:evalT(T), makeup:makeup,
-      bed:bedOf(f), bed0:bed0, upper0:U0, upper:upperShare(f), flueShift:FLUE_PER_UPPER * (upperShare(f) - U0), tipK:tipK, ogK:ogK(f), ogMax:OGMAX, sideQ0:Q0, sideQ1:sideQ(f), sideQc0:sideQc(cur.f), sideQc1:sideQc(f), fuelSplit:(function(){ /* how a common NG/naphtha fuel change splits between chambers: NG-gun heat share of each chamber's firing */
-        var q = { AB:{ n:0, t:0 }, CD:{ n:0, t:0 } }; ["A","B","C","D"].forEach(function(w){ var sd = (w === "A" || w === "B") ? "AB" : "CD"; for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s === "C" || !(x.v > 0)) continue; q[sd].t += x.v; if(x.s === "N") q[sd].n += x.v; else if(x.s === "B") q[sd].n += x.v * (FUEL_W.N / FUEL_W.B); } });
-        var all = (q.AB.n + q.CD.n) / Math.max(1e-9, q.AB.t + q.CD.t), o = {}; ["AB","CD"].forEach(function(sd){ o[sd] = all > 0 && q[sd].t > 0 ? (q[sd].n / q[sd].t) / all : 1; }); return o; })() };
-  }
-
-  /* ---------- DCS: CH4 slip, COT, KPIs ---------- */
-  window.__foDcs = function(){ return st.dcs; };
-  function parseTs(dt){ return typeof window.parseIstMs === "function" ? window.parseIstMs(dt) : Date.parse(String(dt || "").replace(" ", "T") + "+05:30"); }
-  function earliestSurveyIso(){
-    var minMs = Infinity;
-    try{
-      (typeof cuboidGetSortedTempEntries === "function" ? cuboidGetSortedTempEntries() : []).forEach(function(e){
-        var ms = e && e.dt ? parseTs(e.dt) : NaN;
-        if(isFinite(ms) && ms < minMs) minMs = ms;
-      });
-    }catch(ex){}
-    if(!isFinite(minMs)) minMs = Date.now() - 180 * 86400000;
-    return new Date(minMs - 86400000).toISOString();
-  }
-  function fetchDcs(){
-    var wantedFrom = earliestSurveyIso();
-    if(st.dcs && Date.now() - st.dcsAt < 15 * 60000 && (!st.dcsFrom || st.dcsFrom <= wantedFrom)) return Promise.resolve(st.dcs);
-    var url = (typeof getTdPlantSupabaseUrl === "function" ? getTdPlantSupabaseUrl() : "https://lawrglgxkrfibajixfkp.supabase.co").replace(/\/+$/, "");
-    var key = typeof getTdPlantSupabaseKey === "function" ? getTdPlantSupabaseKey() : "";
-    var tags = [].concat(TAGS.cotAB, TAGS.cotCD, [TAGS.ch4, TAGS.o2, TAGS.o2Lab, TAGS.flue, TAGS.feed, TAGS.psa1, TAGS.procSteam, TAGS.combAirFlow, TAGS.combAirTemp, TAGS.stackTemp, TAGS.offgas, TAGS.bed, TAGS.tipOg, TAGS.tipNg, TAGS.tipNap, TAGS.fuelNap, TAGS.fuelNg]);
-    return fetch(url + "/rest/v1/rpc/tube_life_hourly", { method:"POST", headers:{ "apikey":key, "Authorization":"Bearer " + key, "Content-Type":"application/json" },
-      body:JSON.stringify({ p_tags:tags, p_from:wantedFrom }) })
-      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function(rows){
-        var by = {}; function put(k, h, v){ (by[k] = by[k] || {})[h] = v; }
-        (rows || []).forEach(function(r){ var v = Number(r.v), h = Date.parse(r.h); if(!isFinite(v) || !isFinite(h)) return;
-          var k = TAGS.cotAB.indexOf(r.t) >= 0 ? "cotAB" : TAGS.cotCD.indexOf(r.t) >= 0 ? "cotCD" : Object.keys(TAGS).filter(function(x){ return TAGS[x] === r.t; })[0];
-          if(!k) return; var rg = RANGE[k.indexOf("cot") === 0 ? "cot" : k]; if(rg && (v < rg[0] || v > rg[1])) return;
-          if(k.indexOf("cot") === 0 && by[k] && by[k][h] != null && (r.t === TAGS.cotAB[1] || r.t === TAGS.cotCD[1])) return;
-          put(k, h, v); });
-        /* Auto-fit live Pre-reformer Bed coupling from full DCS history (shrunk toward HGU-3 empirical prior 0.126 / 0.404) */
-        (function(){
-          function ols(xs, ys, prior, w){
-            if(xs.length < 20) return prior;
-            var mx = mean(xs), my = mean(ys), sxx = 0, sxy = 0;
-            for(var i = 0; i < xs.length; i++){ sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (ys[i] - my); }
-            if(!(sxx > 1)) return prior;
-            var sl = sxy / sxx;
-            return (xs.length * sl + w * prior) / (xs.length + w);
-          }
-          var bfX = [], bfY = [], fcX = [], fcY = [];
-          Object.keys(by.flue || {}).forEach(function(h){
-            var fl = by.flue[h], bd = by.bed && by.bed[h];
-            if(isFinite(fl) && isFinite(bd)){ bfX.push(fl); bfY.push(bd); }
-            var cA = by.cotAB && by.cotAB[h], cC = by.cotCD && by.cotCD[h];
-            if(isFinite(fl) && isFinite(cA) && isFinite(cC)){ fcX.push((cA + cC) / 2); fcY.push(fl); }
-          });
-          BED_PER_FLUE = Math.max(0.05, Math.min(0.25, ols(bfX, bfY, 0.126, 30)));
-          FLUE_PER_COT = Math.max(0.15, Math.min(0.80, ols(fcX, fcY, 0.404, 30)));
-          window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT, n: bfX.length };
-        })();
-        st.dcs = by; st.dcsAt = Date.now(); st.dcsFrom = wantedFrom; return by;
-      });
-  }
-  function series(by, k){ var o = by[k] || {}; return Object.keys(o).map(Number).sort(function(a, b){ return a - b; }).map(function(h){ return { h:h, v:o[h] }; }); }
-  /* Two-regime IST DCS matcher:
-     - Historical survey (at != null && historical): NEVER falls back to Today.
-       1) Continuous regime (PC1 hourly Dec 3+): if readings exist within [t0 - 2h, t0 + 1h], use the last reading in that window (or median inside ±1h).
-       2) Shift-end 8h-average regime (Sep 5 - Dec 8 Uniformance export where 11:12/19:12/03:12 IST -> 10:30/18:30/02:30 UTC-truncated bucket):
-          match inside (t0, min(nextSurvey, t0 + 6h)] so 14:00->18:30, 22:00->02:30, 06:00->10:30.
-     - Returns null when no survey-time DCS exists (prevents Today Dec 10 leakage). */
-  function kpi(by, k, customAt, customNext, forceHist){
-    var s = series(by, k); if(!s.length) return null;
-    var t0 = customAt != null ? customAt : window.__foAt;
-    var isHist = forceHist != null ? !!forceHist : (!!window.__foIsHistorical || (!!window.__auraSurveyDt && isFinite(t0)));
-    var tNext = customNext != null ? customNext : window.__foNextAt;
-    var recent = NaN, baseSeries = s, mode = "live";
-    if(isHist && isFinite(t0)){
-      var cont = s.filter(function(p){ return p.h >= t0 - 2 * 3600000 && p.h <= t0 + 3600000; });
-      if(cont.length >= 2 || (cont.length === 1 && Math.abs(cont[0].h - t0) <= 3600000)){
-        recent = cont[cont.length - 1].v;
-        mode = "hourly";
-      } else {
-        var hiLim = isFinite(tNext) && tNext > t0 ? Math.min(tNext, t0 + 6 * 3600000) : (t0 + 6 * 3600000);
-        var shiftPts = s.filter(function(p){ return p.h > t0 && p.h <= hiLim; });
-        if(shiftPts.length){
-          recent = shiftPts[0].v;
-          mode = "shift_end";
-        } else {
-          /* Last check: within [-3.5h, +1h] ONLY if adjacent preceding 8h average belongs nowhere else? Wait: strictly null if absent! */
-          return null;
-        }
-      }
-      var trail = s.filter(function(p){ return p.h <= (mode === "shift_end" ? t0 + 6 * 3600000 : t0 + 3600000) && p.h >= t0 - 30 * 86400000; });
-      baseSeries = trail.length ? trail : s.filter(function(p){ return p.h <= t0 + 6 * 3600000; });
-      if(!baseSeries.length) return null;
-    } else {
-      var now = s[s.length - 1].h;
-      recent = median(s.filter(function(p){ return p.h > now - 6 * 3600000; }).map(function(p){ return p.v; }));
-      var trailLive = s.filter(function(p){ return p.h >= now - 30 * 86400000; });
-      if(trailLive.length) baseSeries = trailLive;
-    }
-    var all = baseSeries.map(function(p){ return p.v; }), med = median(all), mad = median(all.map(function(v){ return Math.abs(v - med); })) * 1.4826;
-    return { cur:recent, med:med, z:mad > 0 ? (recent - med) / mad : 0, n:baseSeries.length, mode:mode };
-  }
-  function kpiAfter(by, k, t0, tNext){
-    if(!by || !isFinite(t0)) return null;
-    var s = series(by, k); if(!s.length) return null;
-    var end = isFinite(tNext) && tNext > t0 ? tNext : (t0 + 10 * 3600000);
-    /* In shift-end regime, survey t0's own shift average sits at [t0+1h..t0+6h], so post-survey DCS is tNext's bucket or continuous > t0+2h */
-    var cont = s.filter(function(p){ return p.h > t0 + 3600000 && p.h <= end; });
-    if(cont.length >= 2) return cont[cont.length - 1].v;
-    if(isFinite(tNext)){
-      var nextK = kpi(by, k, tNext, tNext + 8 * 3600000, true);
-      if(nextK && isFinite(nextK.cur)) return nextK.cur;
-    }
-    return cont.length ? cont[0].v : null;
-  }
-  window.__foKpiAt = kpi;
-  window.__foKpiAfter = kpiAfter;
-  function buildHistHeatFromDcs(by, currentProfile, surveyMs, nextMs, isHist){
-    if(!by || typeof window.__reformerCalcAtSource !== "function") return null;
-    var kAB = kpi(by, "cotAB", surveyMs, nextMs, isHist), kCD = kpi(by, "cotCD", surveyMs, nextMs, isHist);
-    var kFlue = kpi(by, "flue", surveyMs, nextMs, isHist), kFeed = kpi(by, "feed", surveyMs, nextMs, isHist);
-    var kPsa1 = kpi(by, "psa1", surveyMs, nextMs, isHist), kOg = kpi(by, "offgas", surveyMs, nextMs, isHist);
-    var kNap = kpi(by, "fuelNap", surveyMs, nextMs, isHist), kNg = kpi(by, "fuelNg", surveyMs, nextMs, isHist);
-    var kO2 = kpi(by, "o2", surveyMs, nextMs, isHist), kPs = kpi(by, "procSteam", surveyMs, nextMs, isHist);
-    var kAir = kpi(by, "combAirFlow", surveyMs, nextMs, isHist), kAirT = kpi(by, "combAirTemp", surveyMs, nextMs, isHist), kStk = kpi(by, "stackTemp", surveyMs, nextMs, isHist);
-    if(!kAB && !kCD && !kFeed && !kNap && !kNg && !kPsa1) return null;
-    var eO2 = currentProfile && currentProfile.process ? num(currentProfile.process.excessO2) : NaN;
-    var hasEntryO2 = isFinite(eO2) && eO2 > 0 && eO2 < 21;
-    var src = {
-      __isHistorical: true,
-      abCot: kAB ? kAB.cur : NaN,
-      cdCot: kCD ? kCD.cur : NaN,
-      flueGas: kFlue ? kFlue.cur : NaN,
-      feedFlowKgh: kFeed ? kFeed.cur : NaN,
-      psa1Flow: kPsa1 ? kPsa1.cur : 0,
-      psa2Flow: kOg ? kOg.cur : 0,
-      naphthaFuel: kNap ? Math.max(0, kNap.cur - 500) : 0, /* FI-6301 500 kg/h zero offset */
-      ngFlow: kNg ? kNg.cur : NaN,
-      excessO2Lab: hasEntryO2 ? eO2 : NaN,
-      excessO2: hasEntryO2 ? eO2 : (kO2 ? kO2.cur : NaN),
-      procSteam: kPs ? kPs.cur : NaN,
-      combAirFlow: kAir ? kAir.cur : NaN,
-      combAirTemp: kAirT ? kAirT.cur : NaN,
-      stackTemp: kStk ? kStk.cur : NaN
-    };
-    return window.__reformerCalcAtSource(src);
-  }
-  window.__foBuildHistHeat = buildHistHeatFromDcs;
-  function slipTarget(med){ try{ var t = Number(localStorage.getItem("furnaceOptSlipTarget")); if(t > 0) return t; }catch(e){} return med; }
-  window.furnaceOptSetSlipTarget = function(v){ try{ if(Number(v) > 0) localStorage.setItem("furnaceOptSlipTarget", String(Number(v))); else localStorage.removeItem("furnaceOptSlipTarget"); }catch(e){} if(typeof runCuboidAiPrediction === "function") runCuboidAiPrediction(); };
-
-  /* ---------- render ---------- */
-  function planCard(name, sub, base, p, band){
-    var e = p.e, dPeak = e.peak - base.peak, dLife = e.life - base.life;
-    var mkTxt = Object.keys(p.makeup || {}).filter(function(s){ return p.makeup[s] > 1.001; }).map(function(s){ return '<li>No room to take heat on ' + s + ' (burners at 100%): COT control adds about +' + f1((p.makeup[s] - 1) * 100, 1) + '% fuel on the other ' + s + ' burners.</li>'; }).join('');
-    var mv = p.moves.length ? p.moves.map(function(m){ return '<li><b>Wall ' + m.w + ' R' + m.r + ' B' + m.b + '</b> <span>' + ({B:"Both",N:"NG",O:"Off-gas"}[m.s] || m.s) + '</span> ' + m.from + '% → <b>' + m.to + '%</b></li>'; }).join("") + mkTxt
-      : (base.peak > tubeLimit().lim ? '<li><b>Tube above ' + tubeLimit().lim + ' °C and no 25% burner shift lowers it.</b> Verify the reading, then cut the facing burners by hand or lower COT / total firing.</li>' : '<li>No burner change improves this goal. Current firing is already near best.</li>');
-    return '<div class="fo-plan"><div class="fo-plan-head"><b>' + name + '</b><span>' + sub + '</span></div>'
-      + '<div class="fo-plan-kpis">'
-      + '<div><span>Peak TST</span><b>' + f1(base.peak) + ' → ' + f1(e.peak) + '</b><i class="' + (dPeak <= 0 ? "up" : "dn") + '">' + (dPeak <= 0 ? "" : "+") + f1(dPeak) + ' °C ±' + f1(band) + '</i></div>'
-      + '<div><span>Spread (SD)</span><b>' + f1(base.sd, 1) + ' → ' + f1(e.sd, 1) + '</b><i class="' + (e.sd <= base.sd ? "up" : "dn") + '">°C</i></div>'
-      + '<div><span>Hottest-tube life</span><b>' + f1(Math.min(base.life, 99)) + ' → ' + f1(Math.min(e.life, 99)) + '</b><i class="' + (dLife >= 0 ? "up" : "dn") + '">' + (dLife >= 0 ? "+" : "") + f1(Math.min(dLife, 99), 1) + ' yrs</i></div>'
-      + '</div><ol class="fo-moves">' + mv + '</ol></div>';
-  }
-  function render(host, ctx){
-    var cur = ctx.cur, model = ctx.model, base = cur.e, plans = ctx.plans, band = ctx.band;
-    var LIMr = tubeLimit().lim, overNow = base.peak > LIMr;
-    var best = overNow ? plans.slice().sort(function(a, b){ return a.p.e.peak - b.p.e.peak; })[0] : plans.slice().sort(function(a, b){ return a.score - b.score; })[0];
-    var tone = base.peak >= tubeLimit().lim ? "crit" : (best.p.moves.length ? "watch" : "ok");
-    var head = best.p.moves.length
-      ? ("Recommended: " + best.name + ". Peak TST " + f1(base.peak) + " → " + f1(best.p.e.peak) + " °C, hottest-tube life +" + f1(Math.max(0, Math.min(best.p.e.life - base.life, 99)), 1) + " yrs")
-      : (overNow ? ("Peak TST " + f1(base.peak) + " °C is above the " + LIMr + " °C limit, and no 25% burner shift lowers it. Verify the reading, then cut the facing burners by hand or lower COT / total firing.") : "Firing is already well balanced. No burner change needed.");
-    if(overNow && best.p.moves.length) head = "TST limit first: " + best.name + ". Peak " + f1(base.peak) + " → " + f1(best.p.e.peak) + " °C (limit " + LIMr + " °C)" + (best.p.e.peak > LIMr ? ". Still above limit after these moves: also lower COT / total firing." : ".");
-    var line = best.p.moves.length ? (best.p.moves.length + " opening changes, duty kept constant on each side so COT and H₂ output hold. Prediction band ±" + f1(band) + " °C.") : "Peak " + f1(base.peak) + " °C, spread σ " + f1(base.sd, 1) + " °C.";
-    if(ctx.suspects && ctx.suspects.length) line += " Check readings: " + ctx.suspects.map(function(s){ return s.label + " " + f1(s.t) + " °C (" + (s.t - s.nm >= 0 ? "+" : "") + f1(s.t - s.nm) + " vs neighbours" + (s.dropped ? ", left out" : "") + ")"; }).join(", ") + ".";
-    var c = ctx.cotBox, k = ctx.kpis;
-    var cotHtml = c ? ('<div class="fo-card"><div class="fo-card-t">COT &amp; methane slip</div>'
-      + '<div class="fo-row"><span>CH₄ slip now / target</span><b>' + f1(c.slip, 2) + ' / ' + f1(c.target, 2) + ' %vol</b></div>'
-      + '<div class="fo-row"><span>COT now (AB / CD)</span><b>' + f1(c.cotAB) + ' / ' + f1(c.cotCD) + ' °C</b></div>'
-      + '<div class="fo-row"><span>COT to hit slip target</span><b>' + f1(c.cotStar) + ' °C (' + (c.dCot >= 0 ? "+" : "") + f1(c.dCot, 1) + ')' + (c.capped ? ' · capped at ' + COT_DESIGN_LIMIT + ' °C design' : '') + '</b></div>'
-      + '<div class="fo-row"><span>Tube cost of that COT change</span><b>' + (c.dCot >= 0 ? "+" : "") + f1(c.dCot * model.gamma, 1) + ' °C TST · life ' + (c.lifeAfter >= c.lifeBefore ? "+" : "") + f1(Math.max(-99, Math.min(99, c.lifeAfter - c.lifeBefore)), 1) + ' yrs</b></div>'
-      + '<div class="fo-row"><span>Rule</span><b>+5 °C COT ≈ ' + f1((1 - Math.exp(CH4_LN_SLOPE * 5)) * 100) + '% less CH₄ slip</b></div>'
-      + '<div class="fo-set">Slip target <input type="number" step="0.05" value="' + f1(c.target, 2) + '" onchange="furnaceOptSetSlipTarget(this.value)"> %vol <small>(default = 30-day median)</small></div></div>')
-      : '<div class="fo-card"><div class="fo-card-t">COT &amp; methane slip</div><div class="fo-row"><span>Plant history not reachable right now. Plans are shown at current COT.</span></div></div>';
-    var kList = [["ch4","CH₄ slip","%vol",2],["cotAB","COT AB","°C",0],["cotCD","COT CD","°C",0],["o2","Flue O₂ (AI-2401)","%",2],["flue","Flue gas T (TI-2408)","°C",0],["feed","Feed naphtha (FIC-2405)","",0],["sc","True S/C (Steam/Feed)","mol/mol",2],["psa1Ratio","PSA-1 Off-Gas / Feed","Nm³/kg",2],["offgas","PSA-2 off-gas (FIC-3009)","Nm³/h",0]];
-    var kHtml = k ? kList.map(function(d){ var x = k[d[0]]; if(!x) return ""; var lim = d[0].indexOf("cot") === 0 ? COT_DESIGN_LIMIT : (d[0] === "flue" ? FLUE_DESIGN_LIMIT : NaN); var over = isFinite(lim) && x.cur > lim; var flag = Math.abs(x.z) > 2.5 || over;
-      return '<tr' + (flag ? ' class="is-flag"' : '') + '><td>' + d[1] + '</td><td class="n">' + f1(x.cur, d[3]) + ' ' + d[2] + '</td><td class="n">' + f1(x.med, d[3]) + '</td><td class="n">' + (x.z >= 0 ? "+" : "") + f1(x.z, 1) + 'σ' + (flag ? ' ⚠' : '') + (over ? ' over ' + lim + ' °C design' : '') + '</td></tr>'; }).join("") : "";
-    host.innerHTML = '<div class="lx-verdict is-' + tone + '"><div class="lx-verdict-icon">' + (tone === "ok" ? "✓" : "!") + '</div><div><div class="lx-verdict-head">' + esc(head) + '</div><div class="lx-verdict-line">' + esc(line) + '</div></div></div>'
-      + '<div class="fo-plans" style="grid-template-columns:1fr;">' + planCard(best.name, best.sub, base, best.p, band) + '</div>'
-      + '<div class="fo-grid">' + cotHtml
-      + '<div class="fo-card"><div class="fo-card-t">Process KPIs vs 30-day baseline</div>' + (kHtml ? '<table class="fo-kpi"><tr><th>Tag</th><th class="n">Now (6 h)</th><th class="n">30-d median</th><th class="n">Deviation</th></tr>' + kHtml + '</table>' : '<div class="fo-row"><span>Plant history not reachable right now.</span></div>') + '</div></div>'
-      + '<div class="fo-foot">Heat model fitted on ' + ctx.nSurveys + ' real TST survey(s) (' + model.n + ' peep-hole readings' + (ctx.nMock ? '; ' + ctx.nMock + ' mock surveys of 10–19 Nov left out' : '') + '; readings far above their neighbours left out). Burner influence β = ' + f1(model.beta, 1) + ' °C per unit heat, COT coupling γ = ' + f1(model.gamma, 2) + '. '
-      + (isFinite(ctx.rmse) ? 'Leave-one-survey-out error ±' + f1(ctx.rmse, 1) + ' °C.' : 'Fewer than 3 surveys, so a ±' + f1(band) + ' °C prior band is used.') + ' CH₄–COT slope from steam-reforming equilibrium (' + f1(CH4_LN_SLOPE * 100, 1) + '%/°C); plant data range too narrow to fit it reliably.</div>';
-  }
-
-  window.furnaceOptRun = function(currentProfile, historyProfiles){
-    var host = document.getElementById("stack-opt-body"); if(!host) return;
-    try{
-      var cs = surveyFromProfile(currentProfile);
-      /* burner heat weights from fuel x NCV: use survey-time DCS heat when replaying a past survey, never Today's live duty */
-      var isHistView = !!window.__foIsHistorical && isFinite(window.__foAt);
-      FUEL_W = { B:1.0, N:0.6, O:0.5, C:0 }; var fw = null;
-      function applyFuelW(hm){
-        if(!cs || !hm || !(hm.ngHeat + hm.napHeat > 0) || !(hm.psa1Heat + hm.psa2Heat > 0)) return false;
-        var gN = 0, gO = 0;
-        ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = cs.f[w][r][b]; var o = Math.max(0, x.open) / 100; if(x.s === "N" || x.s === "B") gN += o; if(x.s === "O" || x.s === "B") gO += o; } });
-        if(!(gN > 0 && gO > 0)) return false;
-        var qN = (hm.ngHeat + hm.napHeat) / gN, qO = (hm.psa1Heat + hm.psa2Heat) / gO, qB = qN + qO;
-        FUEL_W = { B:1.0, N:qN / qB, O:qO / qB, C:0 }; fw = { qN:qN, qO:qO, qB:qB, gN:gN, gO:gO }; cs = surveyFromProfile(currentProfile);
-        return true;
-      }
-      if(!isHistView){
-        try{
-          var hmLive = typeof window.__reformerHeatNow === "function" ? window.__reformerHeatNow() : null;
-          if(applyFuelW(hmLive)) try{ localStorage.setItem("auraFuelW", JSON.stringify(fw)); }catch(e2){}
-        }catch(e){}
-        if(!fw && cs){ try{ var lw = JSON.parse(localStorage.getItem("auraFuelW") || "null"); if(lw && lw.qB > 0){ fw = lw; fw.cached = true; FUEL_W = { B:1.0, N:lw.qN / lw.qB, O:lw.qO / lw.qB, C:0 }; cs = surveyFromProfile(currentProfile); } }catch(e){} }
-      }
-      if(!cs){
-        window.__furnaceOptLast = { emptySurvey:true, at:Date.now(), surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:true, burnersRecorded:!!(currentProfile && currentProfile.entry && currentProfile.entry.burnersRecorded === true), limit:tubeLimit().lim, cur:{ e:{ peak:NaN, sd:0, rate:0, life:NaN, nOver:0 }, T:[] }, plans:[{ name:"Priority plan", p:{ moves:[], swaps:[], stuck:[], T:[], e:{ peak:NaN, sd:0, life:NaN }, makeup:{} } }], bestIdx:0 };
-        if(!window.__auraLedgerRebuilding) host.innerHTML = '<div class="stack-ai-empty">The optimiser needs a saved TST survey with peep-hole readings.</div>';
-        try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
-        return;
-      }
-      var histReal = (historyProfiles || []).slice(); /* every saved survey trains the model */
-      var nMock = (historyProfiles || []).length - histReal.length;
-      var surveys = [cs].concat(histReal.map(surveyFromProfile).filter(Boolean));
-      var model = fit(surveys), rmse = loso(surveys, model), band = Math.max(6, isFinite(rmse) ? rmse : 15);
-      var T = [], Tflat = [];
-      ZONES.forEach(function(z, zi){ T[zi] = []; var vals = (currentProfile.zones[z.key] && currentProfile.zones[z.key].values) || [];
-        var ok = vals.map(Number).filter(function(v){ return v > 700 && v < 1100; }), zm = median(ok);
-        for(var ph = 1; ph <= 15; ph++){ var y = Number(vals[ph - 1]); T[zi][ph] = (y > 700 && y < 1100 && !(isFinite(zm) && Math.abs(y - zm) > 80)) ? y : NaN; Tflat.push(T[zi][ph]); } });
-      var cur = { f:cs.f, H:cs.H, T:T, e:evalT(Tflat) };
-      var suspects = [];
-      ZONES.forEach(function(z, zi){ var vals = ((currentProfile.zones[z.key] && currentProfile.zones[z.key].values) || []).map(Number), ok = vals.filter(function(v){ return v > 700 && v < 1100; }), zm = median(ok);
-        vals.forEach(function(v, i){ if(!(v > 700 && v < 1100)) return; var nb = []; for(var q = i - 2; q <= i + 2; q++){ if(q !== i && vals[q] > 700 && vals[q] < 1100) nb.push(vals[q]); } var nm = median(nb);
-          if(isFinite(nm) && v - nm > 40) suspects.push({ idx:zi * 15 + i, label:(z.label || z.key) + " PH" + (i + 1), t:v, nm:nm, dropped:isFinite(zm) && Math.abs(v - zm) > 80 }); }); });
-      host.innerHTML = '<div class="stack-ai-empty">Optimising burner firing…</div>';
-      var finish = function(by){
-        var cotBox = null, kpis = null, dCot = 0, noDcs = false, surveyHeat = null, scAssumed = false;
-        if(by){
-          if(isHistView){
-            surveyHeat = buildHistHeatFromDcs(by, currentProfile, window.__foAt, window.__foNextAt, true);
-            if(surveyHeat && applyFuelW(surveyHeat)){
-              model = fit(surveys = [cs].concat(histReal.map(surveyFromProfile).filter(Boolean)));
-              rmse = loso(surveys, model); band = Math.max(6, isFinite(rmse) ? rmse : 15);
-              cur = { f:cs.f, H:cs.H, T:T, e:evalT(Tflat) };
-            }
-          }
-          kpis = {}; ["ch4","cotAB","cotCD","o2","o2Lab","flue","feed","psa1","procSteam","offgas","bed","tipOg","tipNg","tipNap","fuelNap","fuelNg"].forEach(function(k){ kpis[k] = kpi(by, k); });
-          var sc = {}, psa1R = {};
-          Object.keys(by.procSteam || {}).forEach(function(h){ var fd = by.feed && by.feed[h]; if(fd > 1000) sc[h] = (by.procSteam[h] / fd) * (14.2 / 18.015); });
-          Object.keys(by.psa1 || {}).forEach(function(h){ var fd = by.feed && by.feed[h]; if(fd > 1000) psa1R[h] = by.psa1[h] / fd; });
-          by.sc = sc; by.psa1Ratio = psa1R; kpis.sc = kpi(by, "sc"); kpis.psa1Ratio = kpi(by, "psa1Ratio");
-          noDcs = isHistView && !kpis.cotAB && !kpis.cotCD && !kpis.feed && !kpis.ch4;
-          var slip = kpis.ch4 ? kpis.ch4.cur : (isHistView ? NaN : num(currentProfile.process.methaneSlip)), target = slipTarget(kpis.ch4 ? kpis.ch4.med : slip);
-          var cAB = kpis.cotAB ? kpis.cotAB.cur : (isHistView ? NaN : num(currentProfile.process.abCot)), cCD = kpis.cotCD ? kpis.cotCD.cur : (isHistView ? NaN : num(currentProfile.process.cdCot));
-          scAssumed = !(kpis.sc && isFinite(kpis.sc.cur));
-          var smr = window.__foSmrKinetics(mean([cAB, cCD]), 22, !scAssumed ? kpis.sc.cur : 3.0, slip);
-          if(slip > 0 && target > 0 && isFinite(cAB) && isFinite(cCD)){
-            dCot = Math.max(-20, Math.min(20, Math.log(target / slip) / smr.slope));
-            var cotHi = Math.max(isFinite(cAB) ? cAB : -Infinity, isFinite(cCD) ? cCD : -Infinity), capped = false;
-            if(isFinite(cotHi) && cotHi + dCot > COT_DESIGN_LIMIT){ dCot = COT_DESIGN_LIMIT - cotHi; capped = true; } /* never push COT past design */
-            var tr = makeRupture(), after = cur.e.peak + model.gamma * dCot;
-            cotBox = { slip:slip, target:target, cotAB:cAB, cotCD:cCD, cotStar:mean([cAB, cCD]) + dCot, dCot:dCot, capped:capped, lifeBefore:cur.e.life, lifeAfter:tr(after) / (8760 * 0.96), smr:smr, scAssumed:scAssumed };
-          }
-        } else if(isHistView){ noDcs = true; }
-        var ap = auraP(), px = { bed:kpis && kpis.bed ? kpis.bed.cur : NaN, tipNg:kpis && kpis.tipNg ? kpis.tipNg.cur : NaN, tipNap:kpis && kpis.tipNap ? kpis.tipNap.cur : NaN, tipOg:kpis && kpis.tipOg ? kpis.tipOg.cur : NaN,
-          tipMaxNg:Number(ap.tipNg) > 0 ? Number(ap.tipNg) : NaN, tipMaxNap:Number(ap.tipNap) > 0 ? Number(ap.tipNap) : NaN };
-        var plans = [{ name:"Priority plan", sub:"TST → tube life → bed → uniformity", w:{} }]
-          .map(function(pl){ pl.p = optimise(cur, model, 0, pl.w, px); /* burner moves at constant duty; COT, chamber balance and O2 are set after, in goal order */ pl.score = pl.p.e.peak + 2 * pl.p.e.sd; return pl; });
-        var bestIdx = 0; (function(){ var over = cur.e.peak > tubeLimit().lim, bi = 0, bv = Infinity; plans.forEach(function(pl, i){ var v = over ? pl.p.e.peak : pl.score; if(v < bv){ bv = v; bi = i; } }); bestIdx = bi; })();
-        window.__foLifeAt = function(t){ return makeRupture()(t) / (8760 * 0.96); };
-        window.__furnaceOptLast = { at:Date.now(), fuelW:JSON.parse(JSON.stringify(FUEL_W)), fw:fw, px:px, beta:model.beta, rmse:rmse, nObs:model.n, cur:{ e:cur.e, T:Tflat }, surveyDt:currentProfile.dt || "", surveyAt:window.__foAt, nextAt:window.__foNextAt, isHistorical:isHistView, noDcs:noDcs, scAssumed:scAssumed, surveyHeat:surveyHeat, entryO2:currentProfile.process ? num(currentProfile.process.excessO2) : NaN, burnersRecorded:!!(currentProfile.entry && currentProfile.entry.burnersRecorded === true), gamma:model.gamma, nMock:nMock, plans:plans, bestIdx:bestIdx, band:band, cotBox:cotBox, kpis:kpis, nSurveys:surveys.length, suspects:suspects, limit:tubeLimit().lim };
-        if(!window.__auraLedgerRebuilding) render(host, { cur:{ e:cur.e }, model:model, plans:plans, band:band, rmse:rmse, nSurveys:surveys.length, cotBox:cotBox, kpis:kpis, suspects:suspects, nMock:nMock });
-        try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
-      };
-      fetchDcs().then(finish).catch(function(e){ console.warn("[FurnaceOpt] DCS history unavailable", e); finish(null); });
-    }catch(err){ console.error("[FurnaceOpt]", err); host.innerHTML = '<div class="stack-ai-empty">Optimiser could not run on this data.</div>'; try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){} }
-  };
-})();
-
-        </script>
+        <script src="./js/advisor-furnace.js?v=177"></script>
         <!-- ===== Reformer Tube Remaining Life (creep, API 530 Larson-Miller + Robinson life fraction) ===== -->
 <!-- AURA Reformer: one integrated model (study -> plan -> burner management), goals in strict priority order -->
 <style>
@@ -3664,26 +3057,15 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
 </style>
 <div id="auraReformerWidget">
   <div class="au-head">
-    <div class="au-title">AI-Assisted Advanced Process Control Advisor<small>Reformer firing optimisation · study → plan → burner steps · runs every 15 min</small></div>
-    <div class="au-hr"><label class="au-sv" title="TST survey the advisor works on">Survey <select id="auraSurveySel" onchange="window.auraPickSurvey(this.value)"><option value="">Latest saved</option></select></label><button type="button" id="btnRebuildAuraLedgerV2" class="au-btn-rebuild" data-admin-only="true" onclick="window.auraRebuildLedgerV2()" title="Admin only: manually recalculate all historical shifts after editing past TST, burner, DCS, or price data">🔄 Recalculate Past Shifts</button><span id="auraStatus"></span><button id="btnRunAuraOptimization" class="au-run" onclick="window.triggerAuraOptimizer()">⚡ Run</button></div>
+    <div class="au-title">AI-Assisted Advanced Process Control Advisor<small>Shift monitoring · information only</small></div>
+    <div class="au-hr"><label class="au-sv" title="TST survey the advisor works on">Survey <select id="auraSurveySel" onchange="window.auraPickSurvey(this.value)"><option value="">Latest saved</option></select></label><button type="button" id="btnRebuildAuraLedgerV2" class="au-btn-rebuild" data-admin-only="true" onclick="window.auraRebuildLedgerV2()" title="Admin only · save a separate revision and preserve original shifts">🔄 Recalculate Past Shifts</button><span id="auraStatus"></span><button id="btnRunAuraOptimization" class="au-run" onclick="window.triggerAuraOptimizer({whatIf:true})">⚡ What-if</button></div>
   </div>
   <div id="auraModeBanner"></div>
   <div class="au-ledger" id="auraLedger"></div>
-  <div class="au-hero" id="auraHero">
-    <div class="au-tile is-money"><span>Saving</span><b>—</b><i>₹ / year</i></div>
-    <div class="au-tile"><span>Efficiency</span><b>—</b><i>now → after</i></div>
-    <div class="au-tile"><span>Peak TST</span><b>—</b><i>limit 970 °C</i></div>
-    <div class="au-tile"><span>Tube life</span><b>—</b><i>hottest tube</i></div>
-  </div>
-  <div class="au-sec"><div class="au-sec-t">Goals, most important first</div>
+  <div class="au-sec">
     <div id="auraPrescriptionSummary">Reading the plant…</div>
-    <details class="au-details-model" id="auraModelDetailsWrap">
-      <summary>Model details (SMR kinetics, COT economics, tip pressures &amp; weights)</summary>
-      <div id="auraModelDetailsBody"></div>
-      <div id="auraModelNote" style="margin-top:6px;line-height:1.5;font-size:11.5px;opacity:.85;"></div>
-    </details>
   </div>
-  <div class="au-sec"><div class="au-sec-t">Do this, in order</div>
+  <div class="au-sec">
         <div id="stack-adjust-card" class="hm-adjust-card" data-cuboid-adjust-card>
           <div class="hm-adjust-body" id="stack-adjust-body">
             <div id="stack-adjustment-list" data-cuboid-adjust-list>
@@ -4194,10 +3576,10 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
             }
             function collectReadings(inp, cot){
               var corr = num(inp.pyroCorr, 0), byPos = {}, total = 0, entries = getEntries(), lastMs = -Infinity, dropped = 0;
-              var svcMs = Date.parse(String(inp.serviceStart || ""));
+              var svcMs = window.parseIstMs(inp.serviceStart);
               entries.forEach(function(ent){
                 if(!ent || !ent.peepHoles) return;
-                var ms = Date.parse(String(ent.dt || ent.date || ent.createdAt || "")); if(!isFinite(ms)) return;
+                var ms = window.parseIstMs(ent.dt || ent.date || ent.createdAt); if(!isFinite(ms)) return;
                 if(isFinite(svcMs) && ms < svcMs) return; /* reading belongs to the previous tube set */
                 var hk = hourKey(ms);
                 TL_ZONES.forEach(function(z){
@@ -4207,8 +3589,8 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
                   var entCot = Number(z.side === "ab" ? ent.abCot : ent.cdCot);
                   if(!(entCot > 300 && entCot < 1000)){ var c = cot && cot.map[hk]; entCot = c ? Number(c[z.side]) : NaN; }
                   for(var i = 0; i < 15; i++){
-                    var v = Number(vals[i]); if(!(v > 700 && v < 1100)) continue;
-                    if(isFinite(zMed) && Math.abs(v - zMed) > 80){ dropped++; continue; } /* typo / bad shot */
+                    var v = Number(vals[i]); if(!(v>700 && isFinite(v))) continue;
+                    if(v<950 && isFinite(zMed) && Math.abs(v-zMed)>80){dropped++;continue;}
                     var id = z.key + "-" + (i + 1);
                     if(!byPos[id]) byPos[id] = { id:id, zone:z.key, zoneLabel:z.label, side:z.side, idx:i + 1, label:z.label + " · PH" + (i + 1), readings:[] };
                     byPos[id].readings.push({ h:hk, ms:ms, v:v + corr, cot:entCot });
@@ -4233,7 +3615,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
               var startH = hasCot ? cot.minH : Infinity, endH = hasCot ? cot.maxH : -Infinity;
               positions.forEach(function(p){ if(p.readings.length){ startH = Math.min(startH, p.readings[0].h); endH = Math.max(endH, p.readings[p.readings.length - 1].h); } });
               if(!isFinite(startH)) return null;
-              var svcStartMs = Date.parse(String(inp.serviceStart || ""));
+              var svcStartMs = window.parseIstMs(inp.serviceStart);
               if(isFinite(svcStartMs) && hourKey(svcStartMs) > startH) startH = hourKey(svcStartMs); /* new tubes: ignore older history */
               if(startH > endH) endH = startH;
               var priorHoursCal = (isFinite(svcStartMs) && hourKey(svcStartMs) < startH) ? (startH - hourKey(svcStartMs)) : 0;
@@ -4256,6 +3638,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
                   if(measured){
                     while(p.ri < p.readings.length - 1 && p.readings[p.ri + 1].h <= h) p.ri++;
                     var r = p.readings[p.ri];
+                    if(h<r.h || h-r.h>=8) continue; /* no backfill or extrapolation over a missing survey */
                     var shift = isFinite(r.cot) ? Math.max(-60, Math.min(60, sc - r.cot)) : 0;
                     T = r.v + shift;
                   } else {
@@ -5155,7 +4538,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=169"></script>
+<script src="./js/scada-engine.js?v=177"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -5377,7 +4760,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v176";
+      var swBuild = "v177";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5884,9 +5267,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=173"></script>
-<script src="./js/jobs-engine.js?v=162"></script>
-<script src="./mobile-v2.js?v=176"></script>
+<script src="./js/energy-balance.js?v=177"></script>
+<script src="./js/jobs-engine.js?v=177"></script>
+<script src="./mobile-v2.js?v=177"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -6939,17 +6322,7 @@ body.light-theme .btab-alarm-count{
     }
 
     var nEl = document.getElementById("ops-next-txt");
-    if(nEl && fo && fo.plans){
-      var pl = fo.plans[fo.bestIdx || 0];
-      var mvCnt = pl && pl.p && Array.isArray(pl.p.moves) ? pl.p.moves.length : 0;
-      var pk1 = pl && pl.p && pl.p.e && isFinite(pl.p.e.peak) ? Math.round(pl.p.e.peak) : NaN;
-      var rs = window.__auraLastRun && isFinite(window.__auraLastRun.rsH) ? Math.round(window.__auraLastRun.rsH) : 0;
-      if(mvCnt > 0){
-        nEl.textContent = mvCnt + " burner trims" + (isFinite(pk1) ? (" → Peak " + pk1 + " °C") : "") + (rs > 0 ? (" · Save ₹" + rs.toLocaleString("en-IN") + "/h") : "");
-      }else{
-        nEl.textContent = "Firing balanced" + (rs > 0 ? (" · Process trim saves ₹" + rs.toLocaleString("en-IN") + "/h") : "");
-      }
-    }
+    if(nEl && fo && fo.plans) nEl.textContent="Advisor · information only";
   }
 
   /* 2. Burners Tab: Operator Quick Filter (All / AB / CD / Highlight Advisor Moves) */
@@ -6966,7 +6339,7 @@ body.light-theme .btab-alarm-count{
       + '<button type="button" class="obf-btn is-active" data-obf="all">All 4 Walls (360)</button>'
       + '<button type="button" class="obf-btn" data-obf="ab">AB Chamber</button>'
       + '<button type="button" class="obf-btn" data-obf="cd">CD Chamber</button>'
-      + '<button type="button" class="obf-btn" id="obf-adv-btn" data-obf="adv" title="Outline burners in today\'s Advisor Cut (red) and Raise (green) list">🎯 Highlight Advisor Moves</button>'
+      + '<button type="button" class="obf-btn" id="obf-adv-btn" disabled hidden data-obf="adv" title="Outline burners in today\'s Advisor Cut (red) and Raise (green) list">🎯 Highlight Advisor Moves</button>'
       + '<span id="obf-adv-info" style="font-size:11.5px;color:var(--u-muted,#94a3b8);margin-left:auto;"></span>';
     bar.addEventListener("click", function(e){
       var b = e.target.closest("button[data-obf]");
@@ -7007,7 +6380,7 @@ body.light-theme .btab-alarm-count{
     var info = document.getElementById("obf-adv-info");
     if(!advisorHighlightOn){ if(info) info.textContent = ""; return; }
     var fo = window.__furnaceOptLast;
-    var moves = (fo && fo.plans && fo.plans[fo.bestIdx || 0] && fo.plans[fo.bestIdx || 0].p && fo.plans[fo.bestIdx || 0].p.moves) || [];
+    var moves = []; /* shadow scenarios never highlight an operating action */
     var cuts = 0, ups = 0;
     moves.forEach(function(m){
       var btn = document.querySelector('#walls [data-wall="' + m.w + '"][data-row="' + (m.r - 1) + '"][data-col="' + (m.b - 1) + '"]')
@@ -7074,8 +6447,8 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=169" defer></script>
-<script src="./v3-tubelife.js?v=152" defer></script>
-<script src="./v3-advisor.js?v=174" defer></script>
+<script src="./v3-shell.js?v=177" defer></script>
+<script src="./v3-tubelife.js?v=177" defer></script>
+<script src="./v3-advisor.js?v=177" defer></script>
 </body>
 </html>
