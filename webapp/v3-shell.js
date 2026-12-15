@@ -590,11 +590,16 @@
       '<div class="v3-seg">' + [["ab","AB chamber"],["cd","CD chamber"],["both","Both"]].map(function(c){ return '<button type="button" data-act="chamber" data-v="' + c[0] + '" class="' + (chamber === c[0] ? "on" : "") + '">' + c[1] + '</button>'; }).join("") + '</div>' +
       '<span class="v3-sp"></span><div class="v3-leg"><span><i style="background:#3B82F6"></i>Both</span><span><i style="background:#F59E0B"></i>NG</span><span><i style="background:#22C55E"></i>Off gas</span><span><i class="v3-off"></i>Closed</span></div></div>';
     if(!$("#v3Kpis")){
-      ov.innerHTML = '<div id="v3Kpis"></div><div id="v3CubHead"></div><div id="v3FilterSlot"></div>';
+      ov.innerHTML = '<div id="v3Kpis"></div><div id="v3DayOne" class="hgu-panel"></div><div id="v3CubHead"></div><div id="v3FilterSlot"></div>';
       var flt = $("#tab-cuboidstack .csr5-filter");
       if(flt) $("#v3FilterSlot").appendChild(flt);
     }
     $("#v3Kpis").innerHTML = kp;
+    var dayOne=$("#v3DayOne");
+    if(dayOne && window.HGU && window.HGU.view){
+      try{dayOne.innerHTML=window.HGU.view.dashboard();}
+      catch(reportError){dayOne.textContent="Historical performance unavailable. Check survey data.";}
+    }
     $("#v3CubHead").innerHTML = head;
     setChamber(chamber, true);
     renderOvCards(sv);

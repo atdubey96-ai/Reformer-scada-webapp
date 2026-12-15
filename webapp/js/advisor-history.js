@@ -2,7 +2,7 @@
    This module cannot issue an advisory, validate live O2 or save a ledger row. */
 (function(H){
   "use strict";
-  var first=H.time("2026-09-05T06:00"), end=H.time("2026-12-08T22:00"), step=H.step;
+  var first=H.start, end=H.time("2026-12-08T22:00"), step=H.step;
   var main="real_import", extra="PHD_BACKFILL", num=H.number;
   var tags=[
     ["FIC-2405","Naphtha feed","KG/HR",5000,30000],

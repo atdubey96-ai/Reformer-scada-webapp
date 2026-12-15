@@ -2438,7 +2438,7 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v178";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v180";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
   var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
@@ -2717,7 +2717,7 @@
     if(!explicit || building || !window.__sharedKvReady || !admin()) return;
     var ledger=db(), dates=surveyList().reverse().map(function(e){return e.dt;});
     if(!ledger || !ledger.rows || !dates.length) return;
-    if(Number(String(ledger.model || "").split("-v")[1])>178){status("Newer version in use · refresh");return;}
+    if(Number(String(ledger.model || "").split("-v")[1])>180){status("Newer version in use · refresh");return;}
     if(dates.some(function(dt,j){return j>0 && H.time(dt)===H.time(dates[j-1]);})){status("Duplicate shift times · review");return;}
     var work=dates;
     if(!work.length) return;

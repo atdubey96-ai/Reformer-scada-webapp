@@ -33,6 +33,6 @@ function profile(x){
   ["abBot","abTop","cdBot","cdTop"].forEach((k,i)=>{const a=[18,48,33,63][i];zones[k]={values:x.slice(a,a+15).map(v=>v==null?NaN:+v)};});
   ["hguLoad","feedFlowMixingPoint","abCot","cdCot","flueGas","excessO2","preRefMin","methaneSlip"].forEach((k,i)=>{if(i!==1)process[k]=x[i+2]==null?NaN:+x[i+2];});
   return {dt:x[0],zones,process,hmData:x[78]?JSON.parse(x[78]):{},openingData:x[79]?JSON.parse(x[79]):{},entry:{dt:x[0],burnersRecorded:String(x[80])==="true",advisorAudit:x[81]?JSON.parse(x[81]):null,
-    ...process,psa1Og:x[10],psa2Og:x[11],naphthaFuel:x[12],naphthaTipP:x[15]}};
+    ...process,feedFlowMixingPoint:x[3],psa1Og:x[10],psa2Og:x[11],naphthaFuel:x[12],naphthaTipP:x[15]}};
 }
 module.exports={engine,profile};

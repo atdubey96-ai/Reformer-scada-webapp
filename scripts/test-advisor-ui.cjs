@@ -29,7 +29,7 @@ async function main(){
           pages++;
           return route.fulfill({json:imported.filter(x=>Date.parse(x.recorded_at)>=a && Date.parse(x.recorded_at)<b)});
         }
-        if(target.endsWith("/app_settings") && url.searchParams.has("or"))return route.fulfill({json:[ledger]});
+        if(target.endsWith("/app_settings") && url.searchParams.has("or"))return route.fulfill({json:[ledger,{key:"kv:auraPricesV1",value:fixtureData.prices}]});
         if(target.endsWith("/rpc/tube_life_hourly")) return route.fulfill({json:fixtureData.rpc});
         return route.fulfill({json:[]});
       });
@@ -48,6 +48,24 @@ async function main(){
       },fixtureData.profiles);
       const read=()=>page.evaluate(()=>document.querySelector("#v3AdvRoot")?.textContent || document.querySelector("#auraPrescriptionSummary").textContent);
       assert.match(await read(),/Information only/);
+      const top=await page.evaluate(()=>HGU.view.dashboard());
+      assert.match(top,/Since 5 Sep 2026/); assert.match(top,/232 scenarios/);
+      assert.match(top,/4\.65 °C/);assert.match(top,/243 pairs/);
+      if(width>900) await page.locator('[data-v3a-tab="ledger"]').dispatchEvent("click");
+      const reportDownload=page.waitForEvent("download",{timeout:10000});
+      await page.locator("[data-hgu-download]").first().dispatchEvent("click");
+      const report=fs.readFileSync(await (await reportDownload).path(),"utf8").trim().split(/\r?\n/).map(row=>row.split(","));
+      assert.equal(report.length,285);assert.ok(report.every(line=>line.length===25));
+      const values=report.slice(1);
+      assert.equal(values.filter(row=>row[5]).length,243);
+      assert.equal(values.filter(row=>row[16]).length,232);
+      assert.equal(values.filter(row=>row[1].includes("mismatch")).length,10);
+      const sum=col=>values.reduce((a,row)=>a+Number(row[col]),0);
+      assert.ok(Math.abs(sum(16)-sum(13)-sum(14)-sum(15))<0.0001);
+      assert.ok(Math.abs(sum(16)-Number(values.at(-1)[17]))<0.0001);
+      assert.ok(Math.abs(sum(20)-Number(values.at(-1)[21]))<0.0001);
+      assert.ok(values.every(row=>row[24]===""));
+      assert.equal(values.filter(row=>row[23]).length,163);
       if(width>900){
         for(const [name,want] of [["health",/243/],["balance",/Process mass and furnace heat/],["ledger",/Unproven/],["evidence",/Record evidence/],["why",/60 peep holes/],["simple",/Measured peak/],["actions",/Burner pattern/]]){
           await page.locator('[data-v3a-tab="'+name+'"]').dispatchEvent("click");

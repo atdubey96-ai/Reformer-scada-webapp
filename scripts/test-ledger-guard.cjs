@@ -3,7 +3,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
 (async()=>{
   const db=new PGlite();
   await db.exec("create table public.app_settings(key text primary key, value jsonb not null, updated_at timestamptz default now())");
-  const key="kv:auraLedgerV2", model="scada-burner-v177", dt="2026-12-15T06:00";
+  const key="kv:auraLedgerV2", model="scada-burner-v177", dt="2020-01-01T06:00";
   const before={model:"scada-burner-v175",ver:2,rows:{earlier:{model:"scada-burner-v176",values:[1,2]}}};
   const update=x=>db.query("update public.app_settings set value=$1 where key=$2",[JSON.stringify(x),key]);
   await db.query("insert into public.app_settings(key,value) values ($1,$2)",[key,JSON.stringify(before)]);
@@ -29,10 +29,10 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
   const start=(await db.query("select value from app_settings where key='kv:auraEvent:trial-v178'")).rows[0].value.start;
   const at=start-28800000, slot=new Date(at+19800000).toISOString().slice(0,16);
   assert.match(slot,/T(06|14|22):00$/);
-  const v="scada-burner-v178";
+  const v=require("../webapp/js/advisor-core.js").HGU.model;
   const testItem={model:v,input:{survey:{dt:slot,at}},fingerprint:"test-2",mode:"information",issued:false,
     forecast:{},prospective:true,calculatedAt:at,receivedAt:at};
-  const past=at-28800000, oldSlot=new Date(past+19800000).toISOString().slice(0,16);
+  const past=at-28800000*(new Date(at-28800000+19800000).toISOString().slice(0,16)===dt?2:1), oldSlot=new Date(past+19800000).toISOString().slice(0,16);
   await update({...valid,model:v,revision:2,rows:{...valid.rows,[oldSlot]:{...testItem,input:{survey:{at:past,dt:oldSlot}}}}});
   const stored=(await db.query("select value from app_settings where key=$1",[key])).rows[0].value.rows;
   assert(stored[oldSlot].receivedAt>at);assert(!stored[oldSlot].prospective);

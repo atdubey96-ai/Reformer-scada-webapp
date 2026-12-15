@@ -3,7 +3,7 @@
   "use strict";
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
-  var MODEL = "scada-burner-v178";
+  var MODEL = "scada-burner-v180";
   function number(v){ return typeof v === "number" && isFinite(v); }
   function read(v){ return number(v) || (typeof v === "string" && v.trim() && isFinite(+v)) ? +v : null; }
   function time(s){
@@ -96,6 +96,7 @@
     return {dt:p.dt,at:time(p.dt),t:t,peak:peak(t),map:entry.burnersRecorded===true && validMap(a) ? a : null,
       load:read(d.hguLoad),ab:read(d.abCot),cd:read(d.cdCot),slip:read(d.methaneSlip),bed:read(d.preRefMin),
       flue:read(d.flueGas),o2:read(d.excessO2),fuelNap:read(entry.naphthaFuel),fuelNg:read(entry.naphthaTipP),
+      feedKg:read(entry.feedFlowMixingPoint),psa1:read(entry.psa1Og),psa2:read(entry.psa2Og),
       audit:entry.advisorAudit || null};
   }
   function aligned(at,times){
@@ -193,7 +194,7 @@
     if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
     return q;
   }
-  root.HGU={step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
+  root.HGU={start:time("2026-09-05T06:00"),trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
     airTarget:airTarget,anomaly:anomaly,settled:settled,match:match,check:check};

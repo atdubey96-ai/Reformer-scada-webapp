@@ -67,6 +67,36 @@
     }
     return b;
   }
+  /* Shadow challenger. Preserve every v178 trial prediction and calibration rule.
+     Update only after the outcome of an adjacent, previously forecast slot arrives.
+     The recorded peak and all alarms remain raw, including isolated hot readings. */
+  function adaptive(data,forecasts){
+    var level=null,last=null,spreads=[],errors=[],prev=null;
+    data.forEach(function(x,i){
+      var f=forecasts[i], y=x.peak, at=x.at, values=x.t.filter(num).sort(function(a,b){return b-a;});
+      if(at<H.start) return;
+      if(last!==null && (at-last>4*step || (last<H.regime && at>=H.regime))){
+        level=null;spreads=[];errors=[];prev=null;last=null;
+      }
+      if(!num(y) || !values.length){prev=null;return;}
+      if(prev && last+step===at){
+        errors.push(Math.abs(y-prev.peak));
+        if(errors.length>90) errors.shift();
+      }
+      var center=y, top=mean(values.slice(0,5));
+      if(values.length===60){
+        if(spreads.length>=12) center=0.75*y+0.25*(top+med(spreads));
+        spreads.push(y-top); if(spreads.length>30) spreads.shift();
+      }
+      // One quarter of the innovation, bounded to keep a single shot from
+      // dominating later shifts. A regime change or a long gap restarts learning.
+      level=level===null ? y : level+0.25*clip(center-level,12);
+      var n=errors.length, rank=Math.ceil(0.90*(n+1)), width=n>=20 ?
+        errors.slice().sort(function(a,b){return a-b;})[rank-1]:null;
+      f.adaptive={peak:round(level),width:round(width),n:n,origin:at,target:at+step,model:H.model};
+      last=at;prev=f.adaptive;
+    });
+  }
   function forecast(data,limit){
     var history=[],errors=[],residual={},prev=null,g,local=[],zMean=[],out=[];
     data.forEach(function(x){
@@ -126,6 +156,7 @@
         risk:num(a.peak) && num(w) ? round((1+e.filter(function(r){return r+a.peak>=limit;}).length)/(2+e.length)) : null};
       out.push(p); prev={x:x,a:a,base:base};
     });
+    adaptive(data,out);
     return out;
   }
   function response(f,x,y){
@@ -140,10 +171,14 @@
   function sameSurvey(row,x){
     var a=row && row.input && row.input.survey;
     return !!a && H.canonical(a.t)===H.canonical(x.t) && H.canonical(a.map)===H.canonical(x.map) &&
-      fields.every(function(k){return a[k]===x[k];});
+      fields.every(function(k){return a[k]===x[k];}) &&
+      (row.model!==H.model || ["feedKg","psa1","psa2"].every(function(k){return a[k]===x[k];}));
   }
+  // The immutable trial scores forecast.a exclusively. The new forecast is
+  // frozen alongside it, never substituted for a trial prediction.
+  function supported(row){return row && (row.model===H.model || row.model===H.trialModel);}
   function healthy(row,x){
-    return !!(row && row.model===H.model && sameSurvey(row,x) && x.map && x.t.filter(num).length===60 &&
+    return !!(supported(row) && sameSurvey(row,x) && x.map && x.t.filter(num).length===60 &&
       row.dcs && !row.input.quality.length && row.sc && num(row.sc.val) && row.o2 && !row.o2.untrusted &&
       !H.anomaly(x.at));
   }
@@ -157,7 +192,7 @@
     }
     rows.forEach(function(item,i){
       var x=item.x, f=item.f, row=item.row, nx=rows[i+1], y=nx && nx.x;
-      if(x.at<from || (prospective && (!row || !row.prospective || row.model!==H.model))) return;
+      if(x.at<from || (prospective && (!row || !row.prospective || !supported(row)))) return;
       if(prospective && (!row.forecast || !num(row.receivedAt) || row.receivedAt>x.at+1200000 ||
          row.receivedAt<row.calculatedAt || row.runner!=="scheduled" || !num(row.calculatedAt) || row.calculatedAt<x.at ||
          row.calculatedAt>x.at+1200000 || !sameSurvey(row,x))) return;
@@ -203,6 +238,7 @@
       if(x.dt.slice(0,7)<month && x.baseline) a.push(x);
       if(x.dt.slice(0,7)===month && x.confirmed) b.push(x);
     });
+    out.baselines=a.length; out.confirmed=b.length;
     if(a.length<30 || b.length<20) return out;
     var loads=a.map(function(x){return x.h2;}), mx=mean(loads), my=mean(a.map(function(x){return x.cost;})), xx=0, xy=0;
     a.forEach(function(x){xx+=Math.pow(x.h2-mx,2);xy+=(x.h2-mx)*(x.cost-my);});
@@ -216,7 +252,7 @@
     var keys=Object.keys(by);
     if(keys.length<20) return out;
     var margin=1.73*Math.sqrt(keys.reduce(function(s,k){return s+by[k]*by[k];},0)*keys.length/(keys.length-1));
-    return {estimate:total,low:total-margin,high:total+margin,verified:total-margin>0,n:b.length};
+    return {estimate:total,low:total-margin,high:total+margin,verified:total-margin>0,n:b.length,baselines:a.length,confirmed:b.length};
   }
   // Use 84 scheduled origins and the 85th observation for the last outcome.
   // A missing observation never shifts the clock. Only frozen receipts qualify.
@@ -231,7 +267,7 @@
         if(i<b && i+1200000<=now) due++;
         if(!r) continue;
         // Keep Y for the last target but exclude that row as an origin.
-        var valid=i<b && row && row.prospective && row.model===H.model && row.runner==="scheduled" &&
+        var valid=i<b && row && row.prospective && supported(row) && row.runner==="scheduled" &&
           row.forecast && num(row.receivedAt) && row.receivedAt<=now && row.receivedAt<=i+1200000 &&
           num(row.calculatedAt) && row.calculatedAt>=i && row.calculatedAt<=row.receivedAt && sameSurvey(row,r.x);
         if(valid) timely++;

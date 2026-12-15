@@ -1,7 +1,7 @@
 /* The same frozen record drives both the classic and Console displays. */
 (function(H){
   "use strict";
-  var num=H.number, evidence=[], evidenceStatus="", loaded=false, busy=false;
+  var num=H.number, evidence=[], evidenceStatus="", loaded=false, truncated=false, busy=false;
   var labels={peak:"Peak TST · °C",ab:"AB COT · °C",cd:"CD COT · °C",bed:"Pre-reformer minimum · °C",
     slip:"CH₄ slip · %vol",flue:"Flue gas · °C",o2:"Analyzer O₂ · %vol",fuelNap:"FI-6301 · kg/h",fuelNg:"FIC-6311 · Nm³/h",
     load:"HGU load",point:"Peep-hole TST · °C",actualPattern:"C · observed pattern · °C"};
@@ -25,7 +25,7 @@
   function data(){
     var db=JSON.parse(localStorage.getItem("auraLedgerV2") || "null") || {rows:{}};
     var list=(typeof cuboidGetSortedTempEntries==="function"?cuboidGetSortedTempEntries():[]).slice().filter(function(e){
-      return e && H.time(e.dt)<=Date.now();
+      return e && H.time(e.dt)>=H.start && H.time(e.dt)<=Date.now();
     }).sort(function(a,b){return H.time(a.dt)-H.time(b.dt);});
     var lr=window.__auraLastRun || {},dt=window.__auraSurveyDt || (list.length && list[list.length-1].dt);
     var i=-1;list.forEach(function(e,j){if(e.dt===dt)i=j;});
@@ -47,14 +47,16 @@
   }
   function overview(d,simple){
     var r=d.row,x=d.x,y=d.y,now=H.stats(x.t,r.limit || 970), plan=r.predicted || {}, forecast=r.forecast || {}, a=forecast.a || {};
+    var report=book(d), shift=report.byDate[d.dt];
     var ref=forecast.base && forecast.base.peak;
+    if(shift && shift.conflict) plan={};
     if(d.legacy && num(x.peak)){
       ref=H.median(d.surveys.filter(function(e){var diff=x.at-H.time(e.dt);return diff>=0 && diff<=2*H.step && diff%H.step===0;}).map(function(e){return survey(e).peak;}));
     }
     var moves=r.askMoves || [], hits=H.match(moves,y.map), cuts=moves.filter(function(m){return m.cat==="cut";}).length;
     var out=grid(card("Measured peak",f(now.peak)+" °C",now.n+" of 60 locations")+
       card("Next shift · median",f(ref)+" °C","Last three scheduled slots")+
-      card("Scenario · B",f(r.peak1)+" °C",d.legacy?"Legacy estimate":"Conditional on complete pattern")+
+      card("Scenario · B",shift && shift.conflict && !d.preview?"Excluded":f(r.peak1)+" °C",shift && shift.conflict && !d.preview?esc(shift.note):d.legacy?"Legacy estimate":"Conditional on complete pattern")+
       card("Next survey · Y",f(y.peak)+" °C",y.dt?stamp(y.dt):"Awaiting exact 8 h pair"));
     out+=grid(card("AB peak · °C",f(now.ab)+" → "+f(plan.ab),"Measured → scenario")+
       card("CD peak · °C",f(now.cd)+" → "+f(plan.cd),"Measured → scenario")+
@@ -64,9 +66,16 @@
     var high=[];
     x.t.forEach(function(t,i){if(t>=950) high.push([point(i),f(t),t>=970?"Limit":"Watch",f(H.rate(t),3),f((y.t || [])[i])]);});
     if(high.length) out+='<h4>Readings for repeat check</h4>'+table(["Location","Raw °C","Status","h life / op. h","Next °C"],high);
+    out=headline(report)+forecastPanel(shift,y)+out;
+    if(shift && !d.preview){
+      out+=grid(card("Shift scenario · net",cash(shift.net),esc(shift.note))+
+        card("Running net",cash(shift.running),"Modelled through selected shift")+
+        card("Potential life Δ",num(shift.life)?f(shift.life)+" h":"—","Peak equivalent · non-cash")+
+        card("Fuel variance",cash(shift.delta),f(shift.matches)+" prior matches · independent"));
+    }
     if(simple) return out;
     var o=r.o2 || {}, sc=r.sc || {}, fuel=r.fuel || {};
-    if(r.parts && !d.legacy) out+='<p>Conditional cash per operating hour · Feed '+cash(r.parts.feed)+' · Fuel '+cash(r.parts.fuel)+' · Air '+cash(r.parts.air)+' · Total '+cash(r.rsCash)+(r.cashEligible?'':' · Excluded from opportunity')+'</p>';
+    if(r.parts && !d.legacy && r.cashEligible) out+='<p>Conditional cash per operating hour · Feed '+cash(r.parts.feed)+' · Fuel '+cash(r.parts.fuel)+' · Air '+cash(r.parts.air)+' · Total '+cash(r.rsCash)+(r.cashEligible?'':' · Excluded from opportunity')+'</p>';
     if(!d.legacy && r.scenario){
       out+='<h4>Furnace checks</h4>'+table(["Variable","Survey","Scenario","Basis"],[
         ["O₂ · %vol",f(o.from),f(o.to),o.lowO2?"O2-LOW · Add-Air · verify":o.untrusted?"Unverified":esc(o.source)],
@@ -90,9 +99,12 @@
     var r=d.row, x=d.x,y=d.y,k=r.input && r.input.tags || {},a=r.forecast && r.forecast.a || {},b=r.cot || {};
     var f1=r.fuel || {}, col={peak:r.peak1,ab:b.a1,cd:b.c1,bed:r.bed1,flue:r.flue1,slip:r.slip1};
     if(f1.tag) col[f1.tag==="FI-6301"?"fuelNap":"fuelNg"]=f1.to;
-    var out='<p>A is the next-shift reference. B models the scenario. C uses the subsequent recorded pattern, COT and load retrospectively. Y is the observed next survey.</p>'+
+    var shift=book(d).byDate[d.dt],ft=shift && shift.referenceForecast || r.forecast || {};
+    a=ft.a || {};
+    if(shift && shift.conflict && !d.preview) col={};
+    var out=forecastPanel(shift,y)+'<p>'+(shift && shift.saved?"Saved reference. ":"Reconstructed reference. ")+'A is the next-shift reference. B models the scenario. C uses the subsequent recorded pattern, COT and load retrospectively. Y is the observed next survey.</p>'+
       table(["Variable","Survey","A","B","Y"],H.fields.map(function(key){return [labels[key],f(x[key]),f(a[key]),f(col[key]),f(y[key])];}));
-    var ft=r.forecast || {}, ct=y.dt && ft.t && H.response(ft,r.input.survey,y);
+    var ct=y.dt && ft.t && H.response(ft,shift && shift.saved?r.input.survey:x,y);
     out+='<details><summary>All 60 peep holes · °C</summary>'+table(["Location","Raw","Corrected","A","B","C","Y"],x.t.map(function(t,i){
       return [point(i),f(t),f(x.audit && x.audit.corrected && x.audit.corrected[i]),f((ft.t || [])[i]),f((r.scenario || [])[i]),f(ct && ct[i]),f((y.t || [])[i])];
     }))+"</details>";
@@ -147,7 +159,7 @@
       });
     });
     var uptake=s.asks ? f(100*s.matches/s.asks,1)+"%" : "unavailable";
-    return status+grid(card("Walk-forward MAE",f(m.mae)+" °C",f(m.n)+" paired shifts")+
+    return performanceHealth(book(d)) + '<h4>Original trial reference</h4>'+status+grid(card("Walk-forward MAE",f(m.mae)+" °C",f(m.n)+" paired shifts")+
       card("Pass mark",f(m.baseline*0.9)+" °C","10% below rolling median")+
       card("90% interval coverage",num(s.coverage)?f(s.coverage*100,1)+"%":"—",s.bands+" pairs · mean width "+f(s.width)+" °C")+
       card("Live · four weeks",f(lm.mae)+" °C",live.healthy+"/84 healthy shifts"))+
@@ -159,28 +171,125 @@
       '. Pattern matches '+s.matches+' of '+s.asks+' ('+uptake+'). All listed positions matched in '+s.full+
       ' pairs, with '+s.fullHot+' subsequent peaks at or above 970 °C. Legacy lists can omit swaps. A match cannot prove execution or causation.</p>';
   }
-  function ledger(d){
-    var keys=Object.keys(d.db.rows).sort().reverse(),money=0,count=0,selected=d.dt;
-    var lines=keys.map(function(dt){
-      var r=d.db.rows[dt],ok=r.cashEligible && r.prospective;
-      if(ok){money+=r.rsCash*8;count++;}
-      return ['<button type="button" data-hgu-shift="'+esc(dt)+'">'+stamp(dt)+'</button>',esc(r.model),r.prospective?"Shadow":r.input?"Replay":"Legacy",
-        f(r.peak0),f(r.peak1),f((r.askMoves || []).length),ok?cash(r.rsCash*8):"Excluded"];
+  // Cache only the analytical read model. Saved decisions are never reconstructed
+  // or written here. Invalidate on survey edits, price changes and shift close.
+  var cachedKey="", cachedBook=null;
+  function book(d){
+    var price={}, gas, prices={}, now=Date.now();
+    try{
+      prices=JSON.parse(localStorage.getItem("auraPricesV1") || "{}") || {};
+      gas=H.balance.gas(window.getReformerDashSyncSettings().composition.ng);
+    }catch(ignore){}
+    price.nap=H.read(prices.nap);price.ng=H.read(prices.ng);price.density=gas && gas.density;
+    var sig=JSON.stringify([H.history.slot(now),d.db.model,d.db.revision,d.surveys,price,d.db.rows]);
+    if(cachedBook && sig===cachedKey) return cachedBook;
+    var xs=d.surveys.map(function(e){
+      var x=H.profile(cuboidAiBuildProfileFromEntry(e));
+      if(!getEntryBurnerSnapshot(e) || !getEntryBurnerOpeningSnapshot(e)) x.map=null;
+      return x;
     });
-    var inputs={},month=selected.slice(0,7),observed={};
-    d.surveys.forEach(function(e){observed[e.dt]=e;});
-    evidence.forEach(function(e){
-      var row=d.db.rows[e.dt];
+    cachedBook=H.performance.build(xs,d.db.rows,price,now);cachedKey=sig;
+    return cachedBook;
+  }
+  function amount(t,k){return t.scenarios?cash(t[k]):"—";}
+  function hours(t){return t.lifeN?f(t.life,1)+" h":"—";}
+  function mae(t){return t.pairs?t.error/t.pairs:null;}
+  function headline(b){
+    var t=b.total,last=b.rows[b.rows.length-1],a=last && last.forecast;
+    if(!last) return "";
+    var stale=last.at+H.step<=Date.now();
+    return '<div class="hgu-summary"><div class="hgu-period"><b>Since 5 Sep 2026</b> · Through '+ist(last.at)+' IST · '+t.surveys+' surveys · '+t.missing+' missing slots</div>'+
+      grid(card("Modelled net · unverified",amount(t,"net"),t.scenarios+" scenarios · includes legacy holds")+
+        card("Potential life preserved",hours(t),"Peak equivalent · non-cash")+
+        card(stale?"Historical forecast":"Next shift · information only",a?f(a.peak)+" °C":"—",a?ist(a.target)+" IST"+(last.prospective?" · frozen":" · replay"):"Awaiting TST")+
+        card("Peak error · MAE",num(mae(t))?f(mae(t))+" °C":"—",t.pairs+" pairs · target "+(t.pairs?f(0.9*t.baseError/t.pairs)+" °C":"pending")))+
+      '<small>'+t.blocked+' scenarios have recorded warnings or an instrument anomaly. These figures do not establish achieved savings.'+(stale?' Latest survey is historical. No current shift forecast.':'')+'</small></div>';
+  }
+  function dashboard(){
+    if(!window.__sharedKvReady || typeof cuboidAiBuildProfileFromEntry!=="function") return "";
+    var d=data();return d.curEntry?headline(book(d)):"";
+  }
+  function forecastPanel(s,y){
+    var a=s && s.forecast;
+    if(!a) return '<p>Forecast unavailable for this shift. Check the TST survey and duplicate times.</p>';
+    var interval=num(a.width)?f(a.peak-a.width)+" – "+f(a.peak+a.width)+" °C":"Insufficient history";
+    var status=num(a.width)?a.peak+a.width>=970?"Upper bound reaches limit":"Upper bound below limit":"Limit risk unassessed";
+    return '<h4>Adaptive TST forecast · '+ist(a.target)+' IST</h4>'+
+      grid(card("Predicted peak",f(a.peak)+" °C",s.prospective?"Frozen on time":s.frozen?"Recorded after the fact":"Historical reconstruction")+
+        card("90% interval",interval,a.n+" previous errors")+
+        card("Measured peak",num(y.peak)?f(y.peak)+" °C":"—",num(y.peak)?"Absolute error "+f(Math.abs(y.peak-a.peak))+" °C":"No paired survey")+
+        card("970 °C screening",num(y.peak) && y.peak>=970 && num(a.width) && a.peak+a.width<970?"Missed":num(a.width)?"Estimate":"Unknown",status))+
+      '<p>Information only. Recorded TST alarms use raw readings. This forecast cannot clear a safety hold.</p>';
+  }
+  function performanceHealth(b){
+    var t=b.total;
+    return '<h4>Adaptive forecast · from 5 Sep 2026</h4>'+
+      grid(card("Peak MAE",f(mae(t))+" °C",t.pairs+" adjacent pairs · "+t.frozen+" frozen on time")+
+        card("Median of three",t.pairs?f(t.baseError/t.pairs)+" °C":"—","Target "+(t.pairs?f(0.9*t.baseError/t.pairs)+" °C":"pending"))+
+        card("90% interval coverage",t.bands?f(100*t.covered/t.bands,1)+"%":"—",t.bands+" intervals · "+t.alerts+" flagged")+
+        card("Limit misses",t.miss+" of "+t.events,t.unassessed+" more without intervals"))+
+      '<p>Only preceding observations enter each replay. A rolling estimate combines the raw maximum with the five hottest readings. The estimate restarts after a long gap or regime change. The independent four-week trial continues with its original reference model.</p>';
+  }
+  function performanceEvidence(d,b){
+    var inputs={},months={},total=0,proven=0,n=0,ok=0;
+    if(loaded && !truncated) evidence.forEach(function(e){
+      var row=d.db.rows[e.dt],s=b.byDate[e.dt];
       if(e.kind==="measurement" && e.info.dt===e.dt && row && e.info.reference===row.fingerprint &&
-         observed[e.dt] && H.healthy(row,survey(observed[e.dt]))) inputs[e.dt]=e.info;
+        s && s.closed && H.healthy(row,s.x) && H.performance.receipt(row,s.x)) inputs[e.dt]=e.info;
     });
-    var m=evidence.length>=1000 ? {} : H.cash(Object.keys(inputs).map(function(k){return inputs[k];}),month);
-    return grid(card("Model opportunity",count?cash(money):"—",count+" eligible shadow shifts")+
-      card("Measured difference",cash(m.estimate),esc(month)+" · matched H₂ output")+
-      card("90% interval",m.low!=null?cash(m.low)+" to "+cash(m.high):"—","Reviewed full shifts only")+
-      card("Verified savings",m.verified?cash(m.estimate):"Unproven","Tube life excluded"))+
-      '<p>Positive values indicate savings. Negative values indicate costs. A burner match earns no cash credit.</p>'+
-      table(["Shift · IST","Model","Record","Peak °C","Scenario °C","Moves","Opportunity"],lines);
+    var records=Object.keys(inputs).map(function(k){return inputs[k];});
+    Object.keys(b.months).forEach(function(m){
+      var result=H.cash(records,m);
+      months[m]=result;
+      if(num(result.estimate)){total+=result.estimate;n++;}
+      if(result.verified){proven+=result.estimate;ok++;}
+    });
+    return {months:months,estimate:n?total:null,verified:ok===n && n?proven:null,count:n};
+  }
+  function breakdown(b,groups,title,money){
+    return table([title,"Surveys","Scenarios","Feed","Fuel","Air","Modelled net","Life Δ · h","Fuel variance","Pairs","MAE °C"].concat(money?["H₂ estimate","Verified"]:[]),
+      Object.keys(groups).sort().reverse().map(function(k){
+        var t=groups[k],m=money && money.months[k];
+        return [esc(k),t.surveys+"/"+t.slots,t.scenarios,amount(t,"feed"),amount(t,"fuel"),amount(t,"air"),amount(t,"net"),
+          t.lifeN?f(t.life):"—",t.matched?cash(t.delta):"—",t.pairs,f(mae(t))].concat(money?[cash(m.estimate),m.verified?cash(m.estimate):"Unproven"]:[]);
+      }));
+  }
+  function ledger(d){
+    var b=book(d),t=b.total,price=b.price || {},ev=performanceEvidence(d,b),month=d.dt.slice(0,7),m=ev.months[month] || {};
+    var out=headline(b)+'<h4>Cash and integrity · cumulative</h4>'+
+      grid(card("Feed",amount(t,"feed"),"Modelled")+
+        card("Fuel",amount(t,"fuel"),"Modelled")+
+        card("Air",amount(t,"air"),"Modelled")+
+        card("Eligible opportunity",t.eligible?cash(t.opportunity):"—",t.eligible+" qualified shadow shifts"))+
+      grid(card("Fuel cost variance",t.matched?cash(t.delta):"—",t.matched+" matched shifts · diagnostic")+
+        card("Estimated achieved",cash(ev.estimate),ev.count+" months with reviewed H₂ comparisons")+
+        card("Verified savings",num(ev.verified)?cash(ev.verified):"Unproven","Requires positive 90% lower bound for each estimated month")+
+        card("Life consumed",t.usedN?f(t.used,1)+" h":"—",t.usedN+" complete peak surveys · non-cash"))+
+      '<p>+ saved · − cost. Only feed, fuel and air form the modelled net. Fuel variance and measured estimates are separate comparisons. Tube life never enters cash.</p>'+
+      '<details><summary>Calculation basis and exclusions</summary><p>Original saved net '+cash(t.archived?t.archive:null)+' across '+t.archived+' closed shifts with TST. The reconciled series excludes '+t.conflicts+' conflicts, incomplete surveys and unavailable scenarios. '+t.partial+' partial TST surveys. Legacy plans are unverified and can include safety holds. No permission to act is implied.</p>'+
+      '<p>Each closed shift represents eight operating hours. A measured peak is treated as representative for that shift. Life saved is 8 × (measured rate − scenario rate) in hours of design life at the hottest location, using the API 530 basis of 970 °C for 100,000 h and C = 20. This historical comparison does not change installed tube age.</p>'+
+      '<p>Paid fuel variance compares cost per kg feed with the median of at least five earlier naphtha shifts within 30 days and the same operating regime. Matches require feed within 5%, both COTs within 5 °C, PSA 1 within 10% and PSA 2 within 20%. Current rates per tonne are '+cash(price.nap)+' for naphtha and '+cash(price.ng)+' for NG at '+f(price.density,4)+' kg/Nm³. No H₂ or advisor attribution is inferred.</p>'+
+      '<p>'+esc(month)+' · '+esc(evidenceStatus || "Waiting for evidence")+' · '+(m.baselines || 0)+'/30 prior baseline shifts · '+(m.confirmed || 0)+'/20 confirmed shifts. Reviewed H₂ comparison interval '+(num(m.low)?cash(m.low)+" to "+cash(m.high):"unavailable")+'.</p></details>'+
+      '<h4>Monthly results · IST</h4>'+breakdown(b,b.months,"Month",ev)+
+      '<details><summary>Daily results · IST</summary>'+breakdown(b,b.days,"Date")+'</details>'+
+      '<h4>Every shift · IST</h4><button type="button" data-hgu-download>Download cumulative CSV</button>'+
+      '<p>Peak forecast and error refer to this shift. Burner matches compare the preceding request with the observed map. '+t.hits+' of '+t.asks+' requested positions matched, with '+t.followed+' complete matches. Matching alone cannot demonstrate execution.</p>';
+    return out+table(["Shift","Review","Pred. °C","Actual °C","Error °C","Plan °C","Matched","Feed","Fuel","Air","Net","Running net","Life Δ · h","Running life Δ · h","Fuel variance"],
+      b.rows.slice().reverse().map(function(s){
+        return [s.x?'<button type="button" data-hgu-shift="'+esc(s.dt)+'">'+ist(s.at)+'</button>':ist(s.at),esc(s.note),
+          f(s.from),s.x?f(s.x.peak):"—",f(s.error),f(s.scenario),num(s.hits)?s.hits+"/"+s.asks:"—",
+          cash(s.feed),cash(s.fuel),cash(s.air),cash(s.net),cash(s.running),f(s.life),f(s.cumulativeLife),cash(s.delta)];
+      }));
+  }
+  function exportPerformance(){
+    var b=book(data()), lines=[["Shift IST","Review","TST count","Predicted peak C","Actual peak C","Absolute error C","Upper C","Forecast receipt on time",
+      "Next peak forecast C","Scenario C","Matched positions","Requested positions","Archived INR","Model feed INR","Model fuel INR","Model air INR","Model net INR","Running model net INR",
+      "Life rate h life / op. h","Peak life used h","Model life saved h","Running model life saved h","Fuel comparator count","Fuel variance INR","Eligible opportunity INR"]];
+    b.rows.forEach(function(s){
+      lines.push([ist(s.at),s.note,s.n,s.from,s.x && s.x.peak,s.error,s.upper,s.timed,s.forecast && s.forecast.peak,s.scenario,s.hits,s.asks,s.archive,s.feed,s.fuel,s.air,s.net,s.running,
+        s.x && H.rate(s.x.peak),s.used,s.life,s.cumulativeLife,s.matches,s.delta,s.eligible?s.net:null]);
+    });
+    download(lines,"HGU3-performance-since-2026-09-05.csv");
   }
   function review(d){
     var items=evidence.filter(function(e){return e.dt===d.dt;});
@@ -358,7 +467,7 @@
         count(function(s){return s.event==="No interval";})+" without interval · "+count(function(s){return s.tst.hot && !num(s.pred);})+" unpaired"));
     out+='<p>Of '+count(function(s){return s.tst.n && num(s.sc);})+' TST shifts with a feed and steam reading, '+
       count(function(s){return s.tst.n && num(s.sc) && s.sc<2.8;})+' have estimated S/C below 2.8. These estimates cannot establish an instantaneous breach.</p>';
-    out+='<p>Counts show availability. Forecasts are reconstructed from earlier shifts only. A miss means the upper bound stayed below 970 °C and the measured peak reached or exceeded it. The target is 10% lower error than the three-shift median.</p>';
+    out+='<p>Counts show availability. The original trial reference is shown here. Adaptive forecasts appear in Predictions and Savings ledger. Forecasts are reconstructed from earlier shifts only. A miss means the upper bound stayed below 970 °C and the measured peak reached or exceeded it. The target is 10% lower error than the three-shift median.</p>';
     out+='<div class="hgu-import-selection"><label>Review shift · IST <select data-import-select>'+
       rows.slice().reverse().map(function(s){return '<option value="'+s.at+'"'+(s.at===picked?' selected':'')+'>'+ist(s.at)+'</option>';}).join("")+
       '</select></label><div data-import-detail>'+importDetail(cur)+'</div></div>';
@@ -401,9 +510,12 @@
       });
       lines.push(row);
     });
+    download(lines,"HGU3-imported-shifts-2026.csv");
+  }
+  function download(lines,name){
     var csv=lines.map(function(row){return row.join(",");}).join("\r\n");
     var a=document.createElement("a"),url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
-    a.href=url;a.download="HGU3-imported-shifts-2026.csv";document.body.appendChild(a);a.click();a.remove();
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(url);},1000);
   }
   function selectImport(panel,at){
@@ -436,6 +548,7 @@
   }
   function classic(){
     var d=data(), host=document.getElementById("auraPrescriptionSummary");
+    if(d.curEntry && !loaded && !evidenceStatus && window.__sharedKvReady) refresh();
     if(host) host.innerHTML=body("actions",d)+(d.curEntry?details(d):"");
     var led=document.getElementById("auraLedger");
     if(led && d.curEntry){
@@ -451,10 +564,12 @@
     fetch("/api/sb/rest/v1/app_settings?key=like.kv:auraEvent:*&select=value&order=updated_at.asc",{cache:"no-store"})
       .then(function(r){if(!r.ok) throw Error("Unavailable");return r.json();}).then(function(rows){
         evidence=rows.map(function(row){return row.value;}).filter(function(x){return x && x.info && x.dt;});
-        evidenceStatus=rows.length>=1000?"Evidence truncated · verify records":"Shared shift records";loaded=true;
-      }).catch(function(){evidenceStatus="Evidence unavailable";}).then(function(){busy=false;if(window.auraRenderLedger) window.auraRenderLedger();});
+        truncated=rows.length>=1000;
+        evidenceStatus=truncated?"Evidence truncated · verify records":"Shared shift records";loaded=true;
+      }).catch(function(){loaded=false;evidence=[];evidenceStatus="Evidence unavailable";}).then(function(){busy=false;if(window.auraRenderLedger) window.auraRenderLedger();});
   }
   document.addEventListener("click",function(e){
+    if(e.target.closest && e.target.closest("[data-hgu-download]")) return exportPerformance();
     var el=e.target.closest && e.target.closest("[data-hgu-shift],[data-hgu-original]");
     if(el) window.auraPickSurvey(el.getAttribute("data-hgu-shift") || data().dt);
   });
@@ -467,8 +582,8 @@
       reference:d.row.fingerprint || d.row.model},kind;
     if(!info.note || !d.dt || d.preview) return window.alert("Select the original shift and enter a reason.");
     if(form.id==="hgu-measure"){
-      if(!window.hguAdminUnlocked || !window.hguAdminUnlocked() || !d.y.dt || !H.healthy(d.row,d.x))
-        return window.alert("Requires Admin review, a healthy shift and an exact 8 h outcome.");
+      if(!window.hguAdminUnlocked || !window.hguAdminUnlocked() || !d.y.dt || !H.healthy(d.row,d.x) || !H.performance.receipt(d.row,d.x))
+        return window.alert("Requires Admin review, a healthy on-time shift and an exact 8 h outcome.");
       kind="measurement";info.dt=d.dt;info.h2=+fields.h2.value;info.cost=+fields.cost.value;info.reviewed=true;
       info.healthy=true;info.hours=8;info.baseline=fields.sample.value==="baseline";info.confirmed=!info.baseline;
     } else kind=fields.kind.value;
@@ -503,5 +618,5 @@
       };
     }).catch(function(){el.textContent="Unable to check revisions";});
   }
-  H.view={admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
+  H.view={dashboard:dashboard,admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
 })(window.HGU);
