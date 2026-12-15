@@ -46,6 +46,8 @@ async function main(){
         window.triggerAuraOptimizer();
         window.v3AdvisorRender();
       },fixtureData.profiles);
+      assert.equal(await page.locator("#auraPsa2Unit").inputValue(),"nm3");
+      assert(await page.locator("#auraPsa2Unit").isDisabled());
       const read=()=>page.evaluate(()=>document.querySelector("#v3AdvRoot")?.textContent || document.querySelector("#auraPrescriptionSummary").textContent);
       assert.match(await read(),/Information only/);
       const top=await page.evaluate(()=>HGU.view.dashboard());
@@ -107,6 +109,7 @@ async function main(){
       const detail=panel.locator("[data-import-detail]");
       const hot=await detail.textContent();
       for(const re of [/Missed/,/2026-12-03 03:12:00/,/2026-12-02 23:38:15/,/360 positions/])assert.match(hot.slice(0,3500),re);
+      assert.match(hot,/KG\/HR label corrected to Nm³\/h/);
       const reading=imported.find(r=>r.tag_id==="GJA.2041fi6301.pv" && Date.parse(r.recorded_at)===Date.parse("2026-12-03T03:12:00+05:30"));
       assert.ok(hot.includes((reading.value-500).toLocaleString("en-IN",{maximumFractionDigits:2})+" kg/h"));
       await page.evaluate(()=>window.v3AdvisorRender());
@@ -118,6 +121,9 @@ async function main(){
       const pending=page.waitForEvent("download",{timeout:6000});
       await panel.locator("[data-import-export]").dispatchEvent("click");
       const saved=await pending, csv=fs.readFileSync(await saved.path(),"utf8").trim().split(/\r?\n/);
+      assert.ok(csv[0].includes("FIC-3009 raw NM3/HR"));
+      const col=csv[0].split(",").indexOf("FIC-3009 raw NM3/HR");
+      assert.equal(csv.slice(1).filter(row=>row.split(",")[col]!=="").length,283);
       assert.equal(csv.length,285);assert.ok(csv.every(row=>row.split(",").length===68));
       assert.equal(csv.filter(row=>row.includes(",Missed,")).length,2);
       assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
@@ -129,6 +135,19 @@ async function main(){
       assert.match(await read(),/What-if/);
       await page.evaluate(()=>{window.auraPickSurvey("");window.auraRebuildLedgerV2();window.auraAutoSyncLedger();});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("auraLedgerV2")).rows["2026-12-08T14:00"].peak1),ledger.value.rows["2026-12-08T14:00"].peak1);
+      // Exercise the editable basis in the browser fixture, without a central save.
+      const edit=await page.evaluate(()=>{
+        const before=window.getReformerDashSyncSettings().composition;
+        const value=before.psa2.CH4===4.125 ? 3.375 : 4.125;
+        window.updateReformerDashComposition("psa2","CH4",String(value));
+        const after=window.getReformerDashSyncSettings().composition;
+        window.updateReformerDashComposition("psa2","CH4",String(before.psa2.CH4));
+        return {before,value,after,restored:window.getReformerDashSyncSettings().composition};
+      });
+      assert.equal(edit.after.psa2.CH4,edit.value);
+      assert.deepEqual(edit.after.psa1,edit.before.psa1);
+      assert.deepEqual(edit.after.ng,edit.before.ng);
+      assert.deepEqual(edit.restored,edit.before);
       assert.deepEqual(writes.filter(([p])=>p.endsWith("app_settings")),[]);
       assert.deepEqual(errors,[]);
       console.log("Passed app integration at width",width);

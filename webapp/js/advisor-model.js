@@ -172,11 +172,11 @@
     var a=row && row.input && row.input.survey;
     return !!a && H.canonical(a.t)===H.canonical(x.t) && H.canonical(a.map)===H.canonical(x.map) &&
       fields.every(function(k){return a[k]===x[k];}) &&
-      (row.model!==H.model || ["feedKg","psa1","psa2"].every(function(k){return a[k]===x[k];}));
+      ((row.model!==H.model && row.model!=="scada-burner-v180") || ["feedKg","psa1","psa2"].every(function(k){return a[k]===x[k];}));
   }
   // The immutable trial scores forecast.a exclusively. The new forecast is
   // frozen alongside it, never substituted for a trial prediction.
-  function supported(row){return row && (row.model===H.model || row.model===H.trialModel);}
+  function supported(row){return row && (row.model===H.model || row.model==="scada-burner-v180" || row.model===H.trialModel);}
   function healthy(row,x){
     return !!(supported(row) && sameSurvey(row,x) && x.map && x.t.filter(num).length===60 &&
       row.dcs && !row.input.quality.length && row.sc && num(row.sc.val) && row.o2 && !row.o2.untrusted &&

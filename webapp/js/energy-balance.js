@@ -587,6 +587,9 @@
       data[stateKey] = bindingKey === "hguLoad"
         ? normalizeTdHguLoadPercent(row.value)
         : parseNumberOrNull(row.value);
+      if(stateKey==="psa2Flow"){
+        data.__psa2UnitValid=!!window.HGU.fic3009Unit(row.tag_id || resolvedTagId,row.unit);
+      }
       rowMeta[stateKey] = {
         label: row.label || binding.exportLabel || stateKey,
         unit: row.unit || "",
@@ -965,15 +968,9 @@
     var psa1NCV = calcMixNCV(reformerDashState.composition.psa1);
     var psa2NCV = calcMixNCV(reformerDashState.composition.psa2);
     var ngNCV = calcMixNCV(reformerDashState.composition.ng);
-    // All three FIC-3009 history sources label the mass flow KG/HR.
-    // The unit still needs an explicit site confirmation for eligible evidence.
-    var psa2Unit = "kg", unitConfirmed=false;
-    try{
-      var _ap = JSON.parse(localStorage.getItem("auraPricesV1") || "null");
-      if(_ap && (_ap.psa2Unit==="kg" || _ap.psa2Unit==="nm3")){
-        psa2Unit=_ap.psa2Unit; unitConfirmed=true;
-      }
-    }catch(e){}
+    // Site-confirmed FIC-3009 is already a normal volume rate, including
+    // old Uniformance records labelled KG/HR. Ignore stale browser preferences.
+    var psa2Unit="nm3", unitConfirmed=pv.__psa2UnitValid!==false;
 
     /* Component-wise exact 7-species stoichiometry & molecular weight from live Fuel Comp lab basis */
     var COMP_MW  = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 };
@@ -1002,8 +999,8 @@
     var gpNg   = gasProps(reformerDashState.composition.ng);
 
     var psa1Nm3 = nz(pv.psa1Flow);
-    var psa2Nm3 = (psa2Unit === "kg" && gpPsa2.density > 0.1) ? (nz(pv.psa2Flow) / gpPsa2.density) : nz(pv.psa2Flow);
-    var psa2Mass = (psa2Unit === "kg" && gpPsa2.density > 0.1) ? nz(pv.psa2Flow) : (psa2Nm3 * gpPsa2.density);
+    var psa2Nm3 = nz(pv.psa2Flow);
+    var psa2Mass = psa2Nm3 * gpPsa2.density;
     var totalOffGas = psa1Nm3 + psa2Nm3;
     var naphthaMassTph = calcNaphthaMassFlowTph(pv.naphthaFuel);
     var naphthaMassKgh = calcNaphthaMassFlowKgh(pv.naphthaFuel);
@@ -1155,7 +1152,7 @@
       o2SoftSkewed: o2SoftSkewed,
       aphStatus: aphStatus,
       psa2Unit: psa2Unit, psa2UnitConfirmed:unitConfirmed,
-      psa2Nm3: psa2Nm3,
+      psa2Nm3: psa2Nm3, psa2Mass: psa2Mass,
       ngDensity: gpNg.density,
       naphthaNCV: REFORMER_DASH_NAPHTHA_NCV,
       o2Manual: o2Manual,
@@ -1204,13 +1201,13 @@
       {
         name:"PSA-2 Off Gas",
         flow: pv.psa2Flow,
-        flowUnit: (metrics.psa2Unit === "kg" ? "kg/h" : "Nm3/h")+(metrics.psa2UnitConfirmed?"":" (verify)"),
-        flowNote: (metrics.psa2Unit === "kg" && isFiniteNumber(metrics.psa2Nm3)) ? ("= " + formatValue(metrics.psa2Nm3, 0) + " Nm3/h") : "",
+        flowUnit: "Nm³/h"+(metrics.psa2UnitConfirmed?"":" (verify)"),
+        flowNote: metrics.psa2UnitConfirmed?"FIC-3009 · volume flow":"Check source unit",
         ncv: metrics.psa2NCV,
         ncvUnit:"kcal/Nm3",
         duty: metrics.psa2Heat,
         color:"var(--refdash-purple)",
-        formula: isFiniteNumber(pv.psa2Flow) ? (formatValue(metrics.psa2Unit === "kg" ? metrics.psa2Nm3 : pv.psa2Flow, 1) + " x " + formatValue(metrics.psa2NCV, 0) + " / 1,000,000") : "—"
+        formula: isFiniteNumber(pv.psa2Flow) ? (formatValue(metrics.psa2Nm3, 1) + " x " + formatValue(metrics.psa2NCV, 0) + " / 1,000,000") : "—"
       },
       {
         name:"Naphtha",
@@ -1699,7 +1696,7 @@
           return ''
             + '<div class="refdash-comp-field">'
             + '<div class="refdash-comp-label refdash-mono">' + item + '</div>'
-            + '<input class="refdash-comp-input refdash-mono" type="number" step="0.1" value="' + formatValue(mix[item], 1, "0.0") + '" '
+            + '<input class="refdash-comp-input refdash-mono" type="number" step="any" min="0" max="100" value="' + String(mix[item]) + '" '
             + 'onchange="updateReformerDashComposition(\'' + group.key + '\', \'' + item + '\', this.value)">'
             + '</div>';
         }).join("");
@@ -1707,7 +1704,7 @@
           + '<div class="refdash-comp-panel refdash-comp-panel-toned"' + buildRefdashStyleVars({ "--refdash-tone": group.color }) + '>'
           + '<div class="refdash-comp-title refdash-mono">' + group.title + '</div>'
           + '<div class="refdash-comp-grid">' + inputs + '</div>'
-          + '<div class="refdash-comp-summary refdash-mono' + (Math.abs(total - 100) > 0.6 ? ' is-alert' : '') + '">Σ = ' + formatValue(total, 1) + '% | NCV = ' + formatValue(calcMixNCV(mix), 0) + ' kcal/Nm3</div>'
+          + '<div class="refdash-comp-summary refdash-mono' + (Math.abs(total - 100) > 0.05 ? ' is-alert' : '') + '">Σ = ' + formatValue(total, 3) + '% | NCV = ' + formatValue(calcMixNCV(mix), 0) + ' kcal/Nm3' + (Math.abs(total-100)>0.05?' · Check lab total before use':'') + '</div>'
           + '</div>';
       }).join("")
         + ''

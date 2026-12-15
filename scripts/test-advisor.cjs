@@ -33,7 +33,7 @@ test("skew, missing, future and jointly stale stamps",()=>{
   assert(H.aligned(time,[time,time-900000]));
   for(const stamps of [[time,time-900001],[null,time],[time+1,time],[time-1200001,time-1200001]]) assert(!H.aligned(time,stamps));
   const rows=[{tag_id:"feed",value:20000,recorded_at:time,source:"A"},{tag_id:"feed",value:25000,recorded_at:time-1000000,source:"B"}];
-  const v=H.settled(rows.concat(rows[0]),{feed:"feed"},{},time,"kg");
+  const v=H.settled(rows.concat(rows[0]),{feed:"feed"},{},time);
   assert(v.issues.includes("Duplicate feed") && v.issues.includes("Writer unverified") && v.issues.includes("Feed discontinuity"));
 });
 test("dry flue inverse, cap and round trip",()=>{
@@ -294,4 +294,39 @@ test("adaptive bounds use only past adjacent errors and the original trial stays
   assert(!H.performance.build(xs,ledger,price,now).rows[2].timed);
   xs[1].feedKg++;
   assert(!H.performance.build(xs,ledger,price,now).rows[1].frozen);
+});
+
+test("FIC-3009 is volume even under the old Uniformance label, without relabelling other tags",()=>{
+  for(const unit of ["KG/HR","kg/h","Nm³/h","NM3/HR"]){
+    const rows=[1,17].map(n=>imported("fic3009",time-n*60000,1200,"PC1",unit));
+    const source=structuredClone(rows);
+    const sample=H.settled(rows,{offgas:"GJA.2041fic3009.pv"},{},time);
+    assert.equal(sample.values.offgas.cur,1200);
+    assert.equal(sample.values.offgas.unit,"NM3/HR");assert.equal(sample.values.offgas.sourceUnit,unit);
+    assert(!sample.issues.some(x=>x.includes("3009")));assert.deepEqual(rows,source);
+    const archive=H.history.build([],[imported("fic3009",H.start,1200,"real_import",unit)]);
+    const tag=archive.rows[0].tags["FIC-3009"];
+    assert.equal(tag.value,1200);assert.equal(tag.unit,"NM3/HR");assert.equal(tag.sourceUnit,unit);
+  }
+  assert.equal(H.fic3009Unit("GJA.2041fic2904.pv","KG/HR"),null);
+  const bad=H.settled([imported("fic3009",time,1200,"PC1","L/min")],{offgas:"GJA.2041fic3009.pv"},{},time);
+  assert(bad.issues.includes("FIC-3009 unit mismatch"));assert(!bad.values.offgas);
+  const other=H.settled([imported("fic2904",time,1200,"PC1","KG/HR")],{psa1:"GJA.2041fic2904.pv"},{},time);
+  assert(other.issues.includes("Unit psa1"));
+});
+test("PSA-2 volume drives heat unchanged, mass uses density once and incomplete lab data stays blocked",()=>{
+  const mix={CH4:70,C2H6:0,C3H8:0,H2:30,CO:0,CO2:0,N2:0};
+  const calc=(gas,unit)=>{
+    const d=data();d.prices.psa2Unit=unit;d.settings.composition={psa1:mix,psa2:gas,ng:mix};
+    return engine(d).__reformerCalcAtSource({__isHistorical:true,psa2Flow:1000,psa1Flow:30000,ngFlow:900,naphthaFuel:3500});
+  };
+  for(const unit of ["kg","nm3","",undefined]){
+    const r=calc(mix,unit);
+    assert.equal(r.psa2Unit,"nm3");assert(r.psa2UnitConfirmed);assert.equal(r.psa2Nm3,1000);
+    assert(Math.abs(r.psa2Mass-1000*(0.7*16.043+0.3*2.016)/22.414)<1e-8);
+    assert.equal(r.psa2Heat,1000*r.psa2NCV/1000000);
+    assert(r.gasOK);assert.equal(r.psaH2Recovery,0.89);assert.equal(r.o2SoftValid,false);
+  }
+  const partial=calc({...mix,H2:23.9},"kg");
+  assert.equal(partial.gasOK,false);assert.equal(partial.o2SoftValid,false);
 });

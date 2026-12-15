@@ -88,7 +88,10 @@ async function run(write=false,send=request){
   const watch={};
   for(const t of latest){
     if(!/^GJA\.2041(fi2301|fic2402|ti2302|tic2308|pi2501a|fic3009|fi6301|fic6311|fic2405|fic2904)\.pv$/.test(t.tag_id)) continue;
-    watch[t.tag_id.split(".")[1].slice(4)]={at:H.time(t.synced_at),unit:t.unit};
+    const unit=H.fic3009Unit(t.tag_id,t.unit);
+    const sample={at:H.time(t.synced_at),unit:unit || t.unit};
+    if(unit) sample.sourceUnit=t.unit;
+    watch[t.tag_id.split(".")[1].slice(4)]=sample;
   }
   const report={model:H.model,trialModel:H.trialModel,checked:Date.now(),latest:current?.dt || null,watch,
     frozen:!!(current && saved.rows[current.dt]),start:trial?.start || null,updated:work.length,
