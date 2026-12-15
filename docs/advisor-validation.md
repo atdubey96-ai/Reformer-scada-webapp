@@ -1,4 +1,4 @@
-# HGU-3 advisor v177
+# HGU-3 advisor v178
 
 The Console displays information only. No record generated here can be issued to the DCS. A scenario is a calculation for review. Changes in plant conditions can explain an apparent improvement. The system gives no savings credit for a pattern match.
 
@@ -11,11 +11,29 @@ The Console displays information only. No record generated here can be issued to
 
 ## Data and permissions
 
-The current engine runs in a browser. Auto-sync re-reads the current ledger and appends missing surveys using a timestamp precondition. A what-if calculation is transient. Under Console → Admin Settings (PIN), Recalculate Past Shifts inserts separate revision chunks and a manifest after all chunks succeed. Original rows remain intact. Older releases lack these protections.
+The Scheduled advisor workflow checks the central workbook at 06:02, 06:10 and 06:16 IST, then at the same offsets after 14:00 and 22:00. It also checks hourly at minute 43 IST for late submissions. GitHub can delay jobs. The last completed check is visible in Model health. An overdue indicator appears after two hours. If delayed, run Scheduled advisor from the main branch. A repeated run skips saved shifts. Each execution appends up to six missing surveys, newest first. It writes no process setpoints.
 
-The SQL migration in `supabase/migrations/20261215_guard_advisor_ledger.sql` is separate from the Azure deployment. Verify the existing Uniformance project, current JSONB schema, policies and triggers before applying it. It requires an existing ledger row and rejects stale revisions and mutations of existing rows. Confirm access for conditional updates and insert-only revision and evidence keys under the actual relay role. It does not add grants or change authentication. A client PIN alone cannot provide database authorization.
+The server adapter and offline replay share the same calculation modules. The workbook parser validates the worksheet layout and rejects ambiguous times. The runner uses the existing Azure relay and does not print plant data, upload fixtures or keep the report as a build artifact. The database and relay still use the existing anonymous policies. A browser PIN does not authenticate writes at the database. Neither the writer label nor a timestamp alone proves identity.
 
-The advisor cannot retire a DCS writer, confirm FIC-3009 units, validate PSA analyses, calibrate O₂, confirm instrument events or validate pyrometer procedures. These require plant evidence. Pressure for the reaction calculation is assumed at 22 kg/cm²g. Historical hourly bins provide context only. No verified savings should be inferred from replay, unreviewed entries or incomplete intervals.
+The two SQL migrations are independent of the Azure release. The ledger guard prevents stale writes, changes to saved rows, and mutations of evidence or revisions. The receipt trigger assigns a database timestamp and screens out late records. The immutable trial event sets the next 06:00, 14:00 or 22:00 IST slot as the start. The job updates a separate monitor record. Admin recalculation adds a revision manifest and chunks. A what-if remains transient.
+
+## Four-week assessment
+
+The first 84 scheduled forecasts need 85 survey times including the final outcome. The receipt and calculation must fall within 20 minutes of each scheduled origin. The scorecard counts each origin once and pairs it only with an outcome exactly eight hours later. Each week needs at least 20 healthy origins and 20 scored pairs. The 10% improvement, interval, event and process checks remain in force. A missed event has an upper bound below 970 °C. An unassessed event has no bound. Neither permits release. A missing report earns no credit. No automatic promotion is possible.
+
+## Measurements for the plant team
+
+- Record the actual map, all 60 pyrometer readings, calibrated emissivity and repeat checks at 950 °C and above. Save each shift promptly. Supply the measured bed minimum separately from the TI-2412 outlet temperature.
+- Send a single consistent history source with original timestamps, at least two samples spanning 15 minutes in the preceding 20 minutes and no more than 15 minutes of inter-tag skew. Include PI-2501A, FI-2301, FIC-2402, TI-2302, TIC-2308, the fuel and feed flows, PSA streams, both COT channels, TI-2408, TI-2412 and AI-2901. Sync times alone cannot establish measurement freshness.
+- Confirm FIC-3009 at the instrument against its kg/h label and save the unit. Provide dated PSA-1, PSA-2 and NG analyses with all species, NCV and normal conditions. Check radiant-exit O₂ with the approved reference method across 2–3 shifts. Reconcile AI-2901 for 4–8 October, both COT channels around 27 October, and the PI-2504A tag label. Reaction pressure remains an assumption of 22 kg/cm²g.
+
+## Balance worksheet
+
+Use Balance for a single steady interval ending at the selected shift. Process scope covers feed and steam through PSA, product, net water, off-gas and every side stream. Use total product gas with a measured elemental assay. Specify whether PSA-2 crosses the process boundary. Include condensate, vapour, purge and any other external streams exactly once. Positive flow magnitudes use kg/h, with direction selected separately. Steam and net water are pure H₂O. Non-CHON mass is grouped as other. Composition is fixed in each fit. Gas prefills assume 22.414 Nm³ per kmol and require a complete supported composition. Unsupported species require a separately verified elemental basis.
+
+Furnace scope uses NCV from both PSA streams and paid fuel. Enter independent radiant duty, net convection recovery, stack and other loss estimates in Gcal/h. Avoid double-counting air preheat. Do not derive the measured output by subtracting assumed losses from the same fuel duty. The economic efficiency stays fixed at 88%.
+
+Enter each standard uncertainty in the same units as its measurement. An absent stream needs zero flow and zero uncertainty. The solver projects onto independent mass and heat constraints in units of measurement uncertainty. It reports measured gaps, fitted rates, normalized corrections and a 95% chi-square consistency test under independent normal errors. Negative flows, inconsistent constraints or corrections above three standard deviations require review. The fit is diagnostic and cannot prove calibration or cash savings. Admin may attach the original readings, source and result as immutable shift evidence. No fitted value replaces the source.
 
 ## Reproducible checks
 

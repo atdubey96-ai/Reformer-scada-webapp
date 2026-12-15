@@ -35,9 +35,24 @@ async function main(){
       const read=()=>page.evaluate(()=>document.querySelector("#v3AdvRoot")?.textContent || document.querySelector("#auraPrescriptionSummary").textContent);
       assert.match(await read(),/Information only/);
       if(width>900){
-        for(const [name,want] of [["health",/243/],["ledger",/Unproven/],["evidence",/Record evidence/],["why",/60 peep holes/],["simple",/Measured peak/],["actions",/Burner pattern/]]){
+        for(const [name,want] of [["health",/243/],["balance",/Process mass and furnace heat/],["ledger",/Unproven/],["evidence",/Record evidence/],["why",/60 peep holes/],["simple",/Measured peak/],["actions",/Burner pattern/]]){
           await page.locator('[data-v3a-tab="'+name+'"]').dispatchEvent("click");
           assert.match(await read(),want);
+          if(name==="balance"){
+            const text=await page.evaluate(()=>{
+              const form=document.querySelector("#hgu-balance"), el=form.elements;
+              form.requestSubmit();
+              if(!form.textContent.includes("Review required")) throw Error("Missing measurements accepted");
+              const values={feed:100,steam:50,product:10,water:50,psa1:90,psa2:10,ng:0,nap:0,radiant:0.3,recovered:0.1,stack:0.08,loss:0.02};
+              for(const k in values){el[k+"_rate"].value=values[k];el[k+"_sd"].value=values[k]*0.01;}
+              for(const [key,c] of [["feed",80],["product",0],["psa1",800/9]]){
+                el[key+"_C"].value=c;el[key+"_H"].value=100-c;el[key+"_N"].value=0;el[key+"_O"].value=0;
+              }
+              el.psa1_ncv.value=el.psa2_ncv.value=5000;el.psa2_dir.value=0;
+              form.requestSubmit();return form.querySelector("section").textContent;
+            });
+            assert.match(text,/Within declared uncertainty/);
+          }
         }
       }
       await page.evaluate(()=>window.auraPickSurvey("2026-09-05T06:00"));

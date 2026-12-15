@@ -2438,20 +2438,20 @@
 
 /* ---------- Advanced Process Control Advisor (was AURA Reformer): one integrated model. Goals in strict order: TST <= 970 (hard) > tube life > pre-reformer bed > CH4 slip > fuel > efficiency > uniform heating ---------- */
 (function(){
-  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v177";
+  var PK = "auraPricesV1", MODEL_VER = "scada-burner-v178";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); return p; }
   function liveIssueStart(){ var p = loadP(); var d = String(p.goLiveDate || "2026-09-05").slice(0, 10); return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "2026-09-05") + "T00:00"; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
-  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var sf = document.getElementById("auraSwingFuel"); if(sf) sf.value = p.swingFuel || "naphtha"; var pu = document.getElementById("auraPsa2Unit"); if(pu) pu.value = p.psa2Unit || "nm3"; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
+  function fill(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el && isFinite(pos(p[k]))) el.value = p[k]; }); var om = document.getElementById("auraO2Mode"); if(om) om.value = p.o2Mode || "auto"; var sf = document.getElementById("auraSwingFuel"); if(sf) sf.value = p.swingFuel || "naphtha"; var pu = document.getElementById("auraPsa2Unit"); if(pu) pu.value = p.psa2Unit || ""; var gl = document.getElementById("auraGoLiveDate"); if(gl) gl.value = String(p.goLiveDate || "2026-09-05").slice(0, 10); state(); }
   function state(){ var p = loadP(), miss = [];
     if(!isFinite(pos(p.retube))) miss.push("retube cost"); if(!isFinite(pos(p.tipNg)) || !isFinite(pos(p.tipNap))) miss.push("tip pressure limits");
     var el = document.getElementById("auraPriceState"); if(el) el.textContent = miss.length ? "· enter " + miss.join(", ") : ""; }
   window.auraSavePrices = function(){ var p = loadP(); Object.keys(FIELDS).forEach(function(k){ var el = document.getElementById(FIELDS[k]); if(el){ if(isFinite(pos(el.value))) p[k] = Number(el.value); else if(el.value === "") delete p[k]; } });
     var om = document.getElementById("auraO2Mode"); if(om) p.o2Mode = om.value || "auto";
     var sf = document.getElementById("auraSwingFuel"); if(sf) p.swingFuel = sf.value || "naphtha";
-    var pu = document.getElementById("auraPsa2Unit"); if(pu) p.psa2Unit = pu.value || "nm3";
+    var pu = document.getElementById("auraPsa2Unit"); if(pu) p.psa2Unit = pu.value || "";
     var gl = document.getElementById("auraGoLiveDate"); if(gl && /^\d{4}-\d{2}-\d{2}$/.test(gl.value)) p.goLiveDate = gl.value;
     try{ localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} state(); window.triggerAuraOptimizer(); };
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", fill); else fill();
@@ -2674,7 +2674,7 @@
       if(!fo || fo.surveyDt!==dt) throw new Error("Incomplete calculation for "+dt);
       var r=H.evaluate(fo);
       if(r.reasons.indexOf("Action reconstruction failed")>=0 && fo.survey.map) throw new Error("Invalid action export");
-      r.calculatedAt=Date.now();r.prospective=r.calculatedAt>=at && r.calculatedAt-at<=1200000 && !window.__auraLedgerExplicit;
+      r.calculatedAt=Date.now();r.prospective=false;
       return r;
     });
   }
@@ -2714,12 +2714,12 @@
   };
   function admin(){return !!(window.hguAdminUnlocked && window.hguAdminUnlocked());}
   function sync(explicit){
-    if(building || !window.__sharedKvReady || (explicit && !admin())) return;
+    if(!explicit || building || !window.__sharedKvReady || !admin()) return;
     var ledger=db(), dates=surveyList().reverse().map(function(e){return e.dt;});
     if(!ledger || !ledger.rows || !dates.length) return;
-    if(Number(String(ledger.model || "").split("-v")[1])>177){status("Newer version in use · refresh");return;}
+    if(Number(String(ledger.model || "").split("-v")[1])>178){status("Newer version in use · refresh");return;}
     if(dates.some(function(dt,j){return j>0 && H.time(dt)===H.time(dates[j-1]);})){status("Duplicate shift times · review");return;}
-    var work=dates.filter(function(dt){return explicit || !ledger.rows[dt];});
+    var work=dates;
     if(!work.length) return;
     var pending={}, i=0, button=document.getElementById("btnRebuildAuraLedgerV2");
     building=true;window.__auraLedgerMode=true;window.__auraLedgerExplicit=explicit;window.__auraLedgerRebuilding=true;
@@ -2728,8 +2728,7 @@
     function next(){
       if(explicit && !admin()) throw new Error("Unlock Admin Settings first");
       if(i===work.length){
-        if(explicit) return H.store.revision(pending,typeof getLoggedInEmpId==="function"?getLoggedInEmpId():"");
-        return H.store.append(pending);
+        return H.store.revision(pending,typeof getLoggedInEmpId==="function"?getLoggedInEmpId():"");
       }
       var dt=work[i++];
       progress((explicit?"Revising ":"Appending ")+i+"/"+work.length);
@@ -2752,10 +2751,11 @@
     if(!admin()){status("Unlock Console → Admin Settings (PIN)");return;}
     return sync(true);
   };
-  window.auraAutoSyncLedger=function(){return sync(false);};
+  // The server owns automatic append. Browser operations only refresh or save separate admin revisions.
+  window.auraAutoSyncLedger=function(){if(window.sharedKvPull) return window.sharedKvPull();};
   function auto(){
     if(document.hidden || building || !document.getElementById("auraReformerWidget") || !window.__sharedKvReady) return;
-    window.triggerAuraOptimizer();window.auraAutoSyncLedger();
+    window.triggerAuraOptimizer();
   }
   setTimeout(auto,7000);setInterval(auto,900000);
 })();

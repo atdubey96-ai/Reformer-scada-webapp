@@ -965,10 +965,14 @@
     var psa1NCV = calcMixNCV(reformerDashState.composition.psa1);
     var psa2NCV = calcMixNCV(reformerDashState.composition.psa2);
     var ngNCV = calcMixNCV(reformerDashState.composition.ng);
-    var psa2Unit = "nm3";
+    // All three FIC-3009 history sources label the mass flow KG/HR.
+    // The unit still needs an explicit site confirmation for eligible evidence.
+    var psa2Unit = "kg", unitConfirmed=false;
     try{
       var _ap = JSON.parse(localStorage.getItem("auraPricesV1") || "null");
-      if(_ap && String(_ap.psa2Unit || "").toLowerCase() === "kg") psa2Unit = "kg";
+      if(_ap && (_ap.psa2Unit==="kg" || _ap.psa2Unit==="nm3")){
+        psa2Unit=_ap.psa2Unit; unitConfirmed=true;
+      }
     }catch(e){}
 
     /* Component-wise exact 7-species stoichiometry & molecular weight from live Fuel Comp lab basis */
@@ -1051,7 +1055,7 @@
     var gasOK=["psa1","psa2","ng"].every(function(key){
       var g=reformerDashState.composition[key] || {};
       var sum=Object.keys(COMP_MW).reduce(function(a,k){return a+nz(g[k]);},0);
-      return Math.abs(sum-100)<=1;
+      return Math.abs(sum-100)<=0.05 && Object.keys(COMP_MW).every(function(k){return isFiniteNumber(g[k]) && g[k]>=0 && g[k]<=100;});
     });
     if(airFlowLive && stoichAirNm3 > 5000){
       var o2In = pv.combAirFlow * 0.2095;
@@ -1064,7 +1068,7 @@
         var o2d=H.oxygen(pv.combAirFlow,basis);
         if(isFinite(o2d)){
           o2Soft = Math.round(o2d * 100) / 100;
-          o2SoftValid = !o2SoftSkewed && gasOK && ngIsLive && o2d>=0 && o2d<=9 && [pv.psa1Flow,pv.psa2Flow,pv.naphthaFuel].every(isFiniteNumber);
+          o2SoftValid = unitConfirmed && !o2SoftSkewed && gasOK && ngIsLive && o2d>=0 && o2d<=9 && [pv.psa1Flow,pv.psa2Flow,pv.naphthaFuel].every(isFiniteNumber);
         }
       }
       if(fgWet > 1000){
@@ -1150,7 +1154,7 @@
       o2SoftValid: o2SoftValid,
       o2SoftSkewed: o2SoftSkewed,
       aphStatus: aphStatus,
-      psa2Unit: psa2Unit,
+      psa2Unit: psa2Unit, psa2UnitConfirmed:unitConfirmed,
       psa2Nm3: psa2Nm3,
       ngDensity: gpNg.density,
       naphthaNCV: REFORMER_DASH_NAPHTHA_NCV,
@@ -1200,7 +1204,7 @@
       {
         name:"PSA-2 Off Gas",
         flow: pv.psa2Flow,
-        flowUnit: metrics.psa2Unit === "kg" ? "kg/h" : "Nm3/h",
+        flowUnit: (metrics.psa2Unit === "kg" ? "kg/h" : "Nm3/h")+(metrics.psa2UnitConfirmed?"":" (verify)"),
         flowNote: (metrics.psa2Unit === "kg" && isFiniteNumber(metrics.psa2Nm3)) ? ("= " + formatValue(metrics.psa2Nm3, 0) + " Nm3/h") : "",
         ncv: metrics.psa2NCV,
         ncvUnit:"kcal/Nm3",

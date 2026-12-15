@@ -15,13 +15,19 @@
       w.insertBefore(root,$(".au-head",w).nextSibling);
     }
     var d=view.data();
-    var tabs=[["actions","Shift overview"],["why","Predictions"],["health","Model health"],["ledger","Savings ledger"],["evidence","Evidence"],["simple","Simple view"]];
+    var tabs=[["actions","Shift overview"],["why","Predictions"],["health","Model health"],["balance","Balance"],["ledger","Savings ledger"],["evidence","Evidence"],["simple","Simple view"]];
     var nav=tabs.map(function(t){
       return '<button type="button" role="tab" aria-selected="'+(state.tab===t[0])+'" class="'+(state.tab===t[0]?"on":"")+'" data-v3a-tab="'+t[0]+'"><b>'+t[1]+'</b></button>';
     }).join("");
+    var openForm=root.querySelector("#hgu-balance");
+    var keep=openForm && state.tab==="balance" && openForm.getAttribute("data-shift")===d.dt &&
+      !openForm.hasAttribute("data-saved") && !!openForm.elements.archive===!!(window.hguAdminUnlocked && window.hguAdminUnlocked());
+    if(keep && openForm.contains(document.activeElement)) return;
     root.innerHTML='<div class="v3a-tabs" role="tablist">'+nav+'</div>'+view.body(state.tab,d);
+    var fresh=root.querySelector("#hgu-balance");
+    if(keep && fresh) fresh.parentNode.replaceChild(openForm,fresh);
     syncHeaderPicker(d);
-    if(state.tab==="ledger" || state.tab==="evidence") view.load();
+    if(state.tab==="ledger" || state.tab==="evidence" || state.tab==="balance") view.load();
   }
   function shiftKeyOf(entry){
     if(!entry) return "";
