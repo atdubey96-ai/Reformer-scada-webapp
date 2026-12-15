@@ -5,11 +5,16 @@ const {fixture}=require("./replay-advisor.cjs");
 async function main(){
   const dir=process.argv[2],html=fs.readFileSync(process.argv[3] || "webapp/index.html","utf8");
   const fixtureData=fixture(dir),ledger=JSON.parse(fs.readFileSync(path.join(dir,"kv"))).find(x=>x.key==="kv:auraLedgerV2");
+  const imported=[];
+  for(let i=0;fs.existsSync(path.join(dir,"d"+i));i++){
+    const rows=JSON.parse(fs.readFileSync(path.join(dir,"d"+i)));
+    for(const row of rows) if(["real_import","PHD_BACKFILL"].includes(row.source)) imported.push(row);
+  }
   const browser=await chromium.launch({executablePath:process.env.CHROME || undefined,headless:true});
   try{
     for(const width of [390,1360]){
       const page=await browser.newPage({viewport:{width,height:870},serviceWorkers:"block"});
-      const errors=[],writes=[];
+      const errors=[],writes=[];let pages=0;
       page.on("console",m=>{if(m.text().includes("[Advisor]") || m.text().includes("[FurnaceOpt]")) console.log(m.text().slice(0,160));});
       page.on("pageerror",e=>errors.push(e.message) && console.log(e.message.slice(0,100)));
       await page.route("**/*",async route=>{
@@ -19,6 +24,11 @@ async function main(){
         if(req.method()!=="GET" && !target.endsWith("/rpc/tube_life_hourly")) writes.push([target,req.method()]);
         if(target==="/webapp/") return route.fulfill({contentType:"text/html",body:html});
         if(target.startsWith("/webapp/") && fs.existsSync("."+target))return route.fulfill({path:"."+target});
+        if(target.endsWith("/plant_data_history") && url.searchParams.has("source")){
+          const [a,b]=url.searchParams.getAll("recorded_at").map(x=>Date.parse(x.slice(x.indexOf(".")+1)));
+          pages++;
+          return route.fulfill({json:imported.filter(x=>Date.parse(x.recorded_at)>=a && Date.parse(x.recorded_at)<b)});
+        }
         if(target.endsWith("/app_settings") && url.searchParams.has("or"))return route.fulfill({json:[ledger]});
         if(target.endsWith("/rpc/tube_life_hourly")) return route.fulfill({json:fixtureData.rpc});
         return route.fulfill({json:[]});
@@ -27,8 +37,12 @@ async function main(){
       console.log("Loaded",width,await page.evaluate(()=>[!!window.HGU,!!window.HGU?.evaluate,!!window.__sharedKvReady,!!window.v3AdvisorRender]));
       await page.waitForFunction(()=>window.HGU && window.HGU.evaluate && window.__sharedKvReady && window.v3AdvisorRender);
       await page.evaluate(list=>{
+        for(const x of list){
+          x.entry.burnerSnapshot=x.hmData;x.entry.openingSnapshot=x.openingData;
+          x.entry.peepHoles={"ab-bot":x.zones.abBot.values,"cd-bot":x.zones.cdBot.values,
+            "ab-top":x.zones.abTop.values,"cd-top":x.zones.cdTop.values};
+        }
         window.cuboidGetSortedTempEntries=()=>list.map(x=>x.entry);
-        window.cuboidAiBuildProfileFromEntry=e=>list.find(x=>x.dt===e.dt);
         window.triggerAuraOptimizer();
         window.v3AdvisorRender();
       },fixtureData.profiles);
@@ -55,6 +69,41 @@ async function main(){
           }
         }
       }
+      assert.equal(pages,0);
+      const before=await page.evaluate(()=>localStorage.getItem("auraLedgerV2"));
+      if(width>900) await page.locator('[data-v3a-tab="history"]').dispatchEvent("click");
+      if(width>900) assert.equal(await page.locator("#auraReformerWidget .au-head .au-hr").evaluate(el=>getComputedStyle(el).display),"none");
+      const panel=page.locator("[data-import-panel]").first();
+      await panel.locator("[data-import-load]").dispatchEvent("click",{timeout:5000});
+      await page.waitForFunction(()=>document.querySelector("[data-import-select]") ||
+        document.querySelector("[data-import-panel]").textContent.includes("Please retry."),null,{timeout:10000});
+      assert.equal(pages,7);
+      const summary=await panel.textContent();
+      for(const pattern of [/250 shifts/,/262 with TST/,/278 maps/,/243 pairs/,/232 pairs/,/2 missed/,/2 without interval/,/1 unpaired/]) assert.match(summary.slice(0,1000),pattern);
+      const set=async(attr,value)=>panel.locator("[data-import-"+attr+"]").evaluate((el,v)=>{
+        el.value=v;el.dispatchEvent(new Event("change",{bubbles:true}));
+      },String(value));
+      await set("filter","hot");
+      assert.equal(await panel.locator("[data-import-at]").count(),13);
+      await panel.locator('[data-import-at="'+Date.parse("2026-12-02T22:00+05:30")+'"]').dispatchEvent("click");
+      const detail=panel.locator("[data-import-detail]");
+      const hot=await detail.textContent();
+      for(const re of [/Missed/,/2026-12-03 03:12:00/,/2026-12-02 23:38:15/,/360 positions/])assert.match(hot.slice(0,3500),re);
+      const reading=imported.find(r=>r.tag_id==="GJA.2041fi6301.pv" && Date.parse(r.recorded_at)===Date.parse("2026-12-03T03:12:00+05:30"));
+      assert.ok(hot.includes((reading.value-500).toLocaleString("en-IN",{maximumFractionDigits:2})+" kg/h"));
+      await page.evaluate(()=>window.v3AdvisorRender());
+      assert.equal(await detail.textContent(),hot);
+      await set("select",Date.parse("2026-10-31T06:00+05:30"));
+      assert.match((await detail.textContent()).slice(0,500),/No survey/);
+      await set("select",Date.parse("2026-12-08T14:00+05:30"));
+      assert.match((await detail.textContent()).slice(0,500),/Missing feed or steam/);
+      const pending=page.waitForEvent("download",{timeout:6000});
+      await panel.locator("[data-import-export]").dispatchEvent("click");
+      const saved=await pending, csv=fs.readFileSync(await saved.path(),"utf8").trim().split(/\r?\n/);
+      assert.equal(csv.length,285);assert.ok(csv.every(row=>row.split(",").length===68));
+      assert.equal(csv.filter(row=>row.includes(",Missed,")).length,2);
+      assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
+      if(width>900) await page.locator('[data-v3a-tab="actions"]').dispatchEvent("click");
       await page.evaluate(()=>window.auraPickSurvey("2026-09-05T06:00"));
       assert.match(await read(),/2026-09-05 06:00/);
       await page.locator("#btnRunAuraOptimization").dispatchEvent("click");

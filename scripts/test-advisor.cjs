@@ -158,3 +158,78 @@ test("WLS closes independent process element and furnace heat constraints withou
   assert.equal(H.balance.gas({...ch4,CH4:93.9}),null);
   assert(Math.abs(H.balance.gas(ch4).density-16.043/22.414)<1e-7);
 });
+
+require("../webapp/js/advisor-history.js");
+function imported(id,at,value,source="real_import",unit="KG/HR"){
+  return {tag_id:"GJA.2041"+id+".pv",recorded_at:new Date(at).toISOString(),unit,source,value};
+}
+test("historical IST shifts are half-open, including the overnight date rollover",()=>{
+  const {slot,first,end}=H.history, night=H.time("2026-09-05T22:00");
+  assert.equal(end-first,284*H.step);
+  for(const at of [first,first+H.step,night,night+H.step,end]){
+    assert.equal(slot(at-1),at-H.step);assert.equal(slot(at),at);assert.equal(slot(at+H.step-1),at);
+  }
+  assert.equal(slot(H.time("2026-09-06T03:12")),night);
+  assert.equal(slot(H.time("2026-09-05T21:42Z")),night);
+  assert.equal(slot(H.time("2026-09-06T05:59:59.999+05:30")),night);
+});
+test("import joins approximate observations without relaxing live skew or mutating input",()=>{
+  const start=H.history.first, t=start+2*H.step, x=H.profile(data().profiles[0]);
+  x.at=t+30000;x.dt=dt(x.at);
+  const feed=imported("fic2405",t+18720000,18000),
+    steam=imported("fic2402",t+5895000,60000,"PHD_BACKFILL");
+  const raw=[feed,steam,feed,imported("fic2405",t+100,14000,"PC1"),
+    imported("fi6301",t,4200),imported("fi2301",t+H.step,120000,"PHD_BACKFILL","NM3/HR"),
+    imported("ti2503b",t,0,"real_import","DEGC"),imported("ai2401",t,9,"real_import","V/V %")];
+  const frozen=JSON.stringify([x,raw]), r=H.history.build([x],raw);
+  const s=r.rows[2];
+  assert.equal(JSON.stringify([x,raw]),frozen);
+  assert.equal(s.at,t);assert.equal(s.x.at,x.at);assert.equal(s.burners,true);
+  assert.equal(s.main,4);assert.equal(s.extra,1);assert.equal(s.joined,false);
+  assert.equal(s.nap,3700);assert.equal(s.load,100*18000/26636);
+  assert.equal(s.sc,(60000/18.015)/(18000*0.848/12.011));
+  assert.equal(s.tags["TI-2503B"].value,null);assert.equal(s.tags["TI-2503B"].raw,0);
+  assert.equal(s.tags["AI-2401"].value,null);assert.equal(s.tags["AI-2401"].raw,9);
+  assert.equal(s.tags["FI-2301"],undefined);assert.equal(r.rows[3].extra,1);
+  assert.equal(H.aligned(t+18720000,[s.tags["FIC-2405"].time,s.tags["FIC-2402"].time]),false);
+  assert.equal(r.rows[1].sc,null);assert.equal(r.rows[3].sc,null);
+});
+test("missing, conflicting, wrong-unit or unapproved inputs cannot supply a ratio",()=>{
+  const t=H.history.first, feed=imported("fic2405",t,18000);
+  for(const extra of [[],[imported("fic2402",t,60000,"real_import")],
+    [imported("fic2402",t,60000,"PHD_BACKFILL","NM3/HR")],
+    [imported("fic2402",t,60000,"PHD_BACKFILL"),imported("fic2405",t,18500)],
+    [imported("fic2402",t-1,60000,"PHD_BACKFILL")]]){
+    assert.equal(H.history.build([],[feed,...extra]).rows[0].sc,null);
+  }
+});
+test("historical forecast scores only consecutive shifts, independent of next observations",()=>{
+  const start=H.history.first;
+  function x(i,temp){
+    const y=H.profile(data().profiles[0]); y.at=start+H.step*i+300000;y.dt=dt(y.at);
+    y.peak=temp;y.t=Array(60).fill(temp);return y;
+  }
+  const xs=[x(0,940),x(1,980),x(3,956),x(4,999),x(4,960),x(5,945)];
+  const r=H.history.build(xs,[]);
+  assert.equal(r.pairs,1);assert.equal(r.rows[1].pred,940);assert.equal(r.rows[1].event,"No interval");
+  assert.equal(r.rows[3].pred,undefined);assert.equal(r.rows[4].duplicate,true);assert.equal(r.rows[5].pred,undefined);
+  assert.equal(H.history.build([x(1,955),x(0,940)],[]).rows[1].pred,940);
+  assert.equal(H.history.build([x(0,940),x(1,955)],[]).rows[1].changed,0);
+});
+test("archive fetch restricts sources and time, and rejects incomplete reads",async()=>{
+  const history=H.history;let start=history.first;
+  const response=a=>({ok:true,json:async()=>a});
+  const results=await history.load(async(url,options)=>{
+    const query=new URL(url,"https://hgu.test").searchParams;
+    assert.equal(options.method,undefined);assert.equal(options.cache,"no-store");
+    assert.equal(query.get("source"),"in.(real_import,PHD_BACKFILL)");
+    const [a,b]=query.getAll("recorded_at");
+    assert.equal(a,"gte."+new Date(start).toISOString());assert.ok(b.startsWith("lt."));
+    const row=imported("fic2405",start,15500);
+    start=Date.parse(b.slice(3));return response([row]);
+  });
+  assert.equal(start,history.end);assert.equal(results.length,7);
+  await assert.rejects(history.load(async()=>({ok:false})),/unavailable/);
+  await assert.rejects(history.load(async()=>response(Array(1000).fill({}))),/page/);
+  await assert.rejects(history.load(async()=>response([imported("fic2405",history.end,15000)])),/page/);
+});

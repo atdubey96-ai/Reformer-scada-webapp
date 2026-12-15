@@ -14,8 +14,11 @@
       root=document.createElement("div");root.id="v3AdvRoot";
       w.insertBefore(root,$(".au-head",w).nextSibling);
     }
+    w.classList.toggle("hgu-reviewing",state.tab==="history");
+    // Keep the independent register, open details and scroll position through background refreshes.
+    if(state.tab==="history" && root.querySelector("[data-import-panel]")) return;
     var d=view.data();
-    var tabs=[["actions","Shift overview"],["why","Predictions"],["health","Model health"],["balance","Balance"],["ledger","Savings ledger"],["evidence","Evidence"],["simple","Simple view"]];
+    var tabs=[["actions","Shift overview"],["why","Predictions"],["health","Model health"],["history","Historical review"],["balance","Balance"],["ledger","Savings ledger"],["evidence","Evidence"],["simple","Simple view"]];
     var nav=tabs.map(function(t){
       return '<button type="button" role="tab" aria-selected="'+(state.tab===t[0])+'" class="'+(state.tab===t[0]?"on":"")+'" data-v3a-tab="'+t[0]+'"><b>'+t[1]+'</b></button>';
     }).join("");

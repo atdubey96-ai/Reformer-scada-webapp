@@ -286,7 +286,150 @@
       if(form.elements.reviewed) form.elements.reviewed.checked=false;
     }
   });
+  // Kept separate from the live view, editable evidence and Admin revision paths.
+  var archive=null, reading=false, loadError=false, picked=null, filter="all";
+  function rawTime(t){return num(t)?new Date(t+19800000).toISOString().slice(0,19).replace("T"," "):"—";}
+  function assessment(s){
+    if(s.duplicate) return "Duplicate surveys";
+    if(!s.x) return "No survey";
+    if(!s.tst.n) return "No TST";
+    if(s.event) return s.event;
+    if(!num(s.pred)) return "No prior TST";
+    return s.tst.watch?"Watch":"Below watch";
+  }
+  function importDetail(s){
+    var t=s.tst, a=s.x, sc=num(s.sc)?(s.sc<2.8?"Below 2.8 · verify basis":"At or above 2.8"):"Missing feed or steam";
+    var warning=t.hot?"TST limit reached":t.watch?"TST watch":t.n?"Recorded values below watch":"No TST";
+    var out='<div class="hgu-status'+(t.hot?' hgu-hot':'')+'"><b>'+ist(s.at)+' – '+ist(s.at+H.step)+' IST · '+warning+'</b>'+
+      '<div>'+assessment(s)+' · '+(a?"Survey stamp "+rawTime(a.at):"Check survey records")+' · '+(s.burners?"360 burner positions":"Burner map unavailable")+
+      (num(s.changed)?" · "+s.changed+" changed since prior shift":"")+'</div></div>';
+    out+=grid(card("Peak TST",f(t.peak)+" °C",t.n+"/60 readings · "+t.hot+" at or above 970 °C")+
+      card("Prior shift prediction",f(s.pred)+" °C","Upper bound "+f(s.upper)+" °C · absolute error "+f(s.error)+" °C")+
+      card("Estimated S/C",f(s.sc,3),sc)+
+      card("FI-6301 corrected",f(s.nap)+" kg/h","Raw less 500 kg/h · load "+f(s.load)+"%"));
+    out+='<p>Approximate naphtha basis. S/C uses steam ÷ 18.015 divided by feed × 0.848 ÷ 12.011. Load uses 26,636 kg/h. Verify feed mode, carbon fraction and meters before interpreting low ratios.</p>';
+    out+='<details><summary>DCS readings · '+s.main+'/14 main · '+s.extra+'/4 air, steam and temperatures</summary>'+
+      table(["Tag","Measurement","Raw","Tag unit","Recorded · IST","Source","Review"],H.history.tags.map(function(tag){
+        var v=s.tags[tag[0]];
+        return [tag[0],tag[1],v && !v.conflict?f(v.raw,4):"—",esc(v && v.unit),v && !v.conflict?rawTime(v.time):"—",
+          v?esc(v.source):"—",!v?"Missing":v.note || "—"];
+      }))+'<p>TI-2412 measures the outlet. The import lacks off-gas tip pressure PI-2501A. Analyzer O₂ is shown as recorded. Live soft-sensor O₂ still requires synchronized measurements.</p></details>';
+    var cols=["Zone"],j;
+    for(j=1;j<=15;j++) cols.push(j);
+    if(t.n) out+='<details><summary>TST readings · °C by peep hole</summary>'+table(cols,["AB bottom","AB top","CD bottom","CD top"].map(function(k,i){
+      return [k].concat(a.t.slice(15*i,15*i+15).map(function(y){return (y>=970?"Limit · ":y>=950?"Watch · ":"")+f(y);}));
+    }))+'</details>';
+    if(s.burners){
+      var walls=[];cols[0]="Wall · row";
+      for(j=0;j<24;j++) walls.push(["ABCD".charAt(Math.floor(j/6))+" · "+(j%6+1)].concat(a.map.slice(j*15,j*15+15).map(esc)));
+      out+='<details><summary>Burner status and opening · 360 positions</summary><p>B both fuels · N supplemental fuel · O off-gas · C closed. The number is the recorded opening. Row 1 is the bottom row.</p>'+table(cols,walls)+'</details>';
+    }
+    return out;
+  }
+  function importTable(){
+    var rows=archive.rows.filter(function(s){
+      if(filter==="hot") return s.tst.hot;
+      if(filter==="gaps") return !s.joined || s.tst.n<60;
+      if(filter==="low") return s.tst.n && num(s.sc) && s.sc<2.8;
+      return true;
+    });
+    return '<p>'+rows.length+' shifts · choose a start time for details</p>'+table(
+      ["Start · IST","TST","Map","Main","Extra","S/C est.","Peak °C","Pred. °C","Upper °C","Error °C","Review"],
+      rows.slice().reverse().map(function(s){
+        return ['<button type="button" data-import-at="'+s.at+'">'+ist(s.at)+'</button>',s.tst.n+"/60",s.burners?"Yes":"—",
+          s.main+"/14",s.extra+"/4",f(s.sc,3),f(s.tst.peak),f(s.pred),f(s.upper),f(s.error),assessment(s)];
+      }));
+  }
+  function importPanel(){
+    var out='<h4>Historical review · 5 Sep – 8 Dec 2026</h4><p>Imported observations share an eight-hour shift starting at 06:00, 14:00 or 22:00 IST. Times are approximate. This read-only review leaves the ledger, live interlocks and validation trial unchanged.</p>'+
+      '<button type="button" data-import-load'+(reading?' disabled':'')+'>'+(reading?"Loading shifts…":archive?"Refresh shifts":"Load imported shifts")+'</button> '+
+      '<span role="status">'+(loadError?"Could not verify the full import. Please retry.":"")+'</span>';
+    if(!archive) return out;
+    var rows=archive.rows, cur=rows[(picked-H.history.first)/H.step];
+    function count(fn){return rows.filter(fn).length;}
+    var paired=rows.filter(function(s){return s.paired;});
+    var both=H.mean(paired.map(function(s){return s.error;}));
+    var baseline=H.mean(paired.map(function(s){return Math.abs(s.base-s.tst.peak);}));
+    out+='<button type="button" data-import-export>Download shift CSV</button>';
+    out+=grid(card("TST, burner map and all 18 tags",count(function(s){return s.joined;})+" shifts",count(function(s){return s.tst.n;})+" with TST · "+count(function(s){return s.burners;})+" maps")+
+      card("Peak error · MAE",f(archive.mae)+" °C",archive.pairs+" pairs · median baseline "+f(archive.baseline)+" °C")+
+      card("Both shifts with all 18 tags",f(both)+" °C MAE",paired.length+" pairs · median baseline "+f(baseline)+" °C")+
+      card("Peaks ≥970 °C",count(function(s){return s.tst.hot;})+" shifts",count(function(s){return s.event==="Missed";})+" missed · "+
+        count(function(s){return s.event==="No interval";})+" without interval · "+count(function(s){return s.tst.hot && !num(s.pred);})+" unpaired"));
+    out+='<p>Of '+count(function(s){return s.tst.n && num(s.sc);})+' TST shifts with a feed and steam reading, '+
+      count(function(s){return s.tst.n && num(s.sc) && s.sc<2.8;})+' have estimated S/C below 2.8. These estimates cannot establish an instantaneous breach.</p>';
+    out+='<p>Counts show availability. Forecasts are reconstructed from earlier shifts only. A miss means the upper bound stayed below 970 °C and the measured peak reached or exceeded it. The target is 10% lower error than the three-shift median.</p>';
+    out+='<div class="hgu-import-selection"><label>Review shift · IST <select data-import-select>'+
+      rows.slice().reverse().map(function(s){return '<option value="'+s.at+'"'+(s.at===picked?' selected':'')+'>'+ist(s.at)+'</option>';}).join("")+
+      '</select></label><div data-import-detail>'+importDetail(cur)+'</div></div>';
+    out+='<h4>Shift register</h4><label>Show <select data-import-filter>'+
+      [["all","All shifts"],["hot","Peak ≥970 °C"],["gaps","Missing or partial inputs"],["low","TST with estimated S/C below 2.8"]].map(function(a){
+        return '<option value="'+a[0]+'"'+(filter===a[0]?' selected':'')+'>'+a[1]+'</option>';
+      }).join("")+'</select></label><div data-import-table>'+importTable()+'</div>';
+    return out;
+  }
+  function importHtml(){return '<div class="hgu-panel" data-import-panel>'+importPanel()+'</div>';}
+  function redrawImports(){
+    var panels=document.querySelectorAll("[data-import-panel]");
+    for(var i=0;i<panels.length;i++) panels[i].innerHTML=importPanel();
+  }
+  function loadImports(){
+    if(reading) return;
+    reading=true;loadError=false;archive=null;redrawImports();
+    H.history.load(function(url,opts){return fetch(url,opts);}).then(function(raw){
+      var d=data(), list=d.surveys.filter(function(e){var t=H.time(e.dt);return t>=H.history.first && t<H.history.end;});
+      if(!raw.length || !list.length) throw Error("No imported measurements");
+      var report=H.history.build(list.map(function(e){
+        var x=H.profile(cuboidAiBuildProfileFromEntry(e));
+        if(!getEntryBurnerSnapshot(e) || !getEntryBurnerOpeningSnapshot(e)) x.map=null;
+        return x;
+      }),raw);
+      var at=H.history.slot(H.time(d.dt));
+      if(picked===null) picked=at>=H.history.first && at<H.history.end?at:H.history.end-H.step;
+      archive=report;
+    }).catch(function(){loadError=true;}).then(function(){reading=false;redrawImports();});
+  }
+  function exportImports(){
+    var lines=[["Shift IST","Survey IST","TST count","Burner map","Positions changed","Peak C","Predicted C","Upper C","Absolute error C","Median 3 C","Assessment",
+      "S/C naphtha estimate","Load naphtha percent","FI-6301 corrected kg/h"]];
+    H.history.tags.forEach(function(t){lines[0].push(t[0]+" raw "+t[2],t[0]+" IST",t[0]+" check");});
+    archive.rows.forEach(function(s){
+      var row=[ist(s.at),s.x?rawTime(s.x.at):"",s.tst.n,s.burners?"Recorded":"Missing",s.changed,s.tst.peak,s.pred,s.upper,s.error,s.base,assessment(s),H.round(s.sc),H.round(s.load),H.round(s.nap)];
+      H.history.tags.forEach(function(t){
+        var v=s.tags[t[0]];
+        row.push(v && !v.conflict && v.unit===t[2]?v.raw:null,v && !v.conflict?rawTime(v.time):"",v?v.note:"Missing");
+      });
+      lines.push(row);
+    });
+    var csv=lines.map(function(row){return row.join(",");}).join("\r\n");
+    var a=document.createElement("a"),url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+    a.href=url;a.download="HGU3-imported-shifts-2026.csv";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  }
+  function selectImport(panel,at){
+    var s=archive.rows[(at-H.history.first)/H.step];
+    if(!s) return;
+    picked=at;
+    var select=panel.querySelector("[data-import-select]");
+    select.value=String(at);panel.querySelector("[data-import-detail]").innerHTML=importDetail(s);
+    select.focus();select.scrollIntoView({block:"center"});
+  }
+  document.addEventListener("click",function(e){
+    var t=e.target,panel=t.closest && t.closest("[data-import-panel]");
+    if(!panel) return;
+    if(t.hasAttribute("data-import-load")) return loadImports();
+    if(!archive) return;
+    if(t.hasAttribute("data-import-export")) exportImports();
+    if(t.hasAttribute("data-import-at")) selectImport(panel,+t.getAttribute("data-import-at"));
+  });
+  document.addEventListener("change",function(e){
+    var t=e.target,panel=t.closest && t.closest("[data-import-panel]");
+    if(!panel || !archive) return;
+    if(t.hasAttribute("data-import-select")) selectImport(panel,+t.value);
+    if(t.hasAttribute("data-import-filter")){filter=t.value;panel.querySelector("[data-import-table]").innerHTML=importTable();}
+  });
   function body(tab,d){
+    if(tab==="history") return importHtml();
     if(!d.curEntry) return '<div class="hgu-panel">Waiting for saved surveys…</div>';
     return '<div class="hgu-panel">'+banner(d)+(tab==="balance"?balance(d):tab==="health"?health(d):tab==="ledger"?ledger(d):tab==="why"?details(d):
       tab==="evidence"?review(d):overview(d,tab==="simple"))+"</div>";
@@ -294,7 +437,13 @@
   function classic(){
     var d=data(), host=document.getElementById("auraPrescriptionSummary");
     if(host) host.innerHTML=body("actions",d)+(d.curEntry?details(d):"");
-    var led=document.getElementById("auraLedger"); if(led && d.curEntry) led.innerHTML='<details class="hgu-panel"><summary>Shift ledger</summary>'+ledger(d)+'</details>';
+    var led=document.getElementById("auraLedger");
+    if(led && d.curEntry){
+      var open=led.querySelector("[data-import-classic]");
+      led.innerHTML='<details class="hgu-panel"><summary>Shift ledger</summary>'+ledger(d)+'</details>';
+      if(open) led.appendChild(open);
+      else led.insertAdjacentHTML("beforeend",'<details class="hgu-panel" data-import-classic><summary>Historical review</summary>'+importHtml()+'</details>');
+    }
   }
   function refresh(){
     if(busy) return;
