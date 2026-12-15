@@ -745,7 +745,7 @@
     ["GJA.2041fic2405.pv","FIC-2405","Feed · HGU load","kg/h","÷ 26,636 naphtha / ÷ 24,485 NG"],
     ["GJA.2041ti2503b.pv","TI-2503B","COT AB","°C",""],["GJA.2041ti2503c.pv","TI-2503C","COT CD","°C",""],
     ["GJA.2041ti2408.pv","TI-2408","Flue gas exit","°C","Limit 1110"],["GJA.2041ai2401.pv","AI-2401","Excess O₂ analyser","%","Lab O₂ used for heat duty"],
-    ["GJA.2041ai2901.pv","AI-2901","CH₄ slip","%",""],["GJA.2041fic2904.pv","FIC-2904","PSA-1 off gas","Nm³/h",""],["GJA.2041fic3009.pv","FIC-3009","PSA-2 off gas","kg/h",""],
+    ["GJA.2041ai2901.pv","AI-2901","CH₄ slip","%",""],["GJA.2041fic2904.pv","FIC-2904","PSA-1 off gas","Nm³/h",""],["GJA.2041fic3009.pv","FIC-3009","PSA-2 off gas","Nm³/h","Uniformance kg/h label corrected · value unchanged"],
     ["GJA.2041fi6301.pv","FI-6301","Naphtha fuel","kg/h","Actual = value − 500"],["GJA.2041fic6311.pv","FIC-6311","NG fuel","Nm³/h",""],
     ["GJA.2041pi2501a.pv","PI-2501A","Off-gas tip pressure","kg/cm²g","≤ 1.0 (no flaring)"],
     ["GJA.2041pi2507a.pv","PI-2507A","Naphtha tip pressure","kg/cm²g","New in interface · limit not set"],
@@ -779,7 +779,7 @@
       html = '<div class="v3-grid2">' + card("Current limits", "Each limit, what it drives, and where it is set. Hard limits drive alarms and the advisor.", limitsRows(), true) +
         card("Prices, limits & tip pressures", "Fuel prices, O₂ target, bed minimum, retube cost and burner tip pressure limits used by the advisor.", '<div id="v3sPrices"></div>', true) + '</div>';
     } else if(p === "basis"){
-      html = '<p class="v3-mu s v3-note">Edit the lab gas analysis, NCVs and the HGU load divisors below, then press Save fuel basis. The values apply to every page and every device.</p>';
+      html = '<p class="v3-mu s v3-note">Edit the lab gas analysis, NCVs and the HGU load divisors below, then press Save fuel basis. After central sync, new calculations use the saved basis on every device. Frozen shifts retain their original inputs. Each gas must total 100 ± 0.05% by volume.</p>';
     } else if(p === "tube"){
       html = card("Tube design basis (creep)", "Paralloy H39 WM design inputs, TST limit, pressures and in-service date. Saved to the cloud and shared by all devices.", '<div id="v3sTube"></div>', true);
     } else if(p === "dcs"){

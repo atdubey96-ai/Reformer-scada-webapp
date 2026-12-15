@@ -3,7 +3,7 @@
   "use strict";
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
-  var MODEL = "scada-burner-v180";
+  var MODEL = "scada-burner-v181";
   function number(v){ return typeof v === "number" && isFinite(v); }
   function read(v){ return number(v) || (typeof v === "string" && v.trim() && isFinite(+v)) ? +v : null; }
   function time(s){
@@ -116,9 +116,16 @@
   function anomaly(at){
     return at>=time("2026-10-04T00:00") && at<time("2026-10-09T00:00");
   }
+  // FIC-3009 is volumetric at the plant. Uniformance labels this one tag KG/HR.
+  // Correct the metadata only. Never change the source row or rescale its value.
+  function fic3009Unit(tag,unit){
+    var u=String(unit || "").toUpperCase().replace("³","3").replace(/\s/g,"");
+    if(tag!=="GJA.2041fic3009.pv" || !/^(KG|NM3)\/HR?$/.test(u)) return null;
+    return "NM3/HR";
+  }
   /* Only tag measurements in the preceding window can enter an as-of calculation.
      Hourly aggregates are handled separately as context. They cannot certify alignment. */
-  function settled(rows,tags,ranges,at,unit){
+  function settled(rows,tags,ranges,at){
     var by={}, values={}, issues=[], sources={}, stamps=[], groups={}, bad=false;
     Object.keys(tags).forEach(function(k){ by[Array.isArray(tags[k])?tags[k][0]:tags[k]]=k; });
     rows.forEach(function(r){
@@ -143,13 +150,20 @@
       }
       if(a.length>=3 && peak(vals)===Math.min.apply(null,vals) && (k==="o2" || k==="ch4")) issues.push("Flat "+k);
       if(k==="feed" && peak(vals)-Math.min.apply(null,vals)>4000) issues.push("Feed discontinuity");
-      if(k==="offgas" && !unit) issues.push("Confirm FIC-3009 unit");
-      var bases={feed:"KG",procSteam:"KG",fuelNap:"KG",fuelNg:"NM3",psa1:"NM3",offgas:unit==="nm3"?"NM3":"KG",combAirFlow:"NM3"};
+      var effective=last.unit;
+      if(k==="offgas"){
+        if(a.some(function(x){return !fic3009Unit(tags.offgas,x.unit);})){
+          issues.push("FIC-3009 unit mismatch");return;
+        }
+        effective=fic3009Unit(tags.offgas,last.unit);
+      }
+      var bases={feed:"KG",procSteam:"KG",fuelNap:"KG",fuelNg:"NM3",psa1:"NM3",combAirFlow:"NM3"};
       if(bases[k] && a.some(function(x){
         var u=String(x.unit || "").toUpperCase().replace("³","3").replace(/\s/g,"");
         return u!==bases[k]+"/HR" && u!==bases[k]+"/H";
-      })) issues.push(k==="offgas"?"FIC-3009 unit mismatch":"Unit "+k);
-      values[k]={cur:median(vals),at:last.t,first:a[0].t,n:a.length,unit:last.unit,source:last.source,mode:"settled"};
+      })) issues.push("Unit "+k);
+      values[k]={cur:median(vals),at:last.t,first:a[0].t,n:a.length,unit:effective,source:last.source,mode:"settled"};
+      if(k==="offgas") values[k].sourceUnit=last.unit;
     });
     if(!aligned(at,stamps)) issues.push("Stale or skewed DCS");
     if(Object.keys(sources).length!==1 || sources.unknown) issues.push("Writer unverified");
@@ -197,5 +211,5 @@
   root.HGU={start:time("2026-09-05T06:00"),trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
-    airTarget:airTarget,anomaly:anomaly,settled:settled,match:match,check:check};
+    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check};
 })(typeof window!=="undefined" ? window : module.exports);

@@ -471,7 +471,7 @@
     var url="/api/sb/rest/v1/plant_data_history?select=tag_id,value,recorded_at,unit,source&recorded_at=gte."+start+
       "&recorded_at=lte."+end+"&order=recorded_at.desc&limit=1000";
     return fetch(url,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("DCS");return r.json();}).then(function(rows){
-      var sample=H.settled(rows,TAGS,RANGE,at,auraP().psa2Unit || "");
+      var sample=H.settled(rows,TAGS,RANGE,at);
       if(rows.length>=1000) sample.issues.push("Truncated window");
       return sample;
     }).catch(function(){return {values:{},issues:["DCS window unavailable"]};});

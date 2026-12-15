@@ -9,7 +9,7 @@
     ["FI-6301","Naphtha fuel · raw","KG/HR",500],
     ["FIC-6311","NG fuel","NM3/HR",0],
     ["FIC-2904","PSA 1","NM3/HR",5000,60000],
-    ["FIC-3009","PSA 2 · verify basis","KG/HR",0,6000],
+    ["FIC-3009","PSA 2 off-gas","NM3/HR",0,6000],
     ["TI-2503B","AB COT","DEGC",750,950],
     ["TI-2503C","CD COT","DEGC",750,950],
     ["TI-2408","Flue gas","DEGC",800,1200],
@@ -30,17 +30,19 @@
   function slot(t){return first+Math.floor((t-first)/step)*step;}
   function insert(s,r,t,time){
     var k=t[0], v=H.read(r.value), old=s.tags[k], note="";
+    var unit=k==="FIC-3009"?H.fic3009Unit(r.tag_id,r.unit):r.unit;
     if(old){
-      if(old.time!==time || old.raw!==v || old.unit!==r.unit){
+      if(old.time!==time || old.raw!==v || old.sourceUnit!==r.unit){
         old.note="Conflicting readings"; old.value=null; old.conflict=true;
       }
       return;
     }
     if(v===null) note="Invalid reading";
-    else if(r.unit!==t[2]) note="Check unit";
+    else if(unit!==t[2]) note="Check unit";
     else if((num(t[3]) && v<t[3]) || (num(t[4]) && v>t[4])) note=k==="AI-2401"?"Outside analyzer model range":"Outside model range";
     else if(k==="AI-2901" && H.anomaly(s.at)) note="Instrument under review";
-    s.tags[k]={time:time,unit:r.unit,raw:v,value:note?null:v,note:note,source:r.source};
+    s.tags[k]={time:time,unit:unit,sourceUnit:r.unit,raw:v,value:note?null:v,note:note ||
+      (k==="FIC-3009" && /^kg/i.test(r.unit)?"KG/HR label corrected to Nm³/h":""),source:r.source};
   }
   function value(s,k){return s.tags[k]?s.tags[k].value:null;}
   function summarize(s,prev){

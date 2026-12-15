@@ -121,8 +121,8 @@
       ]);
       out+='<details><summary>DCS source times · IST</summary>'+table(["Tag","Value","Unit","Measured / bin start","Source","Samples"],
         Object.keys(k).filter(function(key){return k[key];}).map(function(key){
-          var v=k[key];return [esc(key),f(v.cur),esc(v.unit || "—"),ist(v.at),esc(v.source || v.mode),f(v.n)];
-        }))+'<p>Completed hours provide context only. Pressure assumption 22 kg/cm²g. Confirm FIC-3009 units and gas analyses before use.</p></details>';
+          var v=k[key];return [esc(key),f(v.cur),esc(v.unit || "—")+(v.sourceUnit && v.sourceUnit!==v.unit?" · source "+esc(v.sourceUnit):""),ist(v.at),esc(v.source || v.mode),f(v.n)];
+        }))+'<p>Completed hours provide context only. Pressure assumption 22 kg/cm²g. FIC-3009 uses Nm³/h. Confirm the gas analyses before use.</p></details>';
       out+='<p>Fingerprint '+esc(r.fingerprint)+' · Calculated '+ist(r.calculatedAt)+' IST · '+f(ft.trainCount)+' pooled response observations</p>';
     }
     return out;
@@ -150,7 +150,7 @@
       card("Final outcome due · IST",ist(cohort.end),cohort.complete?"Window elapsed":num(cohort.timely)?cohort.timely+" on time · "+cohort.due+" windows closed":"Waiting for server"));
     status+='<details><summary>Instrument sync times</summary>'+table(["DCS tag","Unit","Last sync · IST","Age at check"],Object.keys(watch).sort().map(function(k){
       var v=watch[k],age=num(v.at)?(monitor.checked-v.at)/60000:null;
-      return [esc(k.toUpperCase()),esc(v.unit),ist(v.at),num(age)?f(age,0)+" min"+(age>20?" · stale":""):"Missing"];
+      return [esc(k.toUpperCase()),k==="fic3009" && H.fic3009Unit("GJA.2041fic3009.pv",v.unit)?"Nm³/h · source "+esc(v.sourceUnit || v.unit):esc(v.unit),ist(v.at),num(age)?f(age,0)+" min"+(age>20?" · stale":""):"Missing"];
     }))+'<p>Sync times are diagnostic. Forecasts require measured history in the preceding 20 minutes.</p></details>';
     var month=H.score(rows,970,now-30*H.day,true);
     var enough=[s,live,month].every(function(result){
@@ -318,7 +318,7 @@
       var k=s[0],b=H.balance.gas(comp[k]),q=guessed[k],nc=k==="nap"?heat.naphthaNCV:null;
       if(b){
         var raw=v({ng:"fuelNg",psa1:"psa1",psa2:"offgas"}[k]);
-        if(num(raw)) q=k==="psa2" && /^kg/i.test(tags.offgas.unit)?raw:raw*b.density;
+        if(num(raw) && (k!=="psa2" || H.fic3009Unit("GJA.2041fic3009.pv",tags.offgas.unit))) q=raw*b.density;
         if(num(heat[k+"NCV"])) nc=heat[k+"NCV"]/b.density;
       }
       return {id:k,label:s[1],rate:q,ncv:nc,fraction:b?b.fraction:[],duty:i>=8};
@@ -420,7 +420,7 @@
     out+='<details><summary>DCS readings · '+s.main+'/14 main · '+s.extra+'/4 air, steam and temperatures</summary>'+
       table(["Tag","Measurement","Raw","Tag unit","Recorded · IST","Source","Review"],H.history.tags.map(function(tag){
         var v=s.tags[tag[0]];
-        return [tag[0],tag[1],v && !v.conflict?f(v.raw,4):"—",esc(v && v.unit),v && !v.conflict?rawTime(v.time):"—",
+        return [tag[0],tag[1],v && !v.conflict?f(v.raw,4):"—",esc(v && (v.unit || v.sourceUnit)),v && !v.conflict?rawTime(v.time):"—",
           v?esc(v.source):"—",!v?"Missing":v.note || "—"];
       }))+'<p>TI-2412 measures the outlet. The import lacks off-gas tip pressure PI-2501A. Analyzer O₂ is shown as recorded. Live soft-sensor O₂ still requires synchronized measurements.</p></details>';
     var cols=["Zone"],j;

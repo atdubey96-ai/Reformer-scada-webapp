@@ -122,7 +122,7 @@
         s.saved=!!(r.forecast && H.sameSurvey(r,x) && r.input.survey.at===s.at);
         s.referenceForecast=s.saved?r.forecast:f;
         a=s.saved && r.forecast.adaptive;
-        s.frozen=!!(a && a.model===H.model && a.origin===s.at && a.target===s.at+step && num(a.peak));
+        s.frozen=!!(a && (a.model===H.model || a.model==="scada-burner-v180") && a.model===r.model && a.origin===s.at && a.target===s.at+step && num(a.peak));
         s.forecast=s.frozen?a:f.adaptive;
         s.prospective=s.frozen && receipt(r,x);
         if(prev && prev.x){
