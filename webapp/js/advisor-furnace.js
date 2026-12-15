@@ -509,7 +509,7 @@
         try{ window.dispatchEvent(new Event("furnaceopt:done")); }catch(evErr){}
         return;
       }
-      var histReal=(historyProfiles || []).filter(function(p){return H.time(p.dt)<at;}).sort(function(a,b){return H.time(a.dt)-H.time(b.dt);});
+      var histReal=(historyProfiles || []).filter(function(p){return H.time(p.dt)>=H.start && H.time(p.dt)<at;}).sort(function(a,b){return H.time(a.dt)-H.time(b.dt);});
       var prior=[], training=[];
       histReal.forEach(function(p){
         var x=H.profile(p); x.weights=H.weights(p);

@@ -233,3 +233,65 @@ test("archive fetch restricts sources and time, and rejects incomplete reads",as
   await assert.rejects(history.load(async()=>response(Array(1000).fill({}))),/page/);
   await assert.rejects(history.load(async()=>response([imported("fic2405",history.end,15000)])),/page/);
 });
+
+require("../webapp/js/advisor-performance.js");
+function performanceFixture(n){
+  const base=H.profile(data().profiles[0]), xs=[],ledger={};
+  for(let i=0;i<n;i++){
+    const at=H.start+H.step*i, peak=935+i%6;
+    const x={...base,dt:dt(at),at,peak,t:Array(60).fill(peak),feedKg:18000,fuelNap:3400,fuelNg:900,
+      psa1:31000,psa2:1700,ab:858,cd:860};
+    xs.push(x);
+    ledger[x.dt]={model:"scada-burner-v175",peak0:peak,peak1:peak-2,feedMode:"naphtha",
+      parts:{feed:-100,fuel:120,air:5},rsCash:25,issued:true,lifeValue:100000};
+  }
+  const price={nap:45562,ng:38927,density:0.8};
+  return {xs,ledger,price,now:H.start+n*H.step};
+}
+test("Day 1 rollups reconcile by date, sign and shift, never paying for life or assumed execution",()=>{
+  const {xs,ledger,price,now}=performanceFixture(9);
+  const original=JSON.stringify([xs,ledger]);
+  const b=H.performance.build(xs,ledger,price,now),t=b.total;
+  assert.equal(t.net,1800);assert.equal(t.feed,-7200);assert.equal(t.fuel,8640);assert.equal(t.air,360);
+  assert.equal(t.eligible,0);assert.equal(t.opportunity,0);assert.equal(t.scenarios,9);
+  assert.equal(b.days["2026-09-05"].net,600);assert.equal(b.months["2026-09"].net,t.net);
+  assert.equal(b.rows.at(-1).running,t.net);assert.equal(b.rows.at(-1).cumulativeLife,t.life);
+  assert.equal(b.rows[0].life,(H.rate(935)-H.rate(933))*8);
+  assert.equal(t.matched,4);assert(Math.abs(t.delta)<1e-6);
+  assert.equal(JSON.stringify([xs,ledger]),original);
+  const early=H.performance.build(xs,ledger,price,now-1);
+  assert.equal(early.total.net,1600);assert.equal(early.rows.at(-1).note,"Shift open");
+});
+test("report omits collisions, mismatches and partial readings and cannot bridge gaps",()=>{
+  const {xs,ledger,price,now}=performanceFixture(8);
+  ledger[xs[0].dt].peak0++;
+  ledger[xs[1].dt].rsCash=500;
+  xs[2].t[0]=null;xs[4].at=xs[3].at+1000;
+  const b=H.performance.build(xs.concat({...xs[0],at:H.start-1}),ledger,price,now);
+  assert.equal(b.rows.length,8);assert.equal(b.total.conflicts,3);assert.equal(b.total.scenarios,3);
+  assert.equal(b.total.net,600);assert.equal(b.rows[5].error,undefined);
+  assert.equal(b.rows[3].note,"Duplicate surveys");assert.equal(b.rows[4].note,"Missing survey");
+  assert.equal(b.rows[5].matches,3);
+});
+test("adaptive bounds use only past adjacent errors and the original trial stays distinct",()=>{
+  const {xs,ledger,price,now}=performanceFixture(38);
+  const f=H.forecast(xs,970);
+  assert.equal(f[19].adaptive.width,null);assert.equal(f[20].adaptive.n,20);
+  assert.equal(f[0].adaptive.peak,xs[0].peak);
+  const b=H.performance.build(xs,ledger,price,now);
+  xs[34].peak=995;xs[34].t[2]=995;xs[34].fuelNap+=10;
+  const c=H.performance.build(xs,ledger,price,now);
+  assert.deepEqual(b.rows[33],c.rows[33]);assert.equal(c.rows[34].miss,true);
+  assert(Math.abs(c.rows[34].delta+8*10*price.nap/1000)<0.01);
+  const x=xs[1],at=x.at;
+  ledger[x.dt]={...ledger[x.dt],input:{survey:structuredClone(x),quality:[]},model:H.model,
+    prospective:true,calculatedAt:at+2000,receivedAt:at+3000,runner:"scheduled",forecast:structuredClone(f[1])};
+  ledger[x.dt].forecast.adaptive.peak=949;
+  const frozen=H.performance.build(xs,ledger,price,now);
+  assert.equal(frozen.rows[2].from,949);assert(frozen.rows[2].timed);
+  assert.equal(frozen.rows[1].referenceForecast.a.peak,f[1].a.peak);
+  ledger[x.dt].receivedAt=at+1200001;
+  assert(!H.performance.build(xs,ledger,price,now).rows[2].timed);
+  xs[1].feedKg++;
+  assert(!H.performance.build(xs,ledger,price,now).rows[1].frozen);
+});

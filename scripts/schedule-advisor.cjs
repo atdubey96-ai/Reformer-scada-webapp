@@ -24,7 +24,7 @@ function candidates(profiles,ledger,now){
     const at=H.time(p.dt);
     if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.dt) || !Number.isFinite(at) || seen.has(at)) throw Error("Invalid survey date");
     seen.add(at);
-    if(at<=now && !Object.hasOwn(ledger.rows,p.dt)){
+    if(at>=H.start && at<=now && !Object.hasOwn(ledger.rows,p.dt)){
       if(Object.hasOwn(ledger.rows,p.dt+":00")) throw Error("Ambiguous existing date");
       work.push(p);
     }
@@ -51,7 +51,7 @@ async function run(write=false,send=request){
   const state=await query("app_settings?select=key,value&key=in.("+[keys.ledger,keys.prices,keys.trial].join(",")+")");
   const get=k=>state.find(x=>x.key===k)?.value;
   const ledger=get(keys.ledger),prices=get(keys.prices),trial=get(keys.trial);
-  if(!ledger?.rows || !prices || (write && (!trial || trial.model!==H.model))) throw Error("Missing configuration");
+  if(!ledger?.rows || !prices || (write && (!trial || trial.model!==H.trialModel))) throw Error("Missing configuration");
   if(write && +(ledger.model || "").split("-v")[1]>+H.model.split("-v")[1]) throw Error("Newer release");
   const reports=await query("scada_reports?select=data_base64&file_name=eq.Burner_SCADA_Report.xlsx&limit=2");
   if(reports.length!==1) throw Error("Ambiguous workbook");
@@ -90,7 +90,7 @@ async function run(write=false,send=request){
     if(!/^GJA\.2041(fi2301|fic2402|ti2302|tic2308|pi2501a|fic3009|fi6301|fic6311|fic2405|fic2904)\.pv$/.test(t.tag_id)) continue;
     watch[t.tag_id.split(".")[1].slice(4)]={at:H.time(t.synced_at),unit:t.unit};
   }
-  const report={model:H.model,checked:Date.now(),latest:current?.dt || null,watch,
+  const report={model:H.model,trialModel:H.trialModel,checked:Date.now(),latest:current?.dt || null,watch,
     frozen:!!(current && saved.rows[current.dt]),start:trial?.start || null,updated:work.length,
     weekly:trialScore.weeks.map(x=>({due:x.due,timely:x.timely,healthy:x.score.healthy,pairs:x.score.pairs.length,
       missed:x.score.miss,unassessed:x.score.unassessed,events:x.score.events,peak:x.score.metrics.peak || null})),
