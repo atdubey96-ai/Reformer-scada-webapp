@@ -71,6 +71,31 @@ async function main(){
         const clipped=await page.locator("#v3AdvRoot "+selector).evaluateAll(cells=>cells.filter(x=>x.clientWidth && x.scrollWidth>x.clientWidth+2).map(x=>x.textContent).slice(0,4));
         assert.deepEqual(clipped,[]);
       };
+      const burner=page.locator("#v3AdvRoot [data-burner-review]");
+      assert.equal(await burner.count(),1);
+      const latest=ledger.value.rows["2026-12-08T14:00"];
+      assert.equal(await burner.locator(".brMoves tbody tr").count(),latest.askMoves.length);
+      const review=await burner.textContent();
+      assert.match(review,/Burner adjustments/);
+      assert.match(review,/No work order/);
+      assert.match(review,/SC-LOW/);
+      assert.match(review,/O₂ unverified/);
+      if(latest.askMoves.length===5 && latest.sc.val<2.6){
+        assert.match(review,/5 of 5 starting states differ/);
+        assert.match(review,/Do not apply/);
+        assert.equal(await burner.locator(".brFlag").count(),5);
+        assert.match(review,/Plan used NG full/);
+        assert.match(review,/Off-gas full/);
+      }
+      assert.ok(!review.includes("undefined") && !review.includes("NaN"));
+      assert.match(review,/Awaiting the exact .8 h survey/);
+      await action("step:-1");
+      assert.match(await burner.textContent(),/matched at .8 h/);
+      assert.ok(await burner.locator(".brMore").count());
+      await burner.locator(".brMore summary").evaluate(el=>el.click());
+      assert.equal(await burner.locator(".brMoves tbody tr").count(),ledger.value.rows["2026-12-08T06:00"].askMoves.length);
+      await fits(".brMoves td");
+      await action("latest");
       await fits(".scrollbox td");
       assert.match(await read(),/Previous shift check/);
       assert.match(await read(),/90% range/);
@@ -218,6 +243,12 @@ async function main(){
       await page.locator("#btnRunAuraOptimization").dispatchEvent("click");
       await page.waitForFunction(()=>window.__auraLastRun.whatIf===true,null,{timeout:15000}).catch(async e=>{ console.error(await page.evaluate(()=>[window.__auraLastRun?.dt,window.__auraLastRun?.whatIf,document.getElementById("auraStatus").textContent,window.__foAt,window.__auraSurveyDt]));throw e;});
       assert.match(await read(),/What-if/);
+      assert.equal(await burner.count(),1);
+      assert.match(await burner.textContent(),/What-if/);
+      assert.equal(await burner.locator(".brTotals").count(),0);
+      await burner.locator("[data-hgu-original]").dispatchEvent("click");
+      assert.equal(await page.evaluate(()=>!!window.__auraLastRun.whatIf),false);
+      assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
       await page.evaluate(()=>{window.auraPickSurvey("");window.auraRebuildLedgerV2();window.auraAutoSyncLedger();});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("auraLedgerV2")).rows["2026-12-08T14:00"].peak1),ledger.value.rows["2026-12-08T14:00"].peak1);
       // Exercise the editable basis in the browser fixture, without a central save.

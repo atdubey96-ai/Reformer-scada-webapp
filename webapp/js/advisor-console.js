@@ -518,6 +518,179 @@
       "earn"
     );
   }
+  function burnerPanel(d, b, ui) {
+    var r = d.row,
+      x = d.x,
+      s = b.byDate[d.dt],
+      a = H.burners.inspect(d, s);
+    var n = a.moves.length,
+      m = ui.compact,
+      y = a.next,
+      cot = r.cot || {},
+      fuel = r.fuel || {},
+      o = r.o2 || {};
+    var conflict = a.issues.length > 0,
+      archived = d.legacy || conflict;
+    var title = d.preview ? "What-if" : archived ? "Saved plan" : "Model";
+    var status = conflict
+      ? "Review only"
+      : d.preview
+        ? "What-if only"
+        : d.legacy
+          ? "Historical only"
+          : "Information only";
+    var top =
+      "<h2>" +
+      icon("flame", 19) +
+      "Burner adjustments " +
+      badge(String(n) + (n === 1 ? " position" : " positions"), "blue") +
+      '<span class="space"></span>' +
+      badge(status, conflict ? "red" : "gold") +
+      (d.preview
+        ? '<button type="button" class="link" data-hgu-original>Return to saved shift</button>'
+        : ui.tab === "engineering"
+          ? ""
+          : link("tool:pattern", "Details")) +
+      "</h2>";
+    var conflictText = conflict
+      ? '<div class="brIssue">' +
+        icon("alert", 16) +
+        "<span><b>" +
+        (a.mismatches ? "Map mismatch. " : "Check inputs. ") +
+        "</b>" +
+        esc(a.issues.join(" · ")) +
+        ". Do not apply this scenario.</span></div>"
+      : "";
+    var holds = a.holds.map(esc);
+    var restrictions =
+      '<div class="brHolds"><b>No work order</b>' +
+      (holds.length ? "<span>" + holds.slice(0, 4).join(" · ") + "</span>" : "<span>Validation pending</span>") +
+      (holds.length > 4
+        ? "<details><summary>All restrictions (" + holds.length + ")</summary>" + holds.join(" · ") + "</details>"
+        : "") +
+      "</div>";
+
+    function changeRows(moves) {
+      var head = [m ? "Wall · R · B" : "Wall · Row · Burner", "Survey", title];
+      if (y.dt) head.push("+8 h");
+      if (!m) head.push(d.legacy ? "Change type" : "Purpose");
+      return table(
+        head,
+        moves.map(function (move) {
+          var id = "<b>" + move.location + "</b>";
+          var context = !conflict && move.nearby ? "<small>" + move.nearby + "</small>" : "";
+          var from = move.actual;
+          if (move.different || move.actual === "—")
+            from += '<small class="brFlag">Plan used ' + move.before + "</small>";
+          var line = [id, from, "<b>" + move.after + "</b>"];
+          if (y.dt) line.push(move.next);
+          if (m) line[0] += "<small>" + move.reason + "</small>" + context;
+          else line.push(move.reason + context);
+          return line;
+        }),
+        "brMoves"
+      );
+    }
+
+    var changes = n
+      ? changeRows(a.moves.slice(0, 6)) +
+        (n > 6
+          ? '<details class="brMore"><summary>Show ' +
+            (n - 6) +
+            " more recorded positions</summary>" +
+            changeRows(a.moves.slice(6)) +
+            "</details>"
+          : "")
+      : empty(
+          !r.model
+            ? "No saved plan for this survey."
+            : conflict
+              ? "No usable positions in this record."
+              : "No burner changes recorded for this scenario."
+        );
+    var next = num(a.matches)
+      ? a.matches + " of " + n + " target states matched at +8 h. A match does not prove execution."
+      : y.dt
+        ? "Next survey · " + ist(y.at) + " IST"
+        : "Awaiting the exact +8 h survey.";
+    var origin = d.legacy
+      ? "No individual reasons were saved. Fuel swaps may be missing."
+      : "The model redistributes heat to limit peak TST and tube wear. Effects are for the full plan.";
+    if (!conflict && n) origin += " Temperatures refer to the nearest survey band.";
+    if (!n) origin = r.model ? "No per-position effect is available." : "Waiting for a saved calculation.";
+    var notes = '<div class="brNote">' + esc(origin) + " " + esc(next) + "</div>";
+
+    // Keep the original calculation basis separate from the survey (older DCS snapshots can differ).
+    function nfmt(v, digits) {
+      return number(v, digits == null ? 1 : digits);
+    }
+    function dual(ab, cd) {
+      return nfmt(ab) + " / " + nfmt(cd);
+    }
+    var effects = [
+      ["Peak TST · °C", nfmt(r.peak0), nfmt(r.peak1), nfmt(y.peak)],
+      ["COT AB · °C", nfmt(cot.a0), nfmt(cot.a1), nfmt(y.ab)],
+      ["COT CD · °C", nfmt(cot.c0), nfmt(cot.c1), nfmt(y.cd)]
+    ];
+    var ng = fuel.tag === "FIC-6311" || (!fuel.tag && r.swingFuel === "ng");
+    var hasFuel = fuel.tag === "FIC-6311" || fuel.tag === "FI-6301";
+    effects.push([
+      ng ? "FIC-6311 · Nm³/h" : "FI-6301 · kg/h",
+      hasFuel ? nfmt(fuel.from, 0) : "—",
+      hasFuel ? nfmt(fuel.to, 0) : "—",
+      nfmt(ng ? y.fuelNg : y.fuelNap, 0)
+    ]);
+    var after = y.dt && d.db.rows[y.dt];
+    var air = after && after.input && H.sameSurvey(after, y) && after.o2 ? after.o2.airNow : null;
+    effects.push(["FI-2301 · Nm³/h", nfmt(o.airNow, 0), nfmt(o.airTo, 0), nfmt(air, 0)]);
+    var basis = "Plan basis";
+    var note = conflict
+      ? "For audit only. The scenario cannot be verified against this survey."
+      : "Combined effect of the burner pattern, fuel and air. The next survey is observational.";
+    if (!hasFuel) note += " Fuel setpoint unavailable.";
+    else if (num(fuel.delta) && num(o.airDelta)) {
+      note +=
+        " Fuel Δ " +
+        (fuel.delta > 0 ? "+" : "") +
+        nfmt(fuel.delta, 0) +
+        (ng ? " Nm³/h" : " kg/h") +
+        " · Air Δ " +
+        (o.airDelta > 0 ? "+" : "") +
+        nfmt(o.airDelta, 0) +
+        " Nm³/h.";
+    }
+    if (!r.model) note = "No calculated scenario available.";
+    if (num(x.ab) && num(x.cd) && (x.ab !== cot.a0 || x.cd !== cot.c0) && r.model)
+      note += " Survey COT AB / CD " + dual(x.ab, x.cd) + " °C.";
+    var values = table(["Full plan", basis, title, "+8 h"], effects, "brEffects");
+    var totals = "";
+    if (!d.preview && s && (num(s.net) || num(s.life))) {
+      totals =
+        '<div class="brTotals"><span>' +
+        (conflict ? "Archive only · " : "") +
+        "Modelled cash <b>" +
+        cash(s.net) +
+        "</b></span><span>Potential life Δ <b>" +
+        life(s.life) +
+        "</b> · non-cash</span></div>";
+    }
+    return (
+      '<section class="integrated brPanel" data-burner-review>' +
+      top +
+      conflictText +
+      restrictions +
+      '<div class="brGrid"><div>' +
+      changes +
+      notes +
+      "</div><div>" +
+      values +
+      '<div class="brNote">' +
+      esc(note) +
+      "</div></div></div>" +
+      totals +
+      "</section>"
+    );
+  }
   function shift(d, b, ui) {
     var q = pair(d, b),
       s = q.s,
@@ -582,6 +755,7 @@
     return (
       strip +
       k +
+      burnerPanel(d, b, ui) +
       '<div class="two">' +
       actions(d, b) +
       forecastTable(d, q, ui) +
@@ -1134,7 +1308,7 @@
     else if (k === "checks") content = log(d, b);
     else if (k === "heat") content = V.engineering("heat", d);
     else if (k === "quality") content = V.engineering("quality", d);
-    else if (k === "pattern") content = V.body("actions", d);
+    else if (k === "pattern") content = burnerPanel(d, b, ui) + V.body("actions", d);
     else content = V.body(k, d);
     return '<div class="eng">' + menu + "<article>" + content + "</article></div>";
   }
@@ -1265,7 +1439,7 @@
   }
   function render(d, ui) {
     var b = d.curEntry && V.book(d);
-    if (d.preview) return V.body("actions", d);
+    if (d.preview && d.curEntry) return burnerPanel(d, b, ui) + V.body("actions", d);
     if (ui.tab === "engineering") return engineering(d, b, ui);
     if (!b || !b.rows.length) return empty("Waiting for saved surveys…");
     if (ui.tab === "performance") return performance(d, b, ui);
