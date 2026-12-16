@@ -968,10 +968,10 @@
   letter-spacing: -0.5px;
   margin: 6px 0;
 }
-:is(#v3AdvRoot, #rxDrawer, #rxReport).rx #rxCheck p {
+#rxDrawer.rx .drawerBody p {
   font-size: 14.5px;
   line-height: 1.56;
-  color: #4c617b;
+  color: var(--sec);
   margin: 6px 0;
 }
 :is(#v3AdvRoot, #rxDrawer, #rxReport).rx .drawerStats {
@@ -1568,6 +1568,10 @@
   border: 1px solid var(--line);
   border-radius: 7px;
 }
+#rxDrawer.rx :is(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 #rxDrawer.rx textarea {
   min-height: 85px;
   resize: vertical;
@@ -1583,7 +1587,7 @@
 #rxDrawer.rx .drawerFoot {
   padding: 15px 24px;
 }
-#rxDrawer.rx .result {
+#rxDrawer.rx .drawerBody p.result {
   color: var(--red);
 }
 #rxDrawer.rx .cross {
@@ -1975,7 +1979,6 @@
       .segment button,
       .cross,
       .subtle,
-      .drawerBody p,
       .scrollbox th
     ) {
     color: var(--sec);
@@ -2039,9 +2042,6 @@
   }
   body:not(.light-theme) :is(#v3AdvRoot, #rxDrawer, #rxReport).rx .note .link {
     color: #1859ad;
-  }
-  body:not(.light-theme) :is(#v3AdvRoot, #rxDrawer, #rxReport).rx .drawerBody .result {
-    color: var(--red);
   }
 }
 #rxReport {
