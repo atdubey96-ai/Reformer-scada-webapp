@@ -330,3 +330,45 @@ test("PSA-2 volume drives heat unchanged, mass uses density once and incomplete 
   const partial=calc({...mix,H2:23.9},"kg");
   assert.equal(partial.gasOK,false);assert.equal(partial.o2SoftValid,false);
 });
+
+require("../webapp/js/advisor-burners.js");
+test("burner review compares absolute states with the exact next map and preserves fuel-only swaps",()=>{
+  const x=H.profile(data().profiles[0]),finalMap=x.map.slice();
+  finalMap[0]="O100";finalMap[1]="N100";finalMap[359]="C0";finalMap[2]="N75";
+  const row={model:H.model,input:{survey:x},askMoves:H.changes(x.map,finalMap,weights),finalMap,
+    sc:{val:2.7},o2:{from:1.3},reasons:["TST margin unproven"]};
+  const d={row,x,y:{at:x.at+H.step,map:finalMap}},saved=JSON.stringify(d);
+  const a=H.burners.inspect(d,{});
+  assert.deepEqual(a.issues,[]);
+  assert.equal(a.matches,4);
+  assert.equal(a.moves[0].actual,"NG full");assert.equal(a.moves[0].after,"Off-gas full");
+  assert.equal(a.moves[2].after,"NG ¾ open");
+  assert.equal(a.moves[3].location,"D · R6 · B15");
+  assert.ok(a.holds.some(t=>t.includes("SC-LOW")));
+  assert.ok(a.holds.some(t=>t.includes("O₂-LOW")));
+  assert.ok(a.holds.includes("TST margin unproven"));
+  assert.equal(JSON.stringify(d),saved);
+  d.y.at+=H.step;
+  const gap=H.burners.inspect(d,{});
+  assert.equal(gap.matches,null);assert.equal(gap.moves[0].next,"—");
+});
+test("a conflicting start, stale final map or missing map cannot get a match",()=>{
+  const x=H.profile(data().profiles[0]),finalMap=x.map.slice();
+  finalMap[0]="N0";
+  const row={model:H.model,input:{survey:x},askMoves:H.changes(x.map,finalMap,weights),finalMap};
+  const d={row,x,y:{at:x.at+H.step,map:finalMap}};
+  row.finalMap=x.map;
+  assert.match(H.burners.inspect(d,{}).issues.join(),/Target map/);
+  row.finalMap=finalMap;
+  d.x={...x,map:x.map.slice()};d.x.map[0]="C0";
+  const a=H.burners.inspect(d,{});
+  assert.equal(a.mismatches,1);
+  assert.equal(a.moves[0].actual,"Cold");assert.equal(a.moves[0].before,"NG full");
+  assert.equal(a.matches,null);
+  d.x.map=null;
+  assert.equal(H.burners.inspect(d,{}).matches,null);
+  d.x=x;row.askMoves.push(row.askMoves[0]);
+  assert.match(H.burners.inspect(d,{}).issues.join(),/duplicate/);
+  row.askMoves=[null,{w:"X",r:1,b:1}];
+  assert.equal(H.burners.inspect(d,{}).moves.length,0);
+});
