@@ -182,6 +182,24 @@ async function main(){
       assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
       await action("tab:actions");
       await action("check:thermal");
+      const contrast=await page.evaluate(()=>{
+        const lum=rgb=>rgb.match(/[0-9.]+/g).slice(0,3).reduce((sum,x,i)=>{
+          const v=Number(x)/255;
+          return sum+[0.2126,0.7152,0.0722][i]*(v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4));
+        },0);
+        const body=document.body, light=body.classList.contains("light-theme");
+        const ratios=[true,false].flatMap(enabled=>{
+          body.classList.toggle("light-theme",enabled);
+          const bg=lum(getComputedStyle(document.querySelector("#rxCheck")).backgroundColor);
+          return [[".drawerBody p"],["p.result"],["textarea","::placeholder"]].map(([selector,pseudo])=>{
+            const fg=lum(getComputedStyle(document.querySelector("#rxCheck "+selector),pseudo).color);
+            return (Math.max(bg,fg)+0.05)/(Math.min(bg,fg)+0.05);
+          });
+        });
+        body.classList.toggle("light-theme",light);
+        return ratios;
+      });
+      assert.ok(contrast.every(ratio=>ratio>=4.5), "Check text contrast "+contrast);
       await page.evaluate(()=>{
         const form=document.querySelector("#rxCheck");
         form.elements.outcome.value="Done";
