@@ -95,7 +95,7 @@
     if(d.preview) out+='<button type="button" data-hgu-original>Return to saved shift</button>';
     return out;
   }
-  function details(d){
+  function details(d,section){
     var r=d.row, x=d.x,y=d.y,k=r.input && r.input.tags || {},a=r.forecast && r.forecast.a || {},b=r.cot || {};
     var f1=r.fuel || {}, col={peak:r.peak1,ab:b.a1,cd:b.c1,bed:r.bed1,flue:r.flue1,slip:r.slip1};
     if(f1.tag) col[f1.tag==="FI-6301"?"fuelNap":"fuelNg"]=f1.to;
@@ -108,6 +108,10 @@
     out+='<details><summary>All 60 peep holes · °C</summary>'+table(["Location","Raw","Corrected","A","B","C","Y"],x.t.map(function(t,i){
       return [point(i),f(t),f(x.audit && x.audit.corrected && x.audit.corrected[i]),f((ft.t || [])[i]),f((r.scenario || [])[i]),f(ct && ct[i]),f((y.t || [])[i])];
     }))+"</details>";
+    if(section==="heat" || section==="quality"){
+      out=section==="quality"?'<h4>Data quality</h4>'+table(["Survey","TST readings","Burner positions","Next survey"],[[stamp(d.dt),x.t.filter(num).length+"/60",H.validMap(x.map)?"360":"Incomplete",y.dt?stamp(y.dt):"No exact pair"]]):"";
+      if(!r.input)return out+"<p>This legacy shift has no saved "+(section==="heat"?"heat balance":"source timestamps")+". Use Historical review for imported readings.</p>";
+    }
     if(r.input){
       var heat=r.input.heat || {}, kin=r.kinetics || {};
       var calc=r.input.bedFit || {};
@@ -119,7 +123,8 @@
         ["Approach temperature · °C",f(kin.dTeq),"Pressure assumed"],
         ["Bed response · °C/°C",f(calc.bedPerFlue,3),f(calc.n)+" earlier pairs"]
       ]);
-      out+='<details><summary>DCS source times · IST</summary>'+table(["Tag","Value","Unit","Measured / bin start","Source","Samples"],
+      if(section==="heat")return out;
+      out+='<details '+(section==="quality"?"open":"")+'><summary>DCS source times · IST</summary>'+table(["Tag","Value","Unit","Measured / bin start","Source","Samples"],
         Object.keys(k).filter(function(key){return k[key];}).map(function(key){
           var v=k[key];return [esc(key),f(v.cur),esc(v.unit || "—")+(v.sourceUnit && v.sourceUnit!==v.unit?" · source "+esc(v.sourceUnit):""),ist(v.at),esc(v.source || v.mode),f(v.n)];
         }))+'<p>Completed hours provide context only. Pressure assumption 22 kg/cm²g. FIC-3009 uses Nm³/h. Confirm the gas analyses before use.</p></details>';
@@ -281,15 +286,18 @@
           cash(s.feed),cash(s.fuel),cash(s.air),cash(s.net),cash(s.running),f(s.life),f(s.cumulativeLife),cash(s.delta)];
       }));
   }
-  function exportPerformance(){
+  function exportPerformance(rows){
     var b=book(data()), lines=[["Shift IST","Review","TST count","Predicted peak C","Actual peak C","Absolute error C","Upper C","Forecast receipt on time",
       "Next peak forecast C","Scenario C","Matched positions","Requested positions","Archived INR","Model feed INR","Model fuel INR","Model air INR","Model net INR","Running model net INR",
       "Life rate h life / op. h","Peak life used h","Model life saved h","Running model life saved h","Fuel comparator count","Fuel variance INR","Eligible opportunity INR"]];
-    b.rows.forEach(function(s){
-      lines.push([ist(s.at),s.note,s.n,s.from,s.x && s.x.peak,s.error,s.upper,s.timed,s.forecast && s.forecast.peak,s.scenario,s.hits,s.asks,s.archive,s.feed,s.fuel,s.air,s.net,s.running,
-        s.x && H.rate(s.x.peak),s.used,s.life,s.cumulativeLife,s.matches,s.delta,s.eligible?s.net:null]);
+    var running=null,life=null;
+    (rows || b.rows).forEach(function(s){
+      if(num(s.net)) running=(running||0)+s.net;
+      if(num(s.life)) life=(life||0)+s.life;
+      lines.push([ist(s.at),s.note,s.n,s.from,s.x && s.x.peak,s.error,s.upper,s.timed,s.forecast && s.forecast.peak,s.scenario,s.hits,s.asks,s.archive,s.feed,s.fuel,s.air,s.net,running,
+        s.x && H.rate(s.x.peak),s.used,s.life,life,s.matches,s.delta,s.eligible?s.net:null]);
     });
-    download(lines,"HGU3-performance-since-2026-09-05.csv");
+    download(lines,rows?"HGU3-performance-"+rows[0].key.slice(0,10)+"-to-"+rows[rows.length-1].key.slice(0,10)+".csv":"HGU3-performance-since-2026-09-05.csv");
   }
   function review(d){
     var items=evidence.filter(function(e){return e.dt===d.dt;});
@@ -513,7 +521,11 @@
     download(lines,"HGU3-imported-shifts-2026.csv");
   }
   function download(lines,name){
-    var csv=lines.map(function(row){return row.join(",");}).join("\r\n");
+    var csv=lines.map(function(row){return row.map(function(v){
+      if(v==null) return "";
+      var value=String(v);
+      return /[,"\r\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value;
+    }).join(",");}).join("\r\n");
     var a=document.createElement("a"),url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
     a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(url);},1000);
@@ -559,14 +571,24 @@
     }
   }
   function refresh(){
-    if(busy) return;
+    if(busy){refresh.again=true;return;}
     busy=true;
-    fetch("/api/sb/rest/v1/app_settings?key=like.kv:auraEvent:*&select=value&order=updated_at.asc",{cache:"no-store"})
-      .then(function(r){if(!r.ok) throw Error("Unavailable");return r.json();}).then(function(rows){
+    // Read all append-only evidence, including check logs beyond the first REST page.
+    var all=[];
+    function page(){
+      return fetch("/api/sb/rest/v1/app_settings?key=like.kv:auraEvent:*&select=value&order=updated_at.asc,key.asc&limit=500&offset="+all.length,{cache:"no-store"})
+        .then(function(r){if(!r.ok) throw Error("Unavailable");return r.json();}).then(function(rows){
+          if(!Array.isArray(rows)) throw Error("Invalid evidence");
+          all=all.concat(rows);
+          if(rows.length===500 && all.length<50000) return page();
+          truncated=rows.length===500;return all;
+        });
+    }
+    page().then(function(rows){
         evidence=rows.map(function(row){return row.value;}).filter(function(x){return x && x.info && x.dt;});
-        truncated=rows.length>=1000;
+
         evidenceStatus=truncated?"Evidence truncated · verify records":"Shared shift records";loaded=true;
-      }).catch(function(){loaded=false;evidence=[];evidenceStatus="Evidence unavailable";}).then(function(){busy=false;if(window.auraRenderLedger) window.auraRenderLedger();});
+      }).catch(function(){loaded=false;evidence=[];evidenceStatus="Evidence unavailable";}).then(function(){busy=false;if(refresh.again){refresh.again=false;refresh();return;}if(window.auraRenderLedger) window.auraRenderLedger();});
   }
   document.addEventListener("click",function(e){
     if(e.target.closest && e.target.closest("[data-hgu-download]")) return exportPerformance();
@@ -618,5 +640,8 @@
       };
     }).catch(function(){el.textContent="Unable to check revisions";});
   }
-  H.view={dashboard:dashboard,admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
+  function engineering(section,d){return '<div class="hgu-panel">'+banner(d)+details(d,section)+'</div>';}
+  H.view={engineering:engineering,book:book,performanceEvidence:performanceEvidence,download:download,exportPerformance:exportPerformance,escape:esc,point:point,ist:ist,
+    refresh:refresh,events:function(){return {items:evidence.slice(),ready:loaded && !truncated,status:evidenceStatus};},
+    dashboard:dashboard,admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
 })(window.HGU);

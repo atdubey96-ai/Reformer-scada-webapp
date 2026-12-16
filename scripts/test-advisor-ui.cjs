@@ -14,13 +14,20 @@ async function main(){
   try{
     for(const width of [390,1360]){
       const page=await browser.newPage({viewport:{width,height:870},serviceWorkers:"block"});
-      const errors=[],writes=[];let pages=0;
+      const errors=[],writes=[],checks=[];let pages=0;
       page.on("console",m=>{if(m.text().includes("[Advisor]") || m.text().includes("[FurnaceOpt]")) console.log(m.text().slice(0,160));});
       page.on("pageerror",e=>errors.push(e.message) && console.log(e.message.slice(0,100)));
       await page.route("**/*",async route=>{
         const req=route.request(),url=new URL(req.url());
         if(url.hostname!=="hgu.test") return route.abort();
         const target=url.pathname;
+        if(target.endsWith("/app_settings") && req.method()==="POST" && req.postDataJSON().value?.kind==="check"){
+          const record=req.postDataJSON();
+          checks.push(record);
+          return route.fulfill({json:[{key:record.key}]});
+        }
+        if(target.endsWith("/app_settings") && url.searchParams.get("key")?.includes("auraEvent"))
+          return route.fulfill({json:checks});
         if(req.method()!=="GET" && !target.endsWith("/rpc/tube_life_hourly")) writes.push([target,req.method()]);
         if(target==="/webapp/") return route.fulfill({contentType:"text/html",body:html});
         if(target.startsWith("/webapp/") && fs.existsSync("."+target))return route.fulfill({path:"."+target});
@@ -53,7 +60,53 @@ async function main(){
       const top=await page.evaluate(()=>HGU.view.dashboard());
       assert.match(top,/Since 5 Sep 2026/); assert.match(top,/232 scenarios/);
       assert.match(top,/4\.65 °C/);assert.match(top,/243 pairs/);
-      if(width>900) await page.locator('[data-v3a-tab="ledger"]').dispatchEvent("click");
+      const action=key=>page.locator('[data-rx="'+key+'"]').first().dispatchEvent("click",{timeout:4000});
+      const choose=(field,k)=>page.locator('[data-rx-field="'+field+'"]').evaluate((el,v)=>{
+        el.value=v;el.dispatchEvent(new Event("change",{bubbles:true}));
+      },k);
+      const tool=k=>width>900?action("tool:"+k):choose("tool",k);
+      assert.equal(await page.locator("#v3AdvRoot [data-v3a-tab]").count(),3);
+      if(width>900)await page.evaluate(()=>window.v3Go("advisor"));
+      const fits=async selector=>{
+        const clipped=await page.locator("#v3AdvRoot "+selector).evaluateAll(cells=>cells.filter(x=>x.clientWidth && x.scrollWidth>x.clientWidth+2).map(x=>x.textContent).slice(0,4));
+        assert.deepEqual(clipped,[]);
+      };
+      await fits(".scrollbox td");
+      assert.match(await read(),/Previous shift check/);
+      assert.match(await read(),/90% range/);
+      await action("trend:cash");
+      assert.match(await read(),/Modelled cash/);
+      await action("tab:performance");
+      assert.match(await read(),/Target unmet/);
+      assert.match(await read(),/Verified savings pending/);
+      assert.match(await read(),/96,766/);
+      await fits(".scrollbox td");
+      await choose("period","7");
+      assert.match(await read(),/20 slots/);
+      const periodDownload=page.waitForEvent("download",{timeout:8000});
+      await action("csv");
+      const lines=fs.readFileSync(await (await periodDownload).path(),"utf8").trim().split(/\r?\n/).slice(1).map(row=>row.split(","));
+      assert.equal(lines.length,20);
+      for(const col of [16,20])assert.ok(Math.abs(lines.reduce((a,row)=>a+Number(row[col]),0)-Number(lines.at(-1)[col+1]))<0.0001);
+      await page.evaluate(()=>{window.print=()=>{window.printed=document.querySelector("#rxReport").textContent;window.dispatchEvent(new Event("afterprint"));};});
+      await action("print");
+      assert.match(await page.evaluate(()=>window.printed),/2026-12-02 to 2026-12-08/);
+      assert.equal(await page.locator("#rxReport").count(),0);
+      await action("group:shift");
+      await action("page:8");
+      assert.match(await read(),/9–16/);
+      await choose("period","all");
+      await action("tab:engineering");
+      assert.equal(await page.locator("#v3AdvRoot .matrix .cell").count(),60);
+      await fits(".temp td");
+      await fits(".reason.engineer");
+      await action("temperatures");
+      assert.equal(await page.locator("table.temp tbody tr").count(),60);
+      await fits(".temp td");
+      const tempDownload=page.waitForEvent("download",{timeout:8000});
+      await action("exportTemp");
+      assert.equal(fs.readFileSync(await (await tempDownload).path(),"utf8").trim().split(/\r?\n/).length,61);
+      await tool("ledger");
       const reportDownload=page.waitForEvent("download",{timeout:10000});
       await page.locator("[data-hgu-download]").first().dispatchEvent("click");
       const report=fs.readFileSync(await (await reportDownload).path(),"utf8").trim().split(/\r?\n/).map(row=>row.split(","));
@@ -69,8 +122,8 @@ async function main(){
       assert.ok(values.every(row=>row[24]===""));
       assert.equal(values.filter(row=>row[23]).length,163);
       if(width>900){
-        for(const [name,want] of [["health",/243/],["balance",/Process mass and furnace heat/],["ledger",/Unproven/],["evidence",/Record evidence/],["why",/60 peep holes/],["simple",/Measured peak/],["actions",/Burner pattern/]]){
-          await page.locator('[data-v3a-tab="'+name+'"]').dispatchEvent("click");
+        for(const [name,want] of [["health",/243/],["balance",/Process mass and furnace heat/],["ledger",/Unproven/],["evidence",/Record evidence/],["why",/60 peep holes/],["pattern",/Burner pattern/],["heat",/heat balance/],["quality",/Data quality/],["checks",/Shift check log/]]){
+          await tool(name);
           assert.match(await read(),want);
           if(name==="balance"){
             const text=await page.evaluate(()=>{
@@ -91,7 +144,7 @@ async function main(){
       }
       assert.equal(pages,0);
       const before=await page.evaluate(()=>localStorage.getItem("auraLedgerV2"));
-      if(width>900) await page.locator('[data-v3a-tab="history"]').dispatchEvent("click");
+      await tool("history");
       if(width>900) assert.equal(await page.locator("#auraReformerWidget .au-head .au-hr").evaluate(el=>getComputedStyle(el).display),"none");
       const panel=page.locator("[data-import-panel]").first();
       await panel.locator("[data-import-load]").dispatchEvent("click",{timeout:5000});
@@ -127,9 +180,23 @@ async function main(){
       assert.equal(csv.length,285);assert.ok(csv.every(row=>row.split(",").length===68));
       assert.equal(csv.filter(row=>row.includes(",Missed,")).length,2);
       assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
-      if(width>900) await page.locator('[data-v3a-tab="actions"]').dispatchEvent("click");
+      await action("tab:actions");
+      await action("check:thermal");
+      await page.evaluate(()=>{
+        const form=document.querySelector("#rxCheck");
+        form.elements.outcome.value="Done";
+        form.elements.note.value="Fixture <observation>";
+        form.requestSubmit();
+      });
+      await page.waitForFunction(()=>document.querySelector("#v3AdvRoot").textContent.includes("Fixture <observation>"),null,{timeout:8000});
+      assert.equal(checks.length,1);
+      assert.match(checks[0].key,/^kv:auraEvent:/);
+      assert.equal(checks[0].value.info.outcome,"Done");
+      assert.equal(await page.evaluate(()=>localStorage.getItem("auraLedgerV2")),before);
+      await action("tab:actions");
+      assert.match(await read(),/Advice withheld/);
       await page.evaluate(()=>window.auraPickSurvey("2026-09-05T06:00"));
-      assert.match(await read(),/2026-09-05 06:00/);
+      assert.equal(await page.locator("#v3AdvDate").inputValue(),"2026-09-05");
       await page.locator("#btnRunAuraOptimization").dispatchEvent("click");
       await page.waitForFunction(()=>window.__auraLastRun.whatIf===true,null,{timeout:15000}).catch(async e=>{ console.error(await page.evaluate(()=>[window.__auraLastRun?.dt,window.__auraLastRun?.whatIf,document.getElementById("auraStatus").textContent,window.__foAt,window.__auraSurveyDt]));throw e;});
       assert.match(await read(),/What-if/);
