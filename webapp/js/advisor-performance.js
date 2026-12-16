@@ -148,5 +148,7 @@
     });
     return {rows:rows,total:total,byDate:byDate,days:days,months:months,price:price};
   }
-  H.performance={build:build,receipt:receipt};
+  H.performance={build:build,receipt:receipt,summarize:function(rows){
+    var result=totals();rows.forEach(function(s){add(result,s);});return result;
+  }};
 })(typeof window!=="undefined" ? window.HGU : require("./advisor-core.js").HGU);
