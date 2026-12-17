@@ -39,11 +39,11 @@
     var flags=(r.reasons || []).slice();
     if(d.legacy) flags.push(r.model?"Historical calculation · issue time unverified":"Awaiting first calculation");
     if(s.hot) flags.unshift("TST limit reached"); else if(s.watch) flags.unshift("Repeat high readings");
-    if(d.x.at+H.step<Date.now()) flags.push("Historical survey");
+    if(!d.legacy && d.x.at+H.step<Date.now()) flags.push("Historical survey");
     if(r.input && !H.sameSurvey(r,d.x)) flags.push("Survey edited since calculation");
     return '<div class="hgu-status'+(s.hot?' hgu-hot':'')+'"><b>Information only · '+(d.preview?"What-if":r.prospective?"Shadow forecast":"Shift record")+
       ' · '+stamp(d.dt)+' IST</b><div>'+esc(flags.join(" · ") || "Prospective validation pending")+
-      '</div><small>No work order issued. Follow site procedures. Model '+esc(r.model || "pending")+'</small></div>';
+      '</div><small>No work order issued. Follow site procedures.</small></div>';
   }
   function overview(d,simple){
     var r=d.row,x=d.x,y=d.y,now=H.stats(x.t,r.limit || 970), plan=r.predicted || {}, forecast=r.forecast || {}, a=forecast.a || {};
@@ -102,7 +102,8 @@
     var shift=book(d).byDate[d.dt],ft=shift && shift.referenceForecast || r.forecast || {};
     a=ft.a || {};
     if(shift && shift.conflict && !d.preview) col={};
-    var out=forecastPanel(shift,y)+'<p>'+(shift && shift.saved?"Saved reference. ":"Reconstructed reference. ")+'A is the next-shift reference. B models the scenario. C uses the subsequent recorded pattern, COT and load retrospectively. Y is the observed next survey.</p>'+
+    var out=forecastPanel(shift,y)+'<p>'+(shift && shift.saved?"Saved reference":"Reconstructed reference")+' · A baseline · B scenario · C retrospective · Y observed</p>'+
+      '<details><summary>Calculation basis</summary><p>C uses the next survey’s burner pattern, COT and load. Only A and B look forward.</p></details>'+
       table(["Variable","Survey","A","B","Y"],H.fields.map(function(key){return [labels[key],f(x[key]),f(a[key]),f(col[key]),f(y[key])];}));
     var ct=y.dt && ft.t && H.response(ft,shift && shift.saved?r.input.survey:x,y);
     out+='<details><summary>All 60 peep holes · °C</summary>'+table(["Location","Raw","Corrected","A","B","C","Y"],x.t.map(function(t,i){
@@ -110,7 +111,7 @@
     }))+"</details>";
     if(section==="heat" || section==="quality"){
       out=section==="quality"?'<h4>Data quality</h4>'+table(["Survey","TST readings","Burner positions","Next survey"],[[stamp(d.dt),x.t.filter(num).length+"/60",H.validMap(x.map)?"360":"Incomplete",y.dt?stamp(y.dt):"No exact pair"]]):"";
-      if(!r.input)return out+"<p>This legacy shift has no saved "+(section==="heat"?"heat balance":"source timestamps")+". Use Historical review for imported readings.</p>";
+      if(!r.input)return out+"<p>No recorded "+(section==="heat"?"heat balance":"source timestamps")+". See Historical review.</p>";
     }
     if(r.input){
       var heat=r.input.heat || {}, kin=r.kinetics || {};
@@ -128,7 +129,7 @@
         Object.keys(k).filter(function(key){return k[key];}).map(function(key){
           var v=k[key];return [esc(key),f(v.cur),esc(v.unit || "—")+(v.sourceUnit && v.sourceUnit!==v.unit?" · source "+esc(v.sourceUnit):""),ist(v.at),esc(v.source || v.mode),f(v.n)];
         }))+'<p>Completed hours provide context only. Pressure assumption 22 kg/cm²g. FIC-3009 uses Nm³/h. Confirm the gas analyses before use.</p></details>';
-      out+='<p>Fingerprint '+esc(r.fingerprint)+' · Calculated '+ist(r.calculatedAt)+' IST · '+f(ft.trainCount)+' pooled response observations</p>';
+      out+='<p>Model '+esc(r.model || "pending")+' · Fingerprint '+esc(r.fingerprint)+' · Calculated '+ist(r.calculatedAt)+' IST · '+f(ft.trainCount)+' pooled response observations</p>';
     }
     return out;
   }
@@ -168,7 +169,7 @@
       card("Pass mark",f(m.baseline*0.9)+" °C","10% below rolling median")+
       card("90% interval coverage",num(s.coverage)?f(s.coverage*100,1)+"%":"—",s.bands+" pairs · mean width "+f(s.width)+" °C")+
       card("Live · four weeks",f(lm.mae)+" °C",live.healthy+"/84 healthy shifts"))+
-      '<p>Historical forecasts without frozen inputs are reconstructed for scoring only. Unobserved outcomes are excluded. Skill gate '+(s.skill && live.skill && month.skill && enough && pass?"ready for engineering review":"closed")+
+      '<p>Replays score observed outcomes only. Validation '+(s.skill && live.skill && month.skill && enough && pass?"ready for engineering review":"closed")+
       '. No automatic promotion. Last 30 days · '+f(month.metrics.peak && month.metrics.peak.mae)+' °C MAE.</p>'+table(["Variable","Pairs","MAE","Median 3","Last value","Bias"],Object.keys(s.metrics).map(function(key){
         var o=s.metrics[key];return [labels[key],o.n,f(o.mae),f(o.baseline),f(o.last),f(o.bias)];
       }))+'<h4>Prospective evidence</h4>'+table(["Week ending · IST","On time","Due","Healthy","Pairs","Peak MAE","Median 3","Missed","No interval","Events"],weeks)+
@@ -224,7 +225,7 @@
         card("90% interval",interval,a.n+" previous errors")+
         card("Measured peak",num(y.peak)?f(y.peak)+" °C":"—",num(y.peak)?"Absolute error "+f(Math.abs(y.peak-a.peak))+" °C":"No paired survey")+
         card("970 °C screening",num(y.peak) && y.peak>=970 && num(a.width) && a.peak+a.width<970?"Missed":num(a.width)?"Estimate":"Unknown",status))+
-      '<p>Information only. Recorded TST alarms use raw readings. This forecast cannot clear a safety hold.</p>';
+      '<p>Raw TST drives alarms. Forecasts cannot clear a hold.</p>';
   }
   function performanceHealth(b){
     var t=b.total;
@@ -233,7 +234,7 @@
         card("Median of three",t.pairs?f(t.baseError/t.pairs)+" °C":"—","Target "+(t.pairs?f(0.9*t.baseError/t.pairs)+" °C":"pending"))+
         card("90% interval coverage",t.bands?f(100*t.covered/t.bands,1)+"%":"—",t.bands+" intervals · "+t.alerts+" flagged")+
         card("Limit misses",t.miss+" of "+t.events,t.unassessed+" more without intervals"))+
-      '<p>Only preceding observations enter each replay. A rolling estimate combines the raw maximum with the five hottest readings. The estimate restarts after a long gap or regime change. The independent four-week trial continues with its original reference model.</p>';
+      '<details><summary>Forecast method and validation</summary><p>Only preceding observations enter each replay. A rolling estimate combines the raw maximum with the five hottest readings. The estimate restarts after a long gap or regime change. The independent four-week trial continues with its original reference model.</p></details>';
   }
   function performanceEvidence(d,b){
     var inputs={},months={},total=0,proven=0,n=0,ok=0;
@@ -270,15 +271,15 @@
         card("Estimated achieved",cash(ev.estimate),ev.count+" months with reviewed H₂ comparisons")+
         card("Verified savings",num(ev.verified)?cash(ev.verified):"Unproven","Requires positive 90% lower bound for each estimated month")+
         card("Life consumed",t.usedN?f(t.used,1)+" h":"—",t.usedN+" complete peak surveys · non-cash"))+
-      '<p>+ saved · − cost. Only feed, fuel and air form the modelled net. Fuel variance and measured estimates are separate comparisons. Tube life never enters cash.</p>'+
-      '<details><summary>Calculation basis and exclusions</summary><p>Original saved net '+cash(t.archived?t.archive:null)+' across '+t.archived+' closed shifts with TST. The reconciled series excludes '+t.conflicts+' conflicts, incomplete surveys and unavailable scenarios. '+t.partial+' partial TST surveys. Legacy plans are unverified and can include safety holds. No permission to act is implied.</p>'+
+      '<p>+ saved · − cost · Net cash includes feed, fuel and air only. Tube life is non-cash.</p>'+
+      '<details><summary>Calculation basis and exclusions</summary><p>Fuel variance and measured estimates are separate comparisons.</p><p>Original saved net '+cash(t.archived?t.archive:null)+' across '+t.archived+' closed shifts with TST. The reconciled series excludes '+t.conflicts+' conflicts, incomplete surveys and unavailable scenarios. '+t.partial+' partial TST surveys. Legacy plans are unverified and can include safety holds. No permission to act is implied.</p>'+
       '<p>Each closed shift represents eight operating hours. A measured peak is treated as representative for that shift. Life saved is 8 × (measured rate − scenario rate) in hours of design life at the hottest location, using the API 530 basis of 970 °C for 100,000 h and C = 20. This historical comparison does not change installed tube age.</p>'+
       '<p>Paid fuel variance compares cost per kg feed with the median of at least five earlier naphtha shifts within 30 days and the same operating regime. Matches require feed within 5%, both COTs within 5 °C, PSA 1 within 10% and PSA 2 within 20%. Current rates per tonne are '+cash(price.nap)+' for naphtha and '+cash(price.ng)+' for NG at '+f(price.density,4)+' kg/Nm³. No H₂ or advisor attribution is inferred.</p>'+
       '<p>'+esc(month)+' · '+esc(evidenceStatus || "Waiting for evidence")+' · '+(m.baselines || 0)+'/30 prior baseline shifts · '+(m.confirmed || 0)+'/20 confirmed shifts. Reviewed H₂ comparison interval '+(num(m.low)?cash(m.low)+" to "+cash(m.high):"unavailable")+'.</p></details>'+
       '<h4>Monthly results · IST</h4>'+breakdown(b,b.months,"Month",ev)+
       '<details><summary>Daily results · IST</summary>'+breakdown(b,b.days,"Date")+'</details>'+
       '<h4>Every shift · IST</h4><button type="button" data-hgu-download>Download cumulative CSV</button>'+
-      '<p>Peak forecast and error refer to this shift. Burner matches compare the preceding request with the observed map. '+t.hits+' of '+t.asks+' requested positions matched, with '+t.followed+' complete matches. Matching alone cannot demonstrate execution.</p>';
+      '<p>Prior plan vs observed burners · '+t.hits+' of '+t.asks+' requested positions matched, with '+t.followed+' complete matches. A match does not prove execution.</p>';
     return out+table(["Shift","Review","Pred. °C","Actual °C","Error °C","Plan °C","Matched","Feed","Fuel","Air","Net","Running net","Life Δ · h","Running life Δ · h","Fuel variance"],
       b.rows.slice().reverse().map(function(s){
         return [s.x?'<button type="button" data-hgu-shift="'+esc(s.dt)+'">'+ist(s.at)+'</button>':ist(s.at),esc(s.note),
@@ -358,11 +359,11 @@
   }
   function balance(d){
     var records=evidence.filter(function(e){return e.dt===d.dt && e.kind==="balance";});
-    var html='<h4>Process mass and furnace heat balance</h4><p>Use one steady interval ending at the survey. Include all process inputs and outlets through PSA. Steam and net water use H₂O. Enter elemental mass percentages for the other process streams. The remainder is tracked as other mass. Include PSA-2 as a process outlet only if it comes from this boundary.</p>'+
-      '<p>Fuel heat uses NCV in kcal/kg. Supply independent duties and losses, excluding internal air preheat. σ is the standard uncertainty in the rate unit. A confirmed absent stream needs zero for both. Missing inputs stay blank.</p>';
+    var html='<h4>Process mass and furnace heat balance</h4><p>Use one steady interval ending at the survey. Leave unknowns blank. Enter zero for confirmed absent flows and their uncertainty.</p><details><summary>Stream and uncertainty inputs</summary><p>Include all process inputs and outlets through PSA. Steam and net water use H₂O. Enter elemental mass percentages for the other process streams. The remainder is tracked as other mass. Include PSA-2 as a process outlet only if it comes from this boundary.</p>'+
+      '<p>Fuel heat uses NCV in kcal/kg. Supply independent duties and losses, excluding internal air preheat. σ is the standard uncertainty in the rate unit.</p></details>';
     if(records.length) html+='<h4>Last reviewed balance</h4>'+reportBalance(records[records.length-1].info.result);
     if(d.preview) return html+'<p>Return to the saved shift to review measurements.</p>';
-    html+='<p>Check prefilled measurements against the source. Gas conversion requires an assay totalling 100% and a 0 °C normal-volume basis. Raw measurements and stored forecasts stay unchanged.</p>';
+    html+='<p>Verify prefilled values. Gas conversion requires 100% composition at a 0 °C normal-volume basis. Raw data and forecasts stay unchanged.</p>';
     return html+'<form id="hgu-balance" data-shift="'+esc(d.dt)+'">'+
       table(["Stream","Unit","Rate","σ","C wt%","H wt%","O wt%","N wt%","NCV"],balanceRows(d).map(streamLine))+
       '<p><button type="button" data-extra>Add process stream</button> <button type="submit">Reconcile</button></p>'+
@@ -424,7 +425,7 @@
       card("Prior shift prediction",f(s.pred)+" °C","Upper bound "+f(s.upper)+" °C · absolute error "+f(s.error)+" °C")+
       card("Estimated S/C",f(s.sc,3),sc)+
       card("FI-6301 corrected",f(s.nap)+" kg/h","Raw less 500 kg/h · load "+f(s.load)+"%"));
-    out+='<p>Approximate naphtha basis. S/C uses steam ÷ 18.015 divided by feed × 0.848 ÷ 12.011. Load uses 26,636 kg/h. Verify feed mode, carbon fraction and meters before interpreting low ratios.</p>';
+    out+='<p>Naphtha estimate · Verify feed mode, carbon fraction and meters before interpreting low S/C.</p><details><summary>S/C and load basis</summary><p>S/C = (steam ÷ 18.015) ÷ (feed × 0.848 ÷ 12.011). Load basis 26,636 kg/h.</p></details>';
     out+='<details><summary>DCS readings · '+s.main+'/14 main · '+s.extra+'/4 air, steam and temperatures</summary>'+
       table(["Tag","Measurement","Raw","Tag unit","Recorded · IST","Source","Review"],H.history.tags.map(function(tag){
         var v=s.tags[tag[0]];
@@ -458,7 +459,7 @@
       }));
   }
   function importPanel(){
-    var out='<h4>Historical review · 5 Sep – 8 Dec 2026</h4><p>Imported observations share an eight-hour shift starting at 06:00, 14:00 or 22:00 IST. Times are approximate. This read-only review leaves the ledger, live interlocks and validation trial unchanged.</p>'+
+    var out='<h4>Historical review · 5 Sep – 8 Dec 2026</h4><p>Read-only · Approximate times grouped by shift (06:00, 14:00, 22:00 IST). Ledger and live checks unchanged.</p>'+
       '<button type="button" data-import-load'+(reading?' disabled':'')+'>'+(reading?"Loading shifts…":archive?"Refresh shifts":"Load imported shifts")+'</button> '+
       '<span role="status">'+(loadError?"Could not verify the full import. Please retry.":"")+'</span>';
     if(!archive) return out;
@@ -475,7 +476,7 @@
         count(function(s){return s.event==="No interval";})+" without interval · "+count(function(s){return s.tst.hot && !num(s.pred);})+" unpaired"));
     out+='<p>Of '+count(function(s){return s.tst.n && num(s.sc);})+' TST shifts with a feed and steam reading, '+
       count(function(s){return s.tst.n && num(s.sc) && s.sc<2.8;})+' have estimated S/C below 2.8. These estimates cannot establish an instantaneous breach.</p>';
-    out+='<p>Counts show availability. The original trial reference is shown here. Adaptive forecasts appear in Predictions and Savings ledger. Forecasts are reconstructed from earlier shifts only. A miss means the upper bound stayed below 970 °C and the measured peak reached or exceeded it. The target is 10% lower error than the three-shift median.</p>';
+    out+='<p>A miss means the forecast upper bound was below 970 °C and measured TST reached 970 °C or higher. Target error is 10% below the three-shift median.</p><details><summary>Historical forecast basis</summary><p>Counts show availability. The trial reference uses earlier shifts only. Adaptive forecasts appear in Prediction analysis and Economics &amp; ledger.</p></details>';
     out+='<div class="hgu-import-selection"><label>Review shift · IST <select data-import-select>'+
       rows.slice().reverse().map(function(s){return '<option value="'+s.at+'"'+(s.at===picked?' selected':'')+'>'+ist(s.at)+'</option>';}).join("")+
       '</select></label><div data-import-detail>'+importDetail(cur)+'</div></div>';

@@ -366,7 +366,7 @@
     return panel(
       "Shift checks",
       '<div class="priorities">' +
-        (rows || empty("No flagged checks. The Advisor remains in information-only mode.")) +
+        (rows || empty("No checks flagged.")) +
         "</div>",
       link("tool:checks", "Check log"),
       "actions"
@@ -414,7 +414,7 @@
         tip(
           range === "—"
             ? "Forecast uncertainty unavailable. Limit risk is unassessed."
-            : "Only peak TST has a forecast range."
+            : "Range applies to peak TST only."
         ),
       btn(
         "expand",
@@ -468,19 +468,7 @@
     var s = q.s,
       a = q.prev,
       good = s && num(s.error) && a;
-    var body = good
-      ? '<div class="triplet">' +
-        [
-          ["Forecast", s.from],
-          ["Measured", d.x.peak],
-          ["Absolute error", s.error]
-        ]
-          .map(function (x) {
-            return "<div><small>" + x[0] + "</small><strong>" + value(x[1], 1, "°C") + "</strong></div>";
-          })
-          .join("") +
-        "</div>"
-      : empty("No exact 8-hour prediction and survey pair. Missing shifts are never skipped.");
+    var body = good ? "" : empty("Comparison needs two surveys exactly 8 hours apart.");
     if (good) {
       var alert = s.miss || !s.covered;
       body +=
@@ -496,14 +484,14 @@
             : s.covered
               ? "Within range."
               : "Outside range.") +
-        "</b> No-change error was " +
+        "</b> No-change error " +
         number(Math.abs(d.x.peak - a.x.peak)) +
         " °C.</div></div>";
     }
     var r = a && d.db.rows[a.dt];
     body +=
       '<div class="under thin"><span>' +
-      (good ? (s.timed ? "On-time forecast" : "Historical replay") : "Previous check") +
+      (good ? (s.timed ? "On-time forecast" : "Historical replay") : "Unpaired") +
       '</span><div class="space"></div>' +
       (r && r.issued
         ? link("priorEvidence:" + a.at, "Review evidence")
@@ -638,7 +626,7 @@
         ? "Next survey · " + ist(y.at) + " IST"
         : "Awaiting the exact +8 h survey.";
     var origin = d.legacy
-      ? "No individual reasons were saved. Fuel swaps may be missing."
+      ? "Reasons unavailable. Fuel swaps may be missing."
       : "The model redistributes heat to limit peak TST and tube wear. Effects are for the full plan.";
     if (!conflict && n) origin += " Temperatures refer to the nearest survey band.";
     if (!n) origin = r.model ? "No per-position effect is available." : "Waiting for a saved calculation.";
@@ -754,8 +742,8 @@
       : !d.row.model
         ? "No saved calculation for this survey."
         : a.holds.length
-          ? esc(a.holds.slice(0, 2).join(" · ")) + ". No work order issued."
-          : "Information only. No work order issued.";
+          ? esc(a.holds.join(" · "))
+          : "Review only. No work order issued.";
     var label = n ? "Review " + n + (n === 1 ? " burner" : " burners") : "Review plan";
     return (
       '<section class="rxHold' +
@@ -839,7 +827,7 @@
       "</small></span></div></div>" +
       (a.holds.length ? '<p class="rxRestrictions">' + esc(a.holds.join(" · ")) + "</p>" : "") +
       '</div><div class="drawerFoot">' +
-      link("tool:pattern", "Full engineering record") +
+      link("tool:pattern", "Engineering record") +
       '<span class="space"></span>' +
       btn("close", "Back to shift", "btn save") +
       "</div></div>"
@@ -917,7 +905,7 @@
       values +
       "</div>" +
       (flag ? badge(flag, s.miss ? "red" : "gold") : "") +
-      link("reveal:shift", "Shift results") +
+      link("reveal:shift", "Compare") +
       "</section>"
     );
   }
@@ -945,20 +933,18 @@
       (m
         ? ist(d.x.at).slice(11) + " IST"
         : stamp(d.x.at) +
-          " · " +
-          (d.legacy ? "Historical shift data" : d.row.dcs ? "DCS on record" : "DCS unverified")) +
+          (d.legacy ? (source === "Historical replay" ? "" : " · Historical data") :
+            d.row.dcs ? " · DCS on record" : " · DCS unverified")) +
       "</div>";
     var inspection = H.burners.inspect(d, s),
       holdReasons = inspection.holds.map(esc);
-    var why = tip(
-      "Advice withheld · " +
-        (holdReasons.length
-          ? holdReasons.join(" · ")
-          : "Prospective validation and site review are required.") +
-        " · No work order issued."
-    );
+    var why = inspection.issues.length && holdReasons.length
+      ? tip("Advice withheld · " + holdReasons.join(" · "))
+      : !holdReasons.length
+        ? tip("Advice withheld pending validation and site review.")
+        : "";
     var k = cards([
-      ["thermo", "Peak TST", value(q.stats.peak, 1, "°C"), q.stats.n + "/60 · Watch 950 °C", "gold"],
+      ["thermo", "Peak TST", value(q.stats.peak, 1, "°C"), q.stats.n + "/60 readings", "gold"],
       ["trend", "Next peak forecast", value(a && a.peak, 1, "°C"), stamp(d.x.at + H.step), "blue"],
       [
         "gauge",
@@ -1002,7 +988,7 @@
       peakSummary(d, q, rows, ui) +
       "</div>" +
       lastResult(d, q) +
-      fold("shift", "Shift results, forecasts and trends", more)
+      fold("shift", "Forecast comparison, savings and trends", more)
     );
   }
   function period(b, ui) {
@@ -1274,7 +1260,7 @@
     var unpaired = high - t.events, alert = t.miss || t.unassessed || unpaired;
     var compare = panel(
       "Forecast accuracy",
-      '<div class="rxSub">Average peak TST error · lower is better</div>' +
+      '<div class="rxSub">Average peak TST error</div>' +
         '<div class="acc">' +
         [
           ["Advisor", score(t), "#2065c6"],
@@ -1690,7 +1676,7 @@
       icon("eye", 16) +
       (valid
         ? d.x.at + H.step <= Date.now()
-          ? "Historical review · Logged at the current time"
+          ? "Historical check · Logged now"
           : "Observation only · No control action"
         : "Read only · Check the saved shift first") +
       "</div>" +
@@ -1718,7 +1704,7 @@
       "</div></fieldset>" +
       '<label class="fld"><b>Reason or observation</b><textarea name="note" maxlength="240" required placeholder="Describe what you checked and any remaining concern."></textarea></label>' +
       '<label class="fld"><b>Evidence reference</b><input type="text" name="source" maxlength="140" placeholder="Survey, instrument or log reference"></label>' +
-      tip("A completed check records an observation. It does not verify savings or clear a safety hold.") +
+      tip("Logging a check cannot clear a hold or verify savings.") +
       '<p role="status" class="result"></p></div>' +
       '<div class="drawerFoot">' +
       btn("close", "Cancel", "btn") +
