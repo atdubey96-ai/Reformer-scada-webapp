@@ -1,11 +1,7 @@
 /* ==========================================================================
    HGU-3 Reformer — Unified Licensor Tube Life Burn-Rate Model (v2.html only)
    Basis: 970 °C = 100,000 design hours (C = 20).
-   Metric: Design-equivalent hours consumed per operating hour (hr / hr).
-     - 970 °C => 1.00 hr/hr (8.0 design-h per 8-hr shift)
-     - 960 °C => 0.55 hr/hr (4.4 design-h per 8-hr shift)
-     - 950 °C => 0.30 hr/hr (2.4 design-h per 8-hr shift)
-     - 980 °C => 1.79 hr/hr (14.3 design-h per 8-hr shift)
+   Display rates in h life / op. h, using the same formula for both chart references.
    ========================================================================== */
 (function(){
   "use strict";
@@ -229,6 +225,7 @@
     }
 
     /* Chart 2: Tube Life Burn Rate per Operating Hour (hr / hr) */
+    var watchRate = burnRate(950);
     var burnDatasets = [
       {
         label: "1.00 h life / op. h (970 °C design)",
@@ -241,8 +238,8 @@
         pointHoverRadius: 0
       },
       {
-        label: "0.30 h life / op. h (950 °C Watch)",
-        data: H.map(function(){ return 0.30; }),
+        label: f(watchRate, 2) + " h life / op. h (950 °C watch)",
+        data: H.map(function(){ return watchRate; }),
         borderColor: "#D97706",
         borderDash: [4, 4],
         borderWidth: 1.3,
@@ -357,7 +354,7 @@
     var brTone = br[wk] >= 1.0 ? "#ef4444" : (br[wk] >= 0.6 ? "#f97316" : (br[wk] >= 0.3 ? "#d97706" : "#15803d"));
 
     var tiles = '<div class="tlu-t tlu-t2">' +
-      '<div><span>Last survey · worst life rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' h life / op. h</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C) · hours of tube life used per hour of plant operation</i></div>' +
+      '<div><span>Last survey · worst life rate</span><b style="color:' + brTone + '">' + f(br[wk], 2) + ' h life / op. h</b><i>' + esc(lbl(wk)) + ' (' + f(R.Tl[wk], 0) + ' °C)</i></div>' +
       '<div><span>Cumulative tube life used (worst)</span><b>' + f(uH[wu], 0) + ' h <small style="font-size:12px;opacity:.65">/ ' + f(dh, 0) + ' h</small></b><i>' + esc(lbl(wu)) + ' · ' + f(uH[wu] / dh * 100, 2) + '% · ' + (bankedH >= 0 ? '+' + f(bankedH, 0) + ' h banked' : f(Math.abs(bankedH), 0) + ' h over') + '</i></div>' +
     '</div>';
 
@@ -365,17 +362,17 @@
       var c = "";
       for(var i = 0; i < 15; i++){
         var k = zi * 15 + i;
-        c += '<div class="tlu-c" style="background:' + brColor(br[k]) + '" title="' + esc(lbl(k)) + ': ' + f(br[k], 2) + ' h tube life used per hour of plant operation · TST ' + f(R.Tl[k], 0) + ' °C · Used ' + f(uH[k], 0) + ' / ' + f(dh, 0) + ' h since ' + esc(startShort) + '"><b>' + (i + 1) + '</b><small>' + f(br[k], 2) + '</small></div>';
+        c += '<div class="tlu-c" style="background:' + brColor(br[k]) + '" title="' + esc(lbl(k)) + ': ' + f(br[k], 2) + ' h life / op. h · TST ' + f(R.Tl[k], 0) + ' °C · Used ' + f(uH[k], 0) + ' / ' + f(dh, 0) + ' h since ' + esc(startShort) + '"><b>' + (i + 1) + '</b><small>' + f(br[k], 2) + '</small></div>';
       }
       return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>';
-    }).join("") + '<div class="tlu-n">Cell = <b>hours of tube life used per hour of plant operation</b> (green &lt;0.30 · amber 0.30–0.60 · orange 0.60–1.00 · red &gt;1.00 = above ' + R.lim + ' °C). Hover any cell for cumulative hours used.</div></div>';
+    }).join("") + '<div class="tlu-n">Green &lt;0.30 · Amber ≥0.30 · Orange ≥0.60 · Red ≥1.00 · Grey unavailable</div></div>';
 
     var fast = br.map(function(v, k){ return [v, k]; }).filter(function(x){return isFinite(x[0]);}).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 8);
     var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>Last TST</th><th>Tube life used (h life / op. h)</th><th>Used / 8h shift</th><th>Burners facing</th></tr>' +
       fast.map(function(x){
         var k = x[1], r = x[0], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
         return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td style="font-weight:700;color:' + brColor(r) + '">' + f(r, 2) + ' h life / op. h</td><td>' + f(r * 8, 1) + ' h</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>';
-      }).join("") + '</table><div class="tlu-n">1.00 h life / op. h at 970 °C. Screening uses raw pyrometer readings. Missing measurements leave gaps in cumulative usage.</div>';
+      }).join("") + '</table><div class="tlu-n">Raw TST screening · Missing readings leave gaps. Burner locations are for review only.</div>';
 
     var tbl = '<details><summary>Per survey (hours of tube life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Run hrs</th><th>Peak TST</th><th>Peak (h life / op. h)</th><th>Avg used (h)</th><th>Worst tube used (h)</th></tr>' +
       R.rows.slice().reverse().map(function(r){
@@ -385,7 +382,7 @@
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
 
     main.innerHTML =
-      '<div class="tlu-h">Tube life used per hour of plant operation <small>Licensor basis 970 °C = ' + f(dh, 0) + ' h (1.00 h life / op. h) · Paralloy H39 WM · 60 locations × 4 tubes · Raw TST screening · Gaps beyond 8 h excluded · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' covered hours)</small>' + datePickerHtml + '</div>' +
+      '<div class="tlu-h">Tube life <small>970 °C = ' + f(dh, 0) + ' h · Since ' + esc(startShort) + ' (' + f(R.elapsedH, 0) + ' covered hours)</small>' + datePickerHtml + '</div>' +
       tiles +
       '<div class="tlu-s">Last measured rate by peep hole (h life / op. h)</div>' + hm +
       '<div class="tlu-f"><b>Tube life trends over time</b>' +
@@ -393,7 +390,8 @@
         sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) +
         sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) +
       '</div><div id="tluPair"></div>' +
-      '<div class="tlu-s">Highest measured rates (h life / op. h)</div>' + focus + tbl;
+      '<div class="tlu-s">Highest measured rates (h life / op. h)</div>' + focus + tbl +
+      '<details><summary>Screening basis</summary>API 530 · Paralloy H39 WM · 60 locations × 4 tubes. 970 °C uses 1.00 h life / op. h. Gaps beyond 8 h are excluded. Tube life is non-cash.</details>';
     drawPair();
     window.__v3TubeLifeSummary = { worstLbl:lbl(wk), worstBr:br[wk], worstUsedH:uH[wu], dh:dh, remYrs:Math.min(99, yrsAtPace), bankedH:bankedH, avgBr:avgBr };
   }

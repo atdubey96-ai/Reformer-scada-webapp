@@ -380,17 +380,11 @@
 
   function renderJobsReformerFormState(){
     var titleEl = getJobsReformerEl("jobsdash-form-title");
-    var subEl = getJobsReformerEl("jobsdash-form-sub");
     var chipEl = getJobsReformerEl("jobsdash-edit-chip");
     var submitEl = getJobsReformerEl("jobsdash-submit-btn");
     var cancelEl = getJobsReformerEl("jobsdash-cancel-btn");
     var editingJob = getJobsReformerEditingJob();
     if(titleEl) titleEl.textContent = editingJob ? "Edit Job" : "Log New Job";
-    if(subEl){
-      subEl.textContent = editingJob
-        ? "Update the selected reformer job entry and save it back to the register."
-        : "Create a new reformer activity or issue entry.";
-    }
     if(chipEl){
       chipEl.classList.toggle("is-active", !!editingJob);
       chipEl.textContent = editingJob ? ("Editing: " + String(editingJob.title || "Selected Job")) : "Editing selected job";
@@ -443,7 +437,7 @@
         '<div class="jobsdash-empty">',
           '<div class="jobsdash-empty-icon">⚙</div>',
           '<div class="jobsdash-empty-title">' + jobsReformerEscapeHtml(jobsReformerState.jobs.length ? "No matching jobs" : "No jobs logged yet") + '</div>',
-          '<div class="jobsdash-empty-copy">' + jobsReformerEscapeHtml(jobsReformerState.jobs.length ? "Change the filter or search text to see matching register entries." : "The reformer jobs register is ready. Add the first shutdown, inspection, routine, emergency, or modification job from the left panel.") + '</div>',
+          '<div class="jobsdash-empty-copy">' + jobsReformerEscapeHtml(jobsReformerState.jobs.length ? "Try another filter or search." : "Use Add Job to start the register.") + '</div>',
         '</div>'
       ].join("");
       return;

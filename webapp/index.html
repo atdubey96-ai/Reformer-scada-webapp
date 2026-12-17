@@ -32,8 +32,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
-<link rel="stylesheet" href="./mobile-v2.css?v=186">
-<link rel="stylesheet" href="./css/advisor.css?v=186">
+<link rel="stylesheet" href="./mobile-v2.css?v=187">
+<link rel="stylesheet" href="./css/advisor.css?v=187">
 <style id="mobile-v2-boot-style">
 html[data-scada-auth-boot="1"] #loginScreen{
   display:none !important;
@@ -242,22 +242,22 @@ window.tstLimit = function(){
 <script src="./vendor/pdf.min.js"></script>
 <script src="./vendor/three.min.js"></script>
 
-<link rel="stylesheet" href="./css/scada-core.css?v=186">
-<script src="./js/advisor-core.js?v=186"></script>
-<script src="./js/advisor-model.js?v=186"></script>
-<script src="./js/advisor-store.js?v=186"></script>
-<script src="./js/advisor-balance.js?v=186"></script>
-<script src="./js/advisor-history.js?v=186"></script>
-<script src="./js/advisor-performance.js?v=186"></script>
-<script src="./js/advisor-view.js?v=186"></script>
-<script src="./js/auth-core.js?v=186"></script>
+<link rel="stylesheet" href="./css/scada-core.css?v=187">
+<script src="./js/advisor-core.js?v=187"></script>
+<script src="./js/advisor-model.js?v=187"></script>
+<script src="./js/advisor-store.js?v=187"></script>
+<script src="./js/advisor-balance.js?v=187"></script>
+<script src="./js/advisor-history.js?v=187"></script>
+<script src="./js/advisor-performance.js?v=187"></script>
+<script src="./js/advisor-view.js?v=187"></script>
+<script src="./js/auth-core.js?v=187"></script>
 <style id="global-font-times-new-roman-2026">
 html, body, body *, body *::before, body *::after, svg text{
   font-family:"Times New Roman", Times, serif !important;
 }
 </style>
-<link rel="stylesheet" href="./css/scada-panels.css?v=186">
-<link rel="stylesheet" href="./v3-shell.css?v=186">
+<link rel="stylesheet" href="./css/scada-panels.css?v=187">
+<link rel="stylesheet" href="./v3-shell.css?v=187">
 <style>
 @media (min-width:901px){
   body[data-v3-shell="1"] .app-header,
@@ -326,8 +326,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     </div>
 
     <div class="ls-portal-right">
-      <div class="ls-portal-title">Employee Enterprise Portal</div>
-      <div class="ls-portal-sub">Integrated SCADA &amp; Operations Management System &nbsp;|&nbsp; Refinery Division</div>
+      <div class="ls-portal-title">Employee Portal</div>
     </div>
   </div>
 
@@ -349,16 +348,6 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
         <div class="ls-system-title">
           🔥 SCADA HGU-3 Reformer<br><span>Burner Control System</span>
         </div>
-        <div class="ls-desc">
-          Real-time monitoring and management of reformer<br>
-          burner operations across refinery walls.
-        </div>
-        <div class="ls-badges">
-          <span class="ls-badge">🏭 Refinery Operations</span>
-          <span class="ls-badge">🔒 Secure Access</span>
-          <span class="ls-badge">📊 Live Analytics</span>
-          <span class="ls-badge">⚙️ IOCL IT Division</span>
-        </div>
       </div>
 
     </div>
@@ -366,7 +355,6 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     <!-- Right: Login Card -->
     <div class="ls-card-wrap">
       <div class="ls-card-title">Secure Sign In</div>
-      <div class="ls-card-sub">Enter your IOCL credentials to access the portal</div>
       <div class="ls-accent-bar"></div>
 
       <div class="ls-field">
@@ -465,7 +453,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
   <div class="admin-pin-card device-login-card">
     <button class="admin-pin-close" type="button" onclick="closeDeviceLoginModal()" aria-label="Close login device popup">&#10005;</button>
     <div class="admin-pin-title" id="deviceLoginTitle">Login Devices</div>
-    <div class="admin-pin-sub">Past 72 hours of website logins. Device names are browser-detected labels for easier identification.</div>
+    <div class="admin-pin-sub">Last 72 hours · Device names reported by browsers.</div>
     <div id="deviceLoginSummary" class="device-login-summary"></div>
     <div id="deviceLoginStatus" class="device-login-status" data-tone="info"></div>
     <div id="deviceLoginList" class="device-login-list">
@@ -514,7 +502,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
           </label>
           <span>🌙</span>
         </div>
-        <button class="hd-btn hd-btn-secondary" id="notifyToggleBtn" onclick="toggleNotifications()" title="Enable browser notifications for saves and alarms">🔕 Notifications Off</button>
+        <button class="hd-btn hd-btn-secondary" id="notifyToggleBtn" onclick="toggleNotifications()" title="Enable browser notifications for alarms">🔕 Notifications Off</button>
         <button class="hd-btn hd-btn-secondary" id="alarmSoundToggleBtn" data-admin-only="true" onclick="toggleAlarmSound()" title="Turn alarm sound on or off" aria-pressed="false">🔇 Alarm Sound Off</button>
         <button class="hd-btn hd-btn-secondary" id="notifyTestBtn" data-admin-only="true" onclick="sendTestNotification()" title="Send a test notification">🧪 Test Alert</button>
         <button class="hd-btn hd-btn-secondary" data-admin-only="true" onclick="openDeviceLoginModal();closeQuickMenu();" title="Show devices that logged in during the last 72 hours">🖥 Login Devices</button>
@@ -620,13 +608,12 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
         <div id="headerAlarmDropdown" class="header-alarm-dropdown" hidden>
           <div class="header-alarm-dropdown-head">
             <div class="header-alarm-dropdown-title">Active Alarm Queue</div>
-            <div id="headerAlarmDropdownMeta" class="header-alarm-dropdown-meta">No active alarms. All walls are within normal parameters.</div>
+            <div id="headerAlarmDropdownMeta" class="header-alarm-dropdown-meta">No active burner alarms.</div>
           </div>
           <div id="headerAlarmDropdownList" class="header-alarm-dropdown-list">
-            <div class="header-alarm-empty">No active alarms. All walls are within normal parameters.</div>
+            <div class="header-alarm-empty">No active burner alarms.</div>
           </div>
           <div class="header-alarm-dropdown-foot">
-            <div class="header-alarm-dropdown-note">Tap any alarm pill for full details.</div>
             <button type="button" id="headerAlarmAckBtn" class="header-alarm-ack-btn" onclick="acknowledgeAlarm()" disabled>Acknowledge</button>
           </div>
         </div>
@@ -1011,7 +998,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
     </div>
     <div class="burner-history-card" id="burner-history-panel" data-burner-history-root>
       <div class="burner-history-title">📜 Historical Burner Data</div>
-      <div class="burner-history-subtitle">Saved burner snapshots only. Filter by shift, date, and HGU load, then open any row to inspect the historical burner state and opening percentage.</div>
+      <div class="burner-history-subtitle">Saved snapshots · Filter by shift, date or load.</div>
       <div class="burner-history-toolbar">
         <div class="burner-history-filter-row">
           <div class="burner-history-shift-box">
@@ -1069,7 +1056,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
             <span id="cleaningUnsavedBadge" class="cl-unsaved-badge" style="display:none;">
               ⚠ Unsaved Changes — click <b>SAVE CLEANING DATA</b> to confirm
             </span>
-            <button class="hd-btn hd-btn-secondary" data-admin-only="true" onclick="openBurnerDateEditModal()" style="padding:8px 14px;font-size:13px;border-radius:6px;" title="Select a burner and edit all cleaning dates">✏️ HISTORICAL DATA</button>
+            <button class="hd-btn hd-btn-secondary" data-admin-only="true" onclick="openBurnerDateEditModal()" style="padding:8px 14px;font-size:13px;border-radius:6px;" title="Edit cleaning dates">✏️ HISTORICAL DATA</button>
             <div style="position:relative;display:inline-block;" id="cleaningClearWrap" data-cleaning-clear-wrap="1">
               <button class="cleaning-clear-btn" onclick="toggleCleaningClearMenu(event)" id="cleaningClearMenuBtn" title="Delete burner cleaning data">🗑 CLEAR DATA ▾</button>
               <div id="cleaningClearMenu" style="display:none;position:absolute;right:0;top:calc(100% + 6px);bottom:auto;background:#0f1f38;border:1px solid #1e3a5e;border-radius:10px;min-width:230px;max-height:min(70vh,420px);box-shadow:0 8px 32px rgba(0,0,0,0.7);z-index:500;overflow:auto;padding:6px 0;">
@@ -1128,7 +1115,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
             </thead>
             <tbody id="cleaning-history-tbody">
               <tr>
-                <td colspan="3" class="cleaning-history-empty">Select a burner cleaning cell above to load its saved dates here.</td>
+                <td colspan="3" class="cleaning-history-empty">Select a burner for its cleaning history.</td>
               </tr>
             </tbody>
           </table>
@@ -1180,7 +1167,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
 
       <div id="cleaning-log-summary-card" class="cleaning-log-canvas">
         <h2 class="scada-panel-title">🧹 Burner Cleaning Log</h2>
-        <div class="cleaning-subtitle">Select the date of last cleaning for each burner (6 Rows × 15 Burners) across all 4 walls. Data is saved automatically.</div>
+        <div class="cleaning-subtitle">Last cleaning by burner</div>
 
         <!-- STATUS DASHBOARD -->
         <div id="cleaningDashboard" class="cleaning-dashboard">
@@ -1253,7 +1240,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
               class="td-toolbar-datetime">
           </div>
           <!-- Admin Quick Back-Date Shift Picker -->
-          <div id="td-backdate-pill" class="td-toolbar-pill" data-admin-only="true" title="Admin back-date: pick a past date and click M / E / N to stamp canonical shift time (06:00 / 14:00 / 22:00)">
+          <div id="td-backdate-pill" class="td-toolbar-pill" data-admin-only="true" title="Choose a past date. M / E / N sets 06:00 / 14:00 / 22:00 IST.">
             <span class="td-toolbar-label">Back-Date:</span>
             <input type="date" id="td-backdate-date" class="td-toolbar-select" style="width:128px;padding:3px 6px;">
             <button type="button" class="td-toolbar-btn td-toolbar-btn-soft" style="padding:3px 7px;font-size:11px;min-width:0;" onclick="applyAdminTstBackdate('Morning')" title="Morning (06:00)">M</button>
@@ -1261,8 +1248,8 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
             <button type="button" class="td-toolbar-btn td-toolbar-btn-soft" style="padding:3px 7px;font-size:11px;min-width:0;" onclick="applyAdminTstBackdate('Night')" title="Night (22:00)">N</button>
           </div>
           <input type="file" id="td-ocr-operator-file" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif" style="display:none;" onchange="handleTstOperatorOcrSelect(event)">
-          <button type="button" id="td-ocr-operator-btn" data-operator-only="true" onclick="openTstOperatorOcrPicker()" class="td-toolbar-btn td-toolbar-btn-soft" title="Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed.">
-            📄 Drop Scanned TST file
+          <button type="button" id="td-ocr-operator-btn" data-operator-only="true" onclick="openTstOperatorOcrPicker()" class="td-toolbar-btn td-toolbar-btn-soft" title="Scan a TST photo or PDF">
+            📄 Scan TST
           </button>
           <button type="button" id="td-tst-template-btn" onclick="downloadTstTemplate()" class="td-toolbar-btn td-toolbar-btn-soft" title="Download blank TST sheet laid out for reliable OCR">📥 TST Template (PDF)</button>
           <input type="file" id="td-ocr-claude-file" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif" style="display:none;" onchange="handleTstClaudeOcrSelect(event)">
@@ -1294,7 +1281,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
           </button>
         </div>
       </div>
-      <div id="td-ocr-quota-hint" class="td-ocr-quota-hint" aria-live="polite">Shared OCR quota: Today 0/6 · Week 0/25 · Month 0/100.</div>
+      <div id="td-ocr-quota-hint" class="td-ocr-quota-hint" aria-live="polite">OCR usage loading…</div>
 
       <div class="td-entry-layout">
       <!-- ── Section 1: Peep Hole Temperatures ── -->
@@ -1452,7 +1439,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
               </select>
             </div>
             <div class="td-plant-controls-right">
-              <button type="button" id="td-plant-open-excel-btn" data-admin-only="true" class="td-plant-action-btn td-plant-open-btn" title="Open the dedicated Excel workbook with the local helper on this PC, or download it on any device">Update data</button>
+              <button type="button" id="td-plant-open-excel-btn" data-admin-only="true" class="td-plant-action-btn td-plant-open-btn" title="Open the workbook here or download a copy">Update data</button>
               <button type="button" id="td-plant-download-btn" data-admin-only="true" class="td-plant-action-btn td-plant-download-btn" title="Download the dedicated Excel workbook">⬇ Download Excel</button>
               <div id="td-plant-refresh-host" class="td-plant-refresh-host"></div>
             </div>
@@ -1611,7 +1598,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
           <div class="td-tst-trend-top">
             <div>
               <div class="td-tst-trend-title" data-tst-trend-role="main-title">TST Analytics &amp; Historical Trends</div>
-              <div id="td-tst-trend-subtitle" data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Peak / Avg / Min envelope, 970°C &amp; 950°C limits, HGU Load overlay &amp; PH 1–15 axial profile.</div>
+              <div id="td-tst-trend-subtitle" data-tst-trend-role="subtitle" class="td-tst-trend-subtitle"></div>
             </div>
             <div class="td-tst-trend-controls">
               <div class="td-tst-trend-control">
@@ -1652,7 +1639,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
               <div class="td-tst-trend-card-head">
                 <div>
                   <div id="td-tst-trend-chart-title" data-tst-trend-role="chart-title" class="td-tst-trend-card-title">TST Time Trend</div>
-                  <div id="td-tst-trend-chart-sub" data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">970°C licensor limit &amp; 950°C watch reference lines included.</div>
+                  <div id="td-tst-trend-chart-sub" data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">Watch 950 °C · Limit 970 °C</div>
                 </div>
               </div>
               <div id="td-tst-trend-chart-empty" data-tst-trend-role="chart-empty" class="td-tst-trend-empty" style="display:none;"></div>
@@ -1664,7 +1651,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
               <div class="td-tst-trend-card-head">
                 <div>
                   <div data-tst-trend-role="profile-title" class="td-tst-trend-card-title">Axial Profile (PH 1 → 15)</div>
-                  <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs window average · click any bar to focus PH</div>
+                  <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs average · Select a bar</div>
                 </div>
               </div>
               <div class="td-tst-trend-chart-wrap" style="height:320px;">
@@ -1714,7 +1701,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       <div class="td-claude-modal-head">
         <div>
           <div class="td-claude-modal-title">Vision OCR</div>
-          <div id="td-claude-modal-subtitle" class="td-claude-modal-subtitle">Upload a TST photo or PDF, then extract only the values into the 60 TST cells.</div>
+          <div id="td-claude-modal-subtitle" class="td-claude-modal-subtitle">Photo or PDF · Check the 60 readings before saving.</div>
         </div>
         <button type="button" class="td-claude-modal-close" onclick="cancelTstClaudeOcr()" aria-label="Close Vision OCR">✕</button>
       </div>
@@ -1754,7 +1741,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       <div class="td-claude-modal-head">
         <div>
           <div class="td-claude-modal-title">GPT-4 Vision OCR</div>
-          <div class="td-claude-modal-subtitle">Upload a TST photo or PDF, choose pages when needed, then extract only the values into the 60 TST cells.</div>
+          <div class="td-claude-modal-subtitle">Choose the scan pages and check the 60 readings before saving.</div>
         </div>
         <button type="button" class="td-claude-modal-close" onclick="cancelTstPdfOcr()" aria-label="Close GPT-4 Vision OCR">✕</button>
       </div>
@@ -1796,7 +1783,6 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
         <div class="jobsdash-hero-copy">
           <div class="jobsdash-kicker">Maintenance Register</div>
           <h2 class="jobsdash-title">Jobs Reformer</h2>
-          <p class="jobsdash-copy">Track shutdown, routine, emergency, inspection, and modification jobs in one shared reformer register, then sync that register through the same central Supabase-backed workflow used by this SCADA website.</p>
         </div>
         <div class="jobsdash-hero-side">
           <div class="jobsdash-clock-strip"><span class="jobsdash-live-dot" aria-hidden="true"></span><span id="jobsdash-clock">--:--:-- IST</span></div>
@@ -1837,7 +1823,6 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
           <div class="jobsdash-panel-head">
             <div>
               <div id="jobsdash-form-title" class="jobsdash-panel-title">Log New Job</div>
-              <div id="jobsdash-form-sub" class="jobsdash-panel-sub">Create a new reformer activity or issue entry.</div>
             </div>
             <div id="jobsdash-edit-chip" class="jobsdash-edit-chip">Editing selected job</div>
           </div>
@@ -1894,7 +1879,6 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
           <div class="jobsdash-panel-topline">
             <div>
               <div class="jobsdash-panel-title">Active Register</div>
-              <div class="jobsdash-panel-sub">Search, filter, update status, or clear finished items.</div>
             </div>
             <div id="jobsdash-list-count" class="jobsdash-list-count">Showing 0 of 0 jobs</div>
           </div>
@@ -1914,7 +1898,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
             <div class="jobsdash-empty">
               <div class="jobsdash-empty-icon">⚙</div>
               <div class="jobsdash-empty-title">No jobs logged yet</div>
-              <div class="jobsdash-empty-copy">The reformer jobs register is ready. Add the first shutdown, inspection, routine, emergency, or modification job from the left panel.</div>
+              <div class="jobsdash-empty-copy">Use Add Job to start the register.</div>
             </div>
           </div>
         </section>
@@ -1928,7 +1912,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       <div class="alarms-header">
         <div class="alarms-header-left">
           <h2>🚨 Alarm Management Console</h2>
-          <span class="alarms-subtitle">Two live alarm groups: wall burner imbalance and burners with excessive cleaning count in the selected month.</span>
+          <span class="alarms-subtitle">Wall imbalance · Cleaning frequency for the selected month</span>
         </div>
         <div class="alarms-header-right">
           <button class="alarm-clear-all-btn" onclick="acknowledgeAllAlarms()">✔ Acknowledge All</button>
@@ -1946,7 +1930,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
 
       <!-- Alarm list -->
       <div id="alarmList" class="alarm-list">
-        <div class="alarm-empty">No active alarms. All walls are within normal parameters.</div>
+        <div class="alarm-empty">No active burner alarms.</div>
       </div>
     </div>
   </div>
@@ -2909,7 +2893,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       <div class="cuboid-tab-shell cuboid-tab-shell-with-filter" data-cuboid-shell="stack-top">
         <div class="csr5-filter csr5-filter-in-canvas">
-          <span class="csr5-filter-label csr5-filter-label-main">View Data of Particular Shift / Date</span>
+          <span class="csr5-filter-label csr5-filter-label-main">Shift history</span>
           <div class="csr5-filter-sep" aria-hidden="true"></div>
           <label class="csr5-filter-label" for="stack-cuboid-shift-select">Shift</label>
           <div class="csr5-select-shell">
@@ -2972,7 +2956,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       </div>
       <div class="cuboid-followup-stack">
-        <script src="./js/advisor-furnace.js?v=186"></script>
+        <script src="./js/advisor-furnace.js?v=187"></script>
         <!-- ===== Reformer Tube Remaining Life (creep, API 530 Larson-Miller + Robinson life fraction) ===== -->
 <!-- AURA Reformer: one integrated model (study -> plan -> burner management), goals in strict priority order -->
 <style>
@@ -3085,7 +3069,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
       <label>Target O₂ %<input id="auraTargetO2" type="number" step="0.1"></label>
       <label>Low O₂ safety floor %<input id="auraO2Low" type="number" step="0.1" placeholder="1.5"></label>
       <label>Min S/C ratio<input id="auraScMin" type="number" step="0.1" placeholder="2.8"></label>
-      <label>FIC-3009 · PSA-2 flow<select id="auraPsa2Unit" disabled title="Plant-confirmed volume flow. Uniformance kg/h label is incorrect."><option value="nm3">Nm³/h · confirmed</option></select></label>
+      <label>FIC-3009 · PSA-2 flow<select id="auraPsa2Unit" disabled title="Confirmed Nm³/h · Ignore the Uniformance kg/h label."><option value="nm3">Nm³/h · confirmed</option></select></label>
       <label>Flue O₂ tag status<select id="auraO2Mode"><option value="auto">Auto-guard (1.0–7.5%, not frozen)</option><option value="bypass">Faulty / Bypassed (skip air trim)</option><option value="trust">Always Trusted</option></select></label>
       <label>Swing / Opt. Fuel<select id="auraSwingFuel"><option value="naphtha">Naphtha Fuel (FI-6301, kg/h)</option><option value="ng">NG Fuel (FIC-6311, Nm³/h)</option><option value="mixed">Mixed / Blended (NG + Naphtha)</option></select></label>
       <label>Hours / yr<input id="auraHours" type="number" step="1"></label>
@@ -3951,7 +3935,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
               <div class="td-tst-trend-top">
                 <div>
                   <div class="td-tst-trend-title" data-tst-trend-role="main-title">TST Analytics &amp; Historical Trends</div>
-                  <div data-tst-trend-role="subtitle" class="td-tst-trend-subtitle">Peak / Avg / Min envelope, 970°C &amp; 950°C limits, HGU Load overlay &amp; PH 1–15 axial profile.</div>
+                  <div data-tst-trend-role="subtitle" class="td-tst-trend-subtitle"></div>
                 </div>
                 <div class="td-tst-trend-controls">
                   <div class="td-tst-trend-control">
@@ -3992,7 +3976,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
                   <div class="td-tst-trend-card-head">
                     <div>
                       <div data-tst-trend-role="chart-title" class="td-tst-trend-card-title">TST Time Trend</div>
-                      <div data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">970°C licensor limit &amp; 950°C watch reference lines included.</div>
+                      <div data-tst-trend-role="chart-sub" class="td-tst-trend-card-sub">Watch 950 °C · Limit 970 °C</div>
                     </div>
                   </div>
                   <div data-tst-trend-role="chart-empty" class="td-tst-trend-empty" style="display:none;"></div>
@@ -4004,7 +3988,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
                   <div class="td-tst-trend-card-head">
                     <div>
                       <div data-tst-trend-role="profile-title" class="td-tst-trend-card-title">Axial Profile (PH 1 → 15)</div>
-                      <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs window average · click any bar to focus PH</div>
+                      <div data-tst-trend-role="profile-sub" class="td-tst-trend-card-sub">Latest survey vs average · Select a bar</div>
                     </div>
                   </div>
                   <div class="td-tst-trend-chart-wrap" style="height:320px;">
@@ -4041,7 +4025,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
 
           <div class="burner-history-card" id="stack-burner-history-panel" data-burner-history-root>
             <div class="burner-history-title">📜 Historical Burner Data</div>
-            <div class="burner-history-subtitle">Saved burner snapshots only. Filter by shift, date, and HGU load, then open any row to inspect the historical burner state.</div>
+            <div class="burner-history-subtitle">Saved snapshots · Filter by shift, date or load.</div>
             <div class="burner-history-toolbar">
               <div class="burner-history-filter-row">
                 <div class="burner-history-shift-box">
@@ -4323,7 +4307,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
 
       <div id="refdash-pane-composition" class="refdash-pane">
         <div class="refdash-info-bar refdash-mono refdash-comp-sync-row" data-admin-only="true">
-          <span class="refdash-comp-sync-copy">Gas NCV values recalculate instantly when you update the composition below. Save the fuel basis to sync manual values across devices. Naphtha uses live tag FI-6301 (kg/h, minus 500 offset) with editable NCV basis, and HGU load uses FIC2405 with an admin-selected Naphtha or NG divisor.</span>
+          <span class="refdash-comp-sync-copy">NCVs update as you edit. FI-6301 uses a −500 kg/h offset. HGU load uses FIC-2405 and the selected feed divisor.</span>
           <span id="refdash-comp-save-status" class="refdash-comp-save-status">Local defaults</span>
         </div>
         <div id="refdash-comp-panels" class="refdash-grid refdash-card-grid-4"></div>
@@ -4541,7 +4525,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=186"></script>
+<script src="./js/scada-engine.js?v=187"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -4567,7 +4551,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
     <div style="background:linear-gradient(90deg,#0f2744,#1a3560);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #F37022;">
       <div>
         <div style="font-size:15px;font-weight:700;color:#F37022;letter-spacing:1px;">📜 Burner Cleaning History</div>
-        <div style="font-size:11px;color:#7ec8f0;">Select burner and view latest 5 cleaning dates</div>
+        <div style="font-size:11px;color:#7ec8f0;">Last 5 cleaning dates</div>
       </div>
       <button onclick="closeBurnerHistoryModal()" style="background:transparent;border:0;color:#cbd5e1;font-size:20px;cursor:pointer;line-height:1;">✕</button>
     </div>
@@ -4601,7 +4585,6 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
     <div style="background:linear-gradient(90deg,#0f2744,#1a3560);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #F37022;">
       <div>
         <div style="font-size:15px;font-weight:700;color:#F37022;letter-spacing:1px;">✏️ Edit Burner Cleaning Dates</div>
-        <div style="font-size:11px;color:#7ec8f0;">Select a burner number and edit all saved cleaning dates</div>
       </div>
       <button onclick="closeBurnerDateEditModal()" style="background:transparent;border:0;color:#cbd5e1;font-size:20px;cursor:pointer;line-height:1;">✕</button>
     </div>
@@ -4700,18 +4683,18 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   function getInstallFallbackMessage(platform){
     var key = String(platform || "").toLowerCase().trim();
     if(key === "ios" || key === "iphone" || key === "ipad"){
-      return "Install prompt not available here. On iPhone or iPad, tap Share and choose Add to Home Screen.";
+      return "Share → Add to Home Screen";
     }
     if(key === "android"){
-      return "Install prompt not available yet. On Android, open the browser menu and choose Install app or Add to Home screen.";
+      return "Browser menu → Install app or Add to Home screen";
     }
     if(key === "windows"){
-      return "Install prompt not available yet. On Windows, open the browser menu and choose Install app for this site.";
+      return "Browser menu → Install app";
     }
     if(key === "mobile"){
-      return "Install prompt not available yet. Open the browser menu and choose Install app or Add to Home screen.";
+      return "Browser menu → Install app or Add to Home screen";
     }
-    return "Install prompt not available yet. Use the browser menu and choose Install app.";
+    return "Browser menu → Install app";
   }
 
   function getInstallState(){
@@ -4763,7 +4746,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v186";
+      var swBuild = "v187";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5270,9 +5253,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=186"></script>
-<script src="./js/jobs-engine.js?v=186"></script>
-<script src="./mobile-v2.js?v=186"></script>
+<script src="./js/energy-balance.js?v=187"></script>
+<script src="./js/jobs-engine.js?v=187"></script>
+<script src="./mobile-v2.js?v=187"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -6210,11 +6193,11 @@ body.light-theme .btab-alarm-count{
     if(sel) sel.value = "__LIVE__";
     updateBackdateBarUi(null);
 
-    if(typeof showSaveActionToast === "function") showSaveActionToast("✅ Saved burner snapshot for " + savedLabel + " (live walls untouched)");
     try{
-      return await exportToExcel({ allowFromBackdate: true });
+      return await exportToExcel({ allowFromBackdate:true, savedMessage:"✓ Snapshot saved for " + savedLabel + " · Live walls unchanged" });
     }catch(err){
       console.warn("Back-date snapshot sync failed:", err);
+      if(typeof showSaveActionToast === "function") showSaveActionToast("Snapshot sync failed. Check the selected shift.");
       return false;
     }
   };
@@ -6450,12 +6433,12 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=186" defer></script>
-<script src="./v3-tubelife.js?v=186" defer></script>
-<link rel="stylesheet" href="./css/advisor-console.css?v=186">
-<script src="./js/advisor-charts.js?v=186" defer></script>
-<script src="./js/advisor-burners.js?v=186" defer></script>
-<script src="./js/advisor-console.js?v=186" defer></script>
-<script src="./v3-advisor.js?v=186" defer></script>
+<script src="./v3-shell.js?v=187" defer></script>
+<script src="./v3-tubelife.js?v=187" defer></script>
+<link rel="stylesheet" href="./css/advisor-console.css?v=187">
+<script src="./js/advisor-charts.js?v=187" defer></script>
+<script src="./js/advisor-burners.js?v=187" defer></script>
+<script src="./js/advisor-console.js?v=187" defer></script>
+<script src="./v3-advisor.js?v=187" defer></script>
 </body>
 </html>

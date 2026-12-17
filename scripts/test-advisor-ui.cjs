@@ -61,9 +61,14 @@ async function main(){
       assert.match(top,/Since 5 Sep 2026/); assert.match(top,/232 scenarios/);
       assert.match(top,/4\.65 °C/);assert.match(top,/243 pairs/);
       const action=key=>page.locator('[data-rx="'+key+'"]').first().dispatchEvent("click",{timeout:4000});
-      const choose=(field,k)=>page.locator('[data-rx-field="'+field+'"]').evaluate((el,v)=>{
-        el.value=v;el.dispatchEvent(new Event("change",{bubbles:true}));
-      },k);
+      // The Advisor can repaint between a locator lookup and a dispatched change.
+      // Look up the current control and dispatch in the same browser task.
+      const choose=(field,k)=>page.evaluate(([field,v])=>{
+        const el=document.querySelector('#v3AdvRoot [data-rx-field="'+field+'"]');
+        el.value=v;
+        if(el.value!==v) throw Error("Unavailable "+field+" choice");
+        el.dispatchEvent(new Event("change",{bubbles:true}));
+      },[field,k]);
       const tool=k=>width>900?action("tool:"+k):choose("tool",k);
       assert.equal(await page.locator("#v3AdvRoot [data-v3a-tab]").count(),3);
       if(width>900)await page.evaluate(()=>window.v3Go("advisor"));
@@ -110,9 +115,18 @@ async function main(){
       assert.ok(!review.includes("undefined") && !review.includes("NaN"));
       assert.match(review,/Awaiting the exact .8 h survey/);
       if(width<=900){
+        await page.evaluate(()=>{
+          const picker=document.querySelector('#v3AdvRoot select[data-rx-field="shift"]');
+          picker.focus();
+          const focused=document.activeElement===picker;
+          window.v3AdvisorRender();
+          if(focused && !picker.isConnected) throw Error("Background render detached the shift picker");
+        });
         await choose("shift",String(Date.parse("2026-12-08T06:00:00+05:30")));
+        assert.equal(await page.locator("#v3AdvRoot").getAttribute("data-shift"),"2026-12-08T06:00");
         assert.match(await burner.textContent(),/matched at .8 h/);
         await choose("shift",String(Date.parse("2026-12-08T14:00:00+05:30")));
+        assert.equal(await page.locator("#v3AdvRoot").getAttribute("data-shift"),"2026-12-08T14:00");
         assert.match(await burner.textContent(),/5 of 5 starting states differ/);
       }
       await action("step:-1");

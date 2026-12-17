@@ -454,7 +454,7 @@ async function toggleNotifications(){
     saveNotificationPrefs();
     updateNotificationToggleUI();
     showToast("🔔 Notifications turned on.");
-    notifyIfAllowed("SCADA Alerts Enabled", "You will receive save and alarm notifications.", "scada_notify_on", 0);
+    notifyIfAllowed("SCADA Alerts Enabled", "Alarm notifications enabled.", "scada_notify_on", 0);
     return;
   }
 
@@ -470,7 +470,7 @@ async function toggleNotifications(){
       saveNotificationPrefs();
       updateNotificationToggleUI();
       showToast("🔔 Notifications turned on.");
-      notifyIfAllowed("SCADA Alerts Enabled", "You will receive save and alarm notifications.", "scada_notify_on", 0);
+      notifyIfAllowed("SCADA Alerts Enabled", "Alarm notifications enabled.", "scada_notify_on", 0);
     }else{
       notificationsEnabled = false;
       saveNotificationPrefs();
@@ -558,6 +558,13 @@ function cleanupRealtimeNotifyChannel(){
   realtimeNotifySubscribed = false;
 }
 
+/* Older clients also send these events. Keep the import signal quiet on this device. */
+function isRoutineSaveEvent(type){
+  return type === "shift_saved" || type === "burner_data_saved" ||
+    type === "burner_cleaning_saved" || type === "burner_tip_data_saved" ||
+    type === "tst_data_saved" || type === "post_cleaning_burner_nudge";
+}
+
 function subscribeCrossDeviceNotifications(){
   if(!supaClient) return;
   if(realtimeNotifyChannel && realtimeNotifySubscribed) return;
@@ -576,7 +583,7 @@ function subscribeCrossDeviceNotifications(){
           var title = p.title || "SCADA Update";
           var body = p.body || "New data was saved from another device.";
           var tag = "shared_" + (p.eventType || "save") + "_" + (p.eventId || Date.now());
-          notifyIfAllowed(title, body, tag, 0);
+          if(!isRoutineSaveEvent(p.eventType)) notifyIfAllowed(title, body, tag, 0);
           setTimeout(function(){
             triggerServerAutoImport("realtime-broadcast");
           }, 450);
@@ -644,11 +651,6 @@ function broadcastSharedNotification(eventType, title, body){
   }catch(e){}
 }
 
-function notifyAndBroadcast(eventType, title, body, tag, cooldownMs){
-  notifyIfAllowed(title, body, tag, cooldownMs);
-  broadcastSharedNotification(eventType, title, body);
-}
-
 var serverSaveWatcherTimer = null;
 var serverSaveWatcherLastAt = "";
 var serverSaveWatcherBootstrapped = false;
@@ -685,13 +687,6 @@ function startServerSaveWatcher(){
         var myEmp = (getLoggedInEmpId() || "").trim();
         var sender = String(row.uploaded_by || "").trim();
         if(sender && myEmp && sender === myEmp) return;
-        var byTxt = sender ? (" by EMP-" + sender) : "";
-        notifyIfAllowed(
-          "Central Data Saved",
-          "New burner data was saved" + byTxt + ".",
-          "server_save_" + createdAt,
-          0
-        );
         triggerServerAutoImport("save-watcher");
       }
     }catch(e){}
@@ -2190,23 +2185,23 @@ function buildAlarmChipSummary(a){
   if(a && a.type === "freq"){
     var freqMatch = desc.match(/has\s+(\d+)\s+cleaning entries in\s+([A-Za-z]{3}\s+\d{4})/i);
     if(freqMatch){
-      return freqMatch[1] + " cleanings in " + freqMatch[2] + ". Tap for details.";
+      return freqMatch[1] + " cleanings in " + freqMatch[2] + ".";
     }
-    return "Repeated cleaning frequency detected. Tap for details.";
+    return "Repeated cleaning frequency detected.";
   }
   if(a && a.type === "imbalance"){
     var imbalanceMatch = desc.match(/has a (minor|significant|severe) imbalance of (\d+) burner/i);
     if(imbalanceMatch){
       return imbalanceMatch[1].charAt(0).toUpperCase() + imbalanceMatch[1].slice(1) + " imbalance of " + imbalanceMatch[2] + " burners.";
     }
-    return "Burner imbalance detected. Tap for details.";
+    return "Burner imbalance detected.";
   }
   if(desc){
     var sentenceMatch = desc.match(/^.*?[.!?](?:\s|$)/);
     var firstSentence = sentenceMatch ? sentenceMatch[0].trim() : desc;
     return firstSentence.length > 72 ? (firstSentence.slice(0, 69).trimEnd() + "...") : firstSentence;
   }
-  return "Tap for full alarm details";
+  return "Burner alarm details";
 }
 
 var headerAlarmDropdownBound = false;
@@ -2260,7 +2255,7 @@ function renderHeaderAlarmDropdown(activeAlarms){
   if(!list) return;
   var items = Array.isArray(activeAlarms) ? activeAlarms : [];
   if(!items.length){
-    list.innerHTML = '<div class="header-alarm-empty">No active alarms. All walls are within normal parameters.</div>';
+    list.innerHTML = '<div class="header-alarm-empty">No active burner alarms.</div>';
     return;
   }
   var html = "";
@@ -2300,7 +2295,7 @@ function syncMasterAlarmBanner(){
   currentAlarmReasonKey = activeAlarms.map(getAlarmStableKey).join("||");
 
   var silenced = hasAny && currentAlarmReasonKey === silencedAlarmReasonKey;
-  if(stateEl) stateEl.textContent = hasAny ? (activeAlarms.length === 1 ? "1 Active" : (activeAlarms.length + " Active")) : "Normal";
+  if(stateEl) stateEl.textContent = hasAny ? (activeAlarms.length === 1 ? "1 Active" : (activeAlarms.length + " Active")) : "No alerts";
   if(countEl){
     if(hasAny){
       countEl.textContent = activeAlarms.length > 99 ? "99+" : String(activeAlarms.length);
@@ -2312,13 +2307,13 @@ function syncMasterAlarmBanner(){
   if(metaEl){
     metaEl.textContent = hasAny
       ? (!alarmSoundEnabled
-          ? "Alarm sound is off from Quick Menu. Visual alarms remain active below."
+          ? "Sound off · Visual alarms active."
           : (silenced
-          ? "Alarm pulse acknowledged. Tap any alarm pill below for full details."
+          ? "Acknowledged · Alarm still active."
           : (activeAlarms.length === 1
               ? "1 active alarm is waiting for attention."
               : (activeAlarms.length + " active alarms are waiting for attention."))))
-      : "No active alarms. All walls are within normal parameters.";
+      : "No active burner alarms.";
   }
   if(ackBtn){
     ackBtn.disabled = !hasAny || silenced;
@@ -2328,8 +2323,8 @@ function syncMasterAlarmBanner(){
     btn.classList.toggle("is-active", hasAny && !silenced);
     btn.classList.toggle("is-muted", hasAny && silenced);
     btn.setAttribute("title", hasAny
-      ? (silenced ? "Active alarms acknowledged. Open to review details." : "Active alarms detected. Open to review details.")
-      : "No active alarms");
+      ? (silenced ? "Acknowledged · Alarms still active" : "View active alarms")
+      : "No active burner alarms");
   }
 
   if(hasAny){
@@ -2935,12 +2930,6 @@ function refreshThemeSensitivePanels(){
 /* Track the last imported file name so Save writes back same filename */
 let lastImportedFileName = "Burner_SCADA_Report.xlsx";
 
-function showPostCleaningBurnerDataNudge(){
-  var body = "After burner cleaning, if burner condition changed, update inline Burner Data in Burner Data & Analysis tab.";
-  showSaveActionToast("📝 Nudge: After cleaning, update inline Burner Data if condition changed.");
-  notifyAndBroadcast("post_cleaning_burner_nudge", "Post-Cleaning Nudge", body, "post_cleaning_burner_nudge", 4000);
-}
-
 var REFORMER_SETTINGS_SHEET_NAME = "Reformer Settings";
 
 function appendReformerSettingsSheet(wb){
@@ -3043,10 +3032,6 @@ async function exportToExcel(options){
   commitBurnerPending();
   if(hadBurnerPending){
     if(!refreshBurnerWallTablesInPlace()) render();
-    if(!silent){
-      showSaveActionToast("✅ Burner data saved successfully");
-      notifyAndBroadcast("burner_data_saved", "Burner Data Saved", "New burner data has been saved.", "burner_data_saved", 3000);
-    }
   }
 
   /* Commit pending cleaning changes */
@@ -3054,11 +3039,6 @@ async function exportToExcel(options){
   commitCleaningPending();
   if(hadCleaningPending){
     buildCleaningTable();
-    if(!silent){
-      showSaveActionToast("✅ Cleaning dates saved successfully");
-      notifyAndBroadcast("burner_cleaning_saved", "Burner Cleaning Saved", "New burner cleaning data has been saved.", "burner_cleaning_saved", 3000);
-      setTimeout(showPostCleaningBurnerDataNudge, 900);
-    }
   }
 
   const wb = XLSX.utils.book_new();
@@ -3200,7 +3180,12 @@ async function exportToExcel(options){
   if(saveStatus === true){
     syncHealthMarkOk(new Date(), "Uploaded");
     markCurrentAutoSyncDigest();
-    if(!silent) showSaveActionToast("✅ Saved to central SCADA server");
+    if(!silent){
+      showSaveActionToast(options.savedMessage || "✓ Saved to server");
+      if(hadBurnerPending || hadCleaningPending || options.tstSave){
+        broadcastSharedNotification("shift_saved", "Shift log", "Shift data updated.");
+      }
+    }
     return true;
   }
   if(saveStatus === "queued"){
@@ -3247,13 +3232,11 @@ function setRefreshButtonBusy(busy){
 }
 async function smartRefresh(){
   if(smartRefreshInFlight){
-    showHeaderActionToast("⏳ Refresh already in progress");
     return false;
   }
   smartRefreshInFlight = true;
   setRefreshButtonBusy(true);
   clearSyncDebug("Manual refresh");
-  showHeaderActionToast("🔄 Refreshing...");
   flushQueuedServerExport(false).catch(function(){});
   try{
     var okServer = await withTimeout(autoImportFromServer(true), 22000);
@@ -3667,12 +3650,12 @@ function clearTipUnsaved(){
   if(b) b.style.display = "none";
 }
 
-function saveTipData(){
+function saveTipData(quiet){
   collectTipFromDOM();
   saveTipDataStore(tipRows);
   clearTipUnsaved();
-  showSaveActionToast("✅ Burner tip data saved successfully!");
-  notifyAndBroadcast("burner_tip_data_saved", "Burner Tip Data Saved", "Burner tip inspection data has been saved.", "burner_tip_data_saved", 3000);
+  if(quiet !== true) showSaveActionToast("✓ Tip log saved locally");
+  return true;
 }
 
 function collectTipFromDOM(){
@@ -3760,7 +3743,7 @@ function renderTipTable(){
     html += '</tr>';
   });
 
-  if(!html) html = '<tr><td colspan="10" style="text-align:center;color:#475569;padding:20px;">No records. Click ＋ Add Row to begin.</td></tr>';
+  if(!html) html = '<tr><td colspan="10" style="text-align:center;color:#475569;padding:20px;">No records yet. Use Add Row.</td></tr>';
   tbody.innerHTML = html;
 }
 
@@ -4122,7 +4105,7 @@ function renderBurnerDateEditorRows(){
   if(!body) return;
 
   if(!burnerDateEditState.dates.length){
-    body.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:12px 8px;">No cleaning dates yet. Click <b>Add Date</b> to create one.</div>';
+    body.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:12px 8px;">No dates yet. Use <b>Add Date</b>.</div>';
     return;
   }
 
@@ -4154,7 +4137,6 @@ function saveBurnerEditedDates(){
   buildCleaningTable();
 
   showSaveActionToast("✅ Cleaning dates updated for Wall " + sel.wall + " R" + sel.row + " B" + sel.burner);
-  setTimeout(showPostCleaningBurnerDataNudge, 900);
 }
 function renderBurnerHistoryPreview(){
   var wall = document.getElementById("bh-wall").value;
@@ -4473,7 +4455,7 @@ function renderCleaningTableInto(wrapId, log){
       const nd = document.createElement("div");
       nd.className = "ct-6m-nudge-banner";
       nd.style.cssText = "margin:0 0 8px;padding:8px 12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);color:#b45309;font-size:12px;font-weight:600;";
-      nd.textContent = "🔁 Repeat cleaning nudge (2+ in 6 months), Wall " + w + ": " + nudge6m.join(", ") + ". Check tip, fuel quality and air register.";
+      nd.textContent = "Repeat cleaning · 2+ in 6 months · Wall " + w + ": " + nudge6m.join(", ") + ". Check tips, fuel quality and air registers.";
       section.appendChild(nd);
     }
     section.appendChild(tbl);
@@ -6663,7 +6645,6 @@ function handleGlobalRefreshClick(){
   var tab = active && active.id ? active.id.replace('tab-','') : '';
   if(tab === 'alarms'){
     refreshAlarmPanel();
-    showHeaderActionToast("↻ Alarm panel refreshed");
     return;
   }
   if(tab === 'jobsreformer' && typeof exportJobsReformerToServer === 'function'){
@@ -6697,7 +6678,6 @@ function handleGlobalRefreshClick(){
     scheduleCuboidFrameDataPush(20, true);
     refreshCuboidLegendPanels(true);
     scheduleCuboidExtendedRefresh(60, true);
-    showHeaderActionToast("↻ Twin view refreshed");
     return;
   }
   smartRefresh();
@@ -7232,7 +7212,7 @@ function refreshAlarmPanel(){
   });
 
   if(alarmLog.length === 0){
-    list.innerHTML = "<div class='alarm-empty'>✅ No active alarms. All walls are within normal parameters.</div>";
+    list.innerHTML = "<div class='alarm-empty'>No active burner alarms.</div>";
     return;
   }
 
@@ -8388,7 +8368,7 @@ async function flushQueuedServerExport(showMsg){
         });
         updateLastSyncLabel(new Date());
         syncHealthMarkOk(new Date(), "Queued upload sent");
-        if(showMsg) showSaveActionToast("✅ Pending save synced to central server");
+        if(showMsg) showSaveActionToast("✓ Pending save synced");
         return true;
       }
       setCentralReachability(false);
@@ -10745,7 +10725,7 @@ function buildTstOcrQuotaBlockedMessage(snapshot){
   if(scope === "day") scopeText = "Daily OCR limit reached (" + info.dayUsed + "/" + limits.day + ")";
   else if(scope === "week") scopeText = "Weekly OCR limit reached (" + info.weekUsed + "/" + limits.week + ")";
   else if(scope === "month") scopeText = "Monthly OCR limit reached (" + info.monthUsed + "/" + limits.month + ")";
-  return scopeText + ". Shared quota covers Vision OCR and GPT-4 Vision OCR. Please contact administrator for more OCR access.";
+  return scopeText + ". Ask Admin about shared OCR access.";
 }
 
 function renderTstOcrQuotaHint(customText, state){
@@ -10757,9 +10737,9 @@ function renderTstOcrQuotaHint(customText, state){
   if(customText){
     el.textContent = String(customText);
   }else if(blocked){
-    el.textContent = "OCR limit reached. " + formatTstOcrQuotaCounts(snapshot) + ". Contact administrator for more OCR access.";
+    el.textContent = buildTstOcrQuotaBlockedMessage(snapshot);
   }else{
-    el.textContent = "Shared OCR quota: " + formatTstOcrQuotaCounts(snapshot) + ".";
+    el.textContent = "OCR · " + formatTstOcrQuotaCounts(snapshot);
   }
   el.classList.toggle("is-blocked", status === "blocked");
   el.classList.toggle("is-error", status === "error");
@@ -10782,8 +10762,9 @@ function showTstOcrQuotaNudge(sourceLabel, message){
       setTstPdfModalStatus(msg, "#fbbf24");
     }
   }
-  if(typeof showToast === "function") showToast("⚠ OCR limit reached. Contact administrator.");
-  alert(msg);
+  var hint = document.getElementById("td-ocr-quota-hint");
+  if(!(modal && modal.style.display === "flex") && !(pdfModal && pdfModal.style.display === "flex") &&
+     !(hint && hint.getClientRects().length)) alert(msg);
 }
 
 function reserveTstOcrQuotaSlot(sourceKey){
@@ -10935,14 +10916,6 @@ function getPreferredTstOperatorOcrProvider(snapshot){
   return info.claudeUsed < TD_OPERATOR_CLAUDE_USAGE_LIMIT ? "claude" : "gpt4";
 }
 
-function buildTstOperatorOcrButtonTitle(snapshot){
-  var info = snapshot || getTstOperatorOcrUsageSnapshot();
-  if(info.claudeUsed < TD_OPERATOR_CLAUDE_USAGE_LIMIT){
-    return "Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed. Automatic route usage: " + info.claudeUsed + "/" + info.claudeLimit + ".";
-  }
-  return "Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed. Automatic route usage: " + info.claudeUsed + "/" + info.claudeLimit + ".";
-}
-
 function createEmptyTstClaudeGrid(){
   return Array.from({length:4}, function(){ return Array(TD_CLAUDE_OCR_PH_COUNT).fill(""); });
 }
@@ -10977,12 +10950,11 @@ function renderTstOcrButtonStates(){
 
   var operatorBtn = document.getElementById("td-ocr-operator-btn");
   if(operatorBtn){
-    var operatorSnapshot = getTstOperatorOcrUsageSnapshot();
     operatorBtn.disabled = anyBusy;
     operatorBtn.style.opacity = anyBusy ? "0.72" : "1";
     operatorBtn.style.cursor = anyBusy ? "not-allowed" : "pointer";
-    operatorBtn.textContent = tdOperatorOcrBusy ? (tdOperatorOcrBusyLabel || "⏳ Processing scanned TST...") : "📄 Drop Scanned TST file";
-    operatorBtn.title = tdOperatorOcrBusy ? String(tdOperatorOcrBusyLabel || "Processing scanned TST file...") : buildTstOperatorOcrButtonTitle(operatorSnapshot);
+    operatorBtn.textContent = tdOperatorOcrBusy ? (tdOperatorOcrBusyLabel || "⏳ Processing scanned TST...") : "📄 Scan TST";
+    operatorBtn.title = tdOperatorOcrBusy ? String(tdOperatorOcrBusyLabel || "Processing scanned TST file...") : "Scan a TST photo or PDF";
   }
 }
 
@@ -12977,7 +12949,6 @@ function editTempEntry(idx){
   syncTdMobileMatrixFromBase();
 
   setTempEditMode(idx);
-  showToast("✏️ Entry loaded for editing. Update values and click Update Entry.");
   try{ document.getElementById("tab-tempdata").scrollIntoView({behavior:"smooth", block:"start"}); }catch(e){}
 }
 
@@ -13044,11 +13015,8 @@ async function saveTempData(){
   if(typeof scheduleCuboidFrameDataPush === "function") scheduleCuboidFrameDataPush(14, false);
   renderTempDataTable();
   clearTempData();
-  showSaveActionToast(wasEdit ? "✅ Temperature entry updated." : "✅ Temperature entry saved successfully!");
-  notifyAndBroadcast("tst_data_saved", wasEdit ? "TST Data Updated" : "TST Data Saved", wasEdit ? "A TST entry was updated successfully." : "A new TST entry was saved successfully.", "tst_data_saved", 5000);
-
   try{
-    await exportToExcel();
+    await exportToExcel({ tstSave:true });
   }catch(syncErr){
     console.warn("Auto save-to-file after TST save failed:", syncErr);
     showSaveActionToast("⚠ Entry saved, but burner data file sync failed.");
@@ -13950,8 +13918,8 @@ function renderSavedTempTrendHeatmap(model){
 
   if(subEl){
     subEl.textContent = model.state.shift === "All"
-      ? "Each day is split into Morning, Evening, and Night buckets. Click any row or cell to focus a peep-hole."
-      : (model.state.shift + " shift only across the last 7 saved days. Click any row or cell to focus a peep-hole.");
+      ? "Select a cell to focus on a peep hole."
+      : (model.state.shift + " · Last 7 saved days · Select a cell");
   }
 
   if(model.emptyMessage){
@@ -14021,10 +13989,10 @@ function renderSavedTempTrendChart(model){
     }
     if(subEl){
       var limChart = (model.axial && model.axial.limit) || (typeof window.tstLimit === "function" ? window.tstLimit() : 970);
-      subEl.textContent = "Shaded Peak–Min thermal spread with " + limChart + "°C hard limit & 950°C watch reference.";
+      subEl.textContent = "Watch 950 °C · Limit " + limChart + " °C";
     }
     if(profTitleEl) profTitleEl.textContent = model.sectionLabel + " · Axial Profile (PH 1 → 15)";
-    if(profSubEl) profSubEl.textContent = "Latest (" + (model.axial ? model.axial.latestLabel + " · " + (model.axial.measuredCount || 0) + "/15 holes measured" : "—") + ") vs " + model.windowDays + "d Avg · click a bar";
+    if(profSubEl) profSubEl.textContent = "Latest (" + (model.axial ? model.axial.latestLabel + " · " + (model.axial.measuredCount || 0) + "/15 holes measured" : "—") + ") vs " + model.windowDays + "d avg · Select a bar";
 
     if(!canvas || !emptyEl){
       if(canvas && canvas.__savedTempTrendChart){ try{ canvas.__savedTempTrendChart.destroy(); }catch(e){} canvas.__savedTempTrendChart = null; }
@@ -14620,7 +14588,7 @@ function renderAllPHData(){
 
   var body = document.getElementById("all-ph-modal-body");
   if(!entries.length){
-    body.innerHTML = '<div class="all-ph-empty">No saved TST data found'+(filterShift!=="All"?' for '+filterShift+' shift':'')+'. Go to the Temp. Data tab and save some entries first.</div>';
+    body.innerHTML = '<div class="all-ph-empty">No saved TST data found'+(filterShift!=="All"?' for '+filterShift+' shift':'')+'.</div>';
     return;
   }
 

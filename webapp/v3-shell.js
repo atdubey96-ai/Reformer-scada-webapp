@@ -166,7 +166,7 @@
       '<div class="v3-mainbar">' +
         '<div class="v3-ref-bg" aria-hidden="true"></div>' +
         '<div class="v3-brand">' + (logoSrc() ? '<img src="' + esc(logoSrc()) + '" alt="IndianOil">' : '<span class="v3-logo">IOC</span>') +
-          '<div class="v3-btxt"><div class="v3-btitle">IOCL REFORMER <em>SCADA</em> <span class="v3-b360">360</span></div><div class="v3-bsub">HGU-3 Live Telemetry, Burner APC &amp; Integrity</div></div>' +
+          '<div class="v3-btxt"><div class="v3-btitle">IOCL REFORMER <em>SCADA</em> <span class="v3-b360">360</span></div><div class="v3-bsub">HGU-3</div></div>' +
         '</div>' +
         '<span class="v3-sp"></span>' +
         '<div class="v3-pulse" id="v3Pulse"></div>' +
@@ -506,12 +506,12 @@
       var subTabs = p.subs ? '<div class="v3-tabs v3-tabs-sub" role="tablist">' + p.subs.map(function(s){
         return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>';
       }).join("") + '</div>' : "";
-      h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>Admin Settings · ' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' +
+      h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>Admin Settings · ' + esc(p.label) + '</h1></div><span class="v3-sp"></span>' +
         '<button type="button" class="v3-btn" data-act="lock-admin">' + ico("lock") + ' Lock Admin</button></div>' + admTabs + subTabs;
       return;
     }
     var right = p.id === "log" ? '<div id="v3LogBar" class="v3-logbar"></div>' : "";
-    h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1><p>' + esc(p.desc) + '</p></div><span class="v3-sp"></span>' + right + '</div>' +
+    h.innerHTML = '<div class="v3-ph"><div class="v3-ph-t"><h1>' + esc(p.label) + '</h1></div><span class="v3-sp"></span>' + right + '</div>' +
       (p.subs ? '<div class="v3-tabs" role="tablist">' + p.subs.map(function(s){ return '<button type="button" role="tab" class="' + (s[0] === sub ? "on" : "") + '" data-sub="' + s[0] + '">' + esc(s[1]) + '</button>'; }).join("") + '</div>' : "");
     if(p.id === "log"){
       var slot = $("#v3LogBar");
@@ -683,22 +683,31 @@
     if(tp) parts.push("tip log edits");
     var txt = $("#v3ActTxt"), pill = $("#v3ActPill");
     if(txt) txt.textContent = parts.length ? parts.join(" · ") : "Nothing to save yet.";
-    if(pill){ pill.textContent = parts.length ? "Unsaved" : "Saved"; pill.className = "v3-pill " + (parts.length ? "v3-w" : "v3-ok"); pill.title = parts.length ? parts.join(" · ") : "All changes saved"; }
+    if(pill){ pill.textContent = parts.length ? "Unsaved" : "No edits"; pill.className = "v3-pill " + (parts.length ? "v3-w" : ""); pill.title = parts.length ? parts.join(" · ") : "No pending edits. Check sync status for uploads."; }
     var d = $("#v3Discard"); if(d) d.style.display = state.sub === "tst" ? "" : "none";
   }
   async function saveShiftLog(){
     var btn = $("#v3Save"); if(btn){ btn.disabled = true; btn.textContent = "Saving…"; }
     try{
-      if(state.tipDirty){ call("saveTipData"); state.tipDirty = false; }
+      var hadTip = state.tipDirty;
+      if(hadTip){
+        if(!call("saveTipData", true)) throw new Error("Tip log save failed");
+        state.tipDirty = false;
+      }
       if(tstHasValues()){
         await call("saveTempData");
         state.tstDirty = tstHasValues();
       } else if(burnerDirty() || cleaningDirty()){
         await call("exportToExcel");
+      } else if(hadTip){
+        call("showSaveActionToast", "✓ Tip log saved locally");
       } else {
-        call("showToast", "Nothing new to save.");
+        call("showToast", "No changes to save.");
       }
-    }catch(e){ console.warn("[v3] save", e); }
+    }catch(e){
+      console.warn("[v3] save", e);
+      call("showSaveActionToast", "Save failed. Check the shift log and retry.");
+    }
     if(btn){ btn.disabled = false; btn.textContent = "Save shift log"; }
     syncActBar();
   }
@@ -776,20 +785,20 @@
     restoreAll();
     var p = state.admPage, html = "";
     if(p === "limits"){
-      html = '<div class="v3-grid2">' + card("Current limits", "Each limit, what it drives, and where it is set. Hard limits drive alarms and the advisor.", limitsRows(), true) +
-        card("Prices, limits & tip pressures", "Fuel prices, O₂ target, bed minimum, retube cost and burner tip pressure limits used by the advisor.", '<div id="v3sPrices"></div>', true) + '</div>';
+      html = '<div class="v3-grid2">' + card("Current limits", "Hard limits apply to alarms and the Advisor.", limitsRows(), true) +
+        card("Prices, limits & tip pressures", "Advisor inputs", '<div id="v3sPrices"></div>', true) + '</div>';
     } else if(p === "basis"){
-      html = '<p class="v3-mu s v3-note">Edit the lab gas analysis, NCVs and the HGU load divisors below, then press Save fuel basis. After central sync, new calculations use the saved basis on every device. Frozen shifts retain their original inputs. Each gas must total 100 ± 0.05% by volume.</p>';
+      html = '<p class="v3-mu s v3-note">Each gas must total 100 ± 0.05% by volume. Save fuel basis to sync new calculations across devices. Frozen shifts keep their original inputs.</p>';
     } else if(p === "tube"){
-      html = card("Tube design basis (creep)", "Paralloy H39 WM design inputs, TST limit, pressures and in-service date. Saved to the cloud and shared by all devices.", '<div id="v3sTube"></div>', true);
+      html = card("Tube design basis (creep)", "Paralloy H39 WM · Shared across devices", '<div id="v3sTube"></div>', true);
     } else if(p === "dcs"){
-      html = card("Configured DCS tags", "Naphtha and NG tip pressure tags are now listed; their Excel push can be configured later.", tagsTable(), true) +
-        '<p class="v3-mu s v3-note">Excel push and sync health:</p>';
+      html = card("Configured DCS tags", "Check Excel mapping for naphtha and NG tip pressure.", tagsTable(), true) +
+        '<p class="v3-mu s v3-note">Excel sync status</p>';
     } else if(p === "fix"){
       if(state.admSub === "book"){
-        html = card("Workbook", "Export the full workbook (burners, cleaning, TST, settings) or import one.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="exportToExcel()">Export full workbook</button><button type="button" class="v3-btn" onclick="var i=document.getElementById(\'excelFile\');if(i)i.click();">Import workbook…</button></div>', true);
+        html = card("Workbook", "Includes burners, cleaning, TST and settings.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="exportToExcel()">Export full workbook</button><button type="button" class="v3-btn" onclick="var i=document.getElementById(\'excelFile\');if(i)i.click();">Import workbook…</button></div>', true);
       } else {
-        html = '<p class="v3-mu s v3-note">' + esc({ burner:"Pick a past shift in “Admin shift snapshot” to edit its burners, or copy the previous shift.", tst:"Back-date a survey, use the OCR engines, edit or delete saved surveys below.", clean:"Edit historical cleaning dates or clear cleaning records. Deletes cannot be undone." }[state.admSub] || "") + '</p>';
+        html = '<p class="v3-mu s v3-note">' + esc({ burner:"Choose a past shift to edit or copy the previous burner snapshot.", tst:"Back-date, scan or correct a saved survey.", clean:"Edit cleaning history. Deletions cannot be undone." }[state.admSub] || "") + '</p>';
       }
     } else if(p === "model"){
       html = card("Ledger and model", "Recalculation saves a separate revision. All original shifts remain frozen.", '<div id="v3sRebuild" class="v3-row"></div><div id="v3sModel"></div>', true);
@@ -812,8 +821,8 @@
         card("Devices and alerts", "Signed-in plant devices, alarm sound and a test notification.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="openDeviceLoginModal()">Login devices</button><button type="button" class="v3-btn" onclick="toggleAlarmSound()">Toggle alarm sound</button><button type="button" class="v3-btn" onclick="sendTestNotification()">Send test alert</button></div>') +
         card("Admin auto-lock", "Admin Settings automatically locks after " + IDLE_MIN + " minutes of inactivity (Console stays signed in).", '<div class="v3-mu" id="v3LockTxt"></div>') + '</div>';
     } else if(p === "look"){
-      html = '<div class="v3-grid2">' + card("Theme", "Light is the default for everyone. Each person can switch in their own menu.", '<div class="v3-row"><button type="button" class="v3-btn" onclick="toggleTheme(false)">Light</button><button type="button" class="v3-btn" onclick="toggleTheme(true)">Dark</button></div>') +
-        card("Burner icon style", "Flame style used on the wall drawing.", '<div id="v3sIcon"></div>') + '</div>';
+      html = '<div class="v3-grid2">' + card("Theme", "", '<div class="v3-row"><button type="button" class="v3-btn" onclick="toggleTheme(false)">Light</button><button type="button" class="v3-btn" onclick="toggleTheme(true)">Dark</button></div>') +
+        card("Burner icon style", "", '<div id="v3sIcon"></div>') + '</div>';
     }
     a.innerHTML = html;
     var mv = function(sel, slot){ moveInto(typeof sel === "string" ? $(sel) : sel, $(slot)); };
@@ -901,7 +910,12 @@
     var w = $("#v3Help");
     if(!w){ w = document.createElement("div"); w.id = "v3Help"; body.appendChild(w); }
     w.innerHTML = '<div class="v3-dlg"><div class="v3-ch"><h3>Help & limits</h3><span class="v3-sp"></span><button type="button" class="v3-btn" onclick="this.closest(\'#v3Help\').classList.remove(\'open\')">Close</button></div>' +
-      limitsRows() + '<p class="v3-mu s" style="margin-top:12px">Row 1 is the bottom row (process outlet). TST 950 °C is a watch line (amber); 970 °C is the hard limit (red). For support, contact the IT helpdesk listed on the login screen.</p></div>';
+      limitsRows() + '<p class="v3-mu s" style="margin-top:12px">Row 1 is at the bottom, by the process outlet. TST watch 950 °C (amber) · Hard limit 970 °C (red).</p>' +
+      '<details style="margin-top:14px"><summary style="cursor:pointer">Using the console</summary>' +
+      '<p>Shift Logs Entry records surveys, burner changes and cleaning dates. Select Latest Data to edit live burners.</p>' +
+      '<p>In TST trends, select a bar or cell to inspect a peep hole. Open a saved burner snapshot to review its original state.</p>' +
+      '<p>In the 3D view, drag to rotate. Double-tap a burner to edit or an empty area for full screen.</p>' +
+      '<p>Results shows shift and monthly comparisons. Engineering contains the check log, ledger and calculation basis.</p></details></div>';
     w.classList.add("open");
   }
 
@@ -971,8 +985,8 @@
     var auT = $("#auraReformerWidget .au-title");
     if(auT && auT.textContent.trim().toUpperCase() !== "REFORMER ADVISOR") auT.textContent = "REFORMER ADVISOR";
     var cs = $("#cleaning-log-summary-card .cleaning-subtitle");
-    if(cs && /Select the date/i.test(cs.textContent)){
-      cs.textContent = "Summary of cleaned burners across all 4 walls. To enter or update cleaning dates, open Shift Logs Entry → 3 · Cleaning & tips.";
+    if(cs && cs.textContent === "Last cleaning by burner"){
+      cs.textContent = "Edit in Shift Logs Entry → Cleaning & tips";
     }
   }
 

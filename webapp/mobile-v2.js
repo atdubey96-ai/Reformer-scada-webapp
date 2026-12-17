@@ -801,7 +801,7 @@
     var sev = String(severity || "normal").toLowerCase();
     if(sev === "critical" || sev === "major") return "Alert";
     if(sev === "warning") return "Watch";
-    return "Healthy";
+    return "No alert";
   }
 
   function maxSeverity(a, b){
@@ -836,12 +836,12 @@
 
   function buildWallActionCopy(wall, counts, severity){
     if(severity === "normal"){
-      return "No immediate action required.";
+      return "No wall imbalance flagged.";
     }
     if((counts.C || 0) >= 18){
-      return "Review cold burners on Wall " + wall + " first.";
+      return "Review cold burners on Wall " + wall + ".";
     }
-    return "Open Wall " + wall + " and review burner states and openings.";
+    return "Wall " + wall + " · Check burner states and openings.";
   }
 
   function buildWallSummary(wall){
@@ -1011,8 +1011,8 @@
     if(!items.length){
       items.push({
         tone: "good",
-        title: "No immediate issues",
-        copy: "All walls are stable and no active alarms are open."
+        title: "Burner alarms",
+        copy: "No active burner alarms."
       });
     }
     return items.slice(0, 3);
@@ -1035,14 +1035,14 @@
     });
     list.push({
       title: "Open alarms",
-      copy: alarms.length ? (alarms.length + " active alarms") : "No active alarms"
+      copy: alarms.length ? (alarms.length + " active alarms") : "No active burner alarms"
     });
     return list;
   }
 
   function buildWallIssueBanner(summary){
     if(!summary || summary.severity === "normal"){
-      return buildBannerHtml("Stable wall view", "No wall imbalance is active on the selected wall.");
+      return buildBannerHtml("Selected wall", "No imbalance flagged.");
     }
     return buildBannerHtml(
       "Wall " + summary.wall + " needs review",
@@ -1073,7 +1073,7 @@
     return ''
       + (alarms.length
         ? buildBannerHtml(alarms.length + " issue" + (alarms.length > 1 ? "s" : "") + " need review", "Highest severity alarm: " + getAlarmTitle(alarms[0]), getAlarmTone(alarms[0]))
-        : buildBannerHtml("Plant status looks stable", "No active alarms at the moment.", "good"))
+        : buildBannerHtml("No active burner alarms", "Wall imbalance and cleaning frequency", "good"))
       + '<section class="m2-card"><div class="m2-card-pad">'
       +   '<div class="m2-card-title">Live summary</div>'
       +   '<div class="m2-card-copy">' + escapeHtml((sync.syncStatus || "Live") + " feed · Last sync " + (sync.lastSync || "—")) + '</div>'
@@ -1099,7 +1099,7 @@
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
       +   '<div class="m2-card-title">Focus wall</div>'
-      +   '<div class="m2-card-copy">Selected wall for quick actions and drilldown: ' + escapeHtml(state.wall) + '</div>'
+      +   '<div class="m2-card-copy">Wall ' + escapeHtml(state.wall) + '</div>'
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
       +   '<div class="m2-card-title">Focus Now</div>'
@@ -1163,7 +1163,6 @@
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
       +   '<div class="m2-card-title">Wall ' + escapeHtml(state.wall) + ' burner view</div>'
-      +   '<div class="m2-card-copy">Single-wall 2D monitoring is the core mobile surface for fast review.</div>'
       +   buildWallMatrixHtml(state.wall)
       +   '<div class="m2-chip-row" style="margin-top:14px;">'
       +     buildChipHtml("Both", counts.B)
@@ -1173,7 +1172,7 @@
       +   '</div>'
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
-      +   '<div class="m2-card-title">Status note</div>'
+      +   '<div class="m2-card-title">Wall status</div>'
       +   '<div class="m2-card-copy">' + escapeHtml(summary.actionCopy) + '</div>'
       + '</div></section>';
   }
@@ -1318,7 +1317,7 @@
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
       +   '<div class="m2-card-title">Wall ' + escapeHtml(state.wall) + ' cleaning map</div>'
-      +   '<div class="m2-card-copy">Date = last logged day · Dash = missing · ! = monthly frequency alert</div>'
+      +   '<div class="m2-card-copy">Last cleaning · — missing · ! monthly alert</div>'
       +   buildCleaningMatrixHtml(state.wall)
       +   '<div class="m2-chip-row" style="margin-top:14px;">'
       +     buildChipHtml("Recent", wallCounts.recent)
@@ -1377,10 +1376,10 @@
           : '<div class="m2-chart-card"><div class="m2-empty">No trend history available.</div></div>')
       + '</div></section>'
       + '<section class="m2-card"><div class="m2-card-pad">'
-      +   '<div class="m2-card-title">Trend notes</div>'
+      +   '<div class="m2-card-title">Trend data</div>'
       +   '<div class="m2-list" style="margin-top:14px;">'
       +     buildListItemHtml(currentMetric.label + " latest", getMetricLatestCopy(historyPoints, currentMetric))
-      +     buildListItemHtml("History window", historyPoints.length ? (historyPoints.length + " recent samples from the plant feed") : "Waiting for live history")
+      +     buildListItemHtml("History window", historyPoints.length ? (historyPoints.length + " samples") : "Waiting for live history")
       +     buildListItemHtml("Last refresh", dashState && dashState.lastFetchAt ? formatDateTime(dashState.lastFetchAt) : "Not loaded")
       +   '</div>'
       + '</div></section>';
@@ -1612,8 +1611,8 @@
 
     return ''
       + buildBannerHtml(
-          active.length ? "Alarm feed" : "No active alarms",
-          active.length ? (counts.critical + " critical · " + counts.major + " major · " + counts.warning + " warning") : "All alarms are cleared.",
+          active.length ? "Alarm feed" : "No active burner alarms",
+          active.length ? (counts.critical + " critical · " + counts.major + " major · " + counts.warning + " warning") : "Wall imbalance and cleaning frequency",
           active.length ? getAlarmTone(active[0]) : "good"
         )
       + '<section class="m2-card"><div class="m2-card-pad">'
@@ -1696,7 +1695,6 @@
       +   '<div class="m2-sheet-panel">'
       +     '<div class="m2-sheet-handle"></div>'
       +     '<div class="m2-sheet-title">Wall ' + escapeHtml(wall) + ' · Row ' + (ri + 1) + ' · Burner ' + (ci + 1) + '</div>'
-      +     '<div class="m2-sheet-copy">Current burner and cleaning status.</div>'
       +     '<div class="m2-inline-grid">'
       +       '<div class="m2-inline-block"><div class="m2-stat-label">Current state</div><div class="m2-mini-value">' + escapeHtml(getStateLabel(stateCode)) + '</div></div>'
       +       '<div class="m2-inline-block"><div class="m2-stat-label">Opening</div><div class="m2-mini-value" data-cell-opening-preview>' + escapeHtml(opening + "%") + '</div></div>'
@@ -1740,7 +1738,6 @@
       +   '<div class="m2-sheet-panel">'
       +     '<div class="m2-sheet-handle"></div>'
       +     '<div class="m2-sheet-title">' + escapeHtml(editIndex >= 0 ? "Edit TST entry" : "New TST entry") + '</div>'
-      +     '<div class="m2-sheet-copy">Shift, process values, and peep-hole readings.</div>'
       +     '<div class="m2-form-grid">'
       +       '<label class="m2-field">'
       +         '<span class="m2-field-label">Date & time</span>'
@@ -1822,7 +1819,6 @@
       +   '<div class="m2-sheet-panel">'
       +     '<div class="m2-sheet-handle"></div>'
       +     '<div class="m2-sheet-title">Quick actions</div>'
-      +     '<div class="m2-sheet-copy">Live mobile controls.</div>'
         +     '<div class="m2-tools-grid">'
         +       '<button class="m2-tool-btn" type="button" data-action="refresh-shell">Refresh live data</button>'
         +       '<button class="m2-tool-btn' + (notificationState.enabled ? ' is-active' : '') + '" type="button" data-action="toggle-notifications"' + (notificationState.disabled ? ' disabled' : '') + '>' + notificationState.icon + ' ' + escapeHtml(notificationState.label) + '</button>'
@@ -2255,7 +2251,7 @@
       }else{
         var fallback = typeof window.scadaGetInstallFallbackMessage === "function"
           ? window.scadaGetInstallFallbackMessage(getInstallPlatform())
-          : "Install prompt not available yet. Open the browser menu and choose Install app or Add to Home screen.";
+          : "Browser menu → Install app or Add to Home screen";
         if(typeof window.alert === "function") window.alert(fallback);
         scheduleRender();
       }
@@ -2855,7 +2851,7 @@
       order.forEach(function(k){ var hi3 = hot.indexOf(k), c = hi3 >= 0 ? cols[hi3] : "rgba(148,163,184,.45)", w = hi3 >= 0 || ks.length === 1 ? 2.2 : 1.1, pts = [];
         if(isT) H.forEach(function(p){ if(isFinite(p.T[k])){ pts.push(X(p.t0).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); pts.push(X(p.t).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); } });
         else { pts.push(X(t0).toFixed(1) + "," + Y(0).toFixed(1)); H.forEach(function(p){ pts.push(X(p.t).toFixed(1) + "," + Y(p.u[k] * 100).toFixed(1)); }); }
-        out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"><title>' + esc(lbl(k)) + ' · used ' + f(u[k] * 100, 3) + ' % · TST now ' + f(R.Tl[k], 0) + ' °C</title></polyline>'; });
+        out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"><title>' + esc(lbl(k)) + ' · used ' + f(u[k] * 100, 3) + ' % · Last TST ' + f(R.Tl[k], 0) + ' °C</title></polyline>'; });
       out += '<text x="44" y="' + (Hh - 5) + '" class="tlu-ax">' + esc(startShort) + '</text><text x="' + (W - 54) + '" y="' + (Hh - 5) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text></svg>';
       return out; }
     var leg = hot.map(function(k, j){ return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' ' + f(u[k] * 100, 2) + '%</span>'; }).join("") + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover a line)</span>' : '');
@@ -2870,13 +2866,24 @@
     var R = compute(); LAST = R; if(!R){ host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage ' + datePickerHtml + '</div><div class="tlu-n">No TST survey since tube replacement (' + esc(startFull) + ') yet.</div></div>'; return; }
     var u = R.used, avg = u.reduce(function(a, b){ return a + b; }, 0) / 60, wk = 0; u.forEach(function(v, k){ if(v > u[wk]) wk = k; });
     var yrs = function(k){ return R.rate[k] > 0 ? (1 - u[k]) / R.rate[k] / 8760 : Infinity; };
-    var rsDay = R.rate.reduce(function(a, b){ return a + b; }, 0) * 24 * PER_PH * TUBE_RS, lastRow = R.rows[R.rows.length - 1];
+    var rsDay = R.rate.reduce(function(a, b){ return a + b; }, 0) * 24 * PER_PH * TUBE_RS;
     var maxU = Math.max.apply(null, u.concat([1e-9]));
-    var tiles = '<div class="tlu-t"><div><span>Cumulative · worst peep hole</span><b>' + f(u[wk] * 100, 3) + ' % used</b><i>' + esc(lbl(wk)) + ' · since ' + esc(startShort) + '</i></div>'
-      + '<div><span>Cumulative · furnace average</span><b>' + f(avg * 100, 3) + ' % used</b><i>since ' + esc(startShort) + '</i></div>'
-      + '<div><span>Last survey · worst life rate</span><b>' + (isFinite(yrs(wk)) ? f(R.rate[wk]*100000, 2) + ' h life / op. h' : '—') + '</b><i>' + esc(lbl(wk)) + ' if today\'s TST continues</i></div>'
-      + '<div><span>Non-cash · equivalent wear/day</span><b style="color:#f87171">' + money(rsDay) + '</b><i>240 tubes × ₹' + f(TUBE_RS / 1e5, 1) + ' L, at today\'s TST</i></div></div>';
-    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since ' + esc(startShort) + ' · TST now ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since ' + esc(startShort) + ': colour and number = % of life used (green least, red most). Hover for TST now.</div></div>';
+    /* The fastest measured location can differ from the cumulative worst location. */
+    var fast = R.rate.map(function(v, k){ return [v, k]; }).filter(function(x){
+      return isFinite(R.Tl[x[1]]);
+    }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 6);
+    var tiles = '<div class="tlu-t"><div><span>Last survey · worst life rate</span><b>' +
+      (fast.length ? f(fast[0][0] * 100000, 2) + ' h life / op. h' : '—') +
+      '</b><i>' + (fast.length ? esc(lbl(fast[0][1])) : 'No readings') + '</i></div>'
+      + '<div><span>Cumulative · worst peep hole</span><b>' + f(u[wk] * 100, 3) + ' % used</b><i>' + esc(lbl(wk)) + ' · since ' + esc(startShort) + '</i></div>'
+      + '<div><span>Cumulative · furnace average</span><b>' + f(avg * 100, 3) + ' % used</b><i>since ' + esc(startShort) + '</i></div></div>';
+    var wear = '<details><summary>Engineering · Non-cash wear equivalents</summary><p>Estimated wear at last survey rates · ' +
+      money(rsDay) + '/day across measured locations. Replacement basis ' + money(TUBE_RS) +
+      ' per tube. Excluded from cash savings.</p><table class="tlu-tb"><tr><th>Location</th><th>Non-cash wear per day</th></tr>' +
+      fast.map(function(x){
+        return '<tr><td>' + esc(lbl(x[1])) + '</td><td>' + money(x[0] * 24 * PER_PH * TUBE_RS) + '</td></tr>';
+      }).join("") + '</table></details>';
+    var hm = '<div class="tlu-hm">' + Z.map(function(z, zi){ var c = ""; for(var i = 0; i < 15; i++){ var k = zi * 15 + i; c += '<div class="tlu-c" style="background:' + col(u[k] / maxU) + '" title="' + esc(lbl(k)) + ': ' + f(u[k] * 100, 3) + ' % used since ' + esc(startShort) + ' · Last TST ' + f(R.Tl[k], 0) + ' °C"><b>' + (i + 1) + '</b><small>' + f(u[k] * 100, 2) + '%</small></div>'; } return '<div class="tlu-r"><span>' + z[1] + '</span>' + c + '</div>'; }).join("") + '<div class="tlu-n">Cumulative since ' + esc(startShort) + ' · % used · Green lowest, red highest</div></div>';
     /* chart: cumulative % used, top 5 + average */
     var top = u.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 5).map(function(x){ return x[1]; });
     var H = R.hist, W = 640, Hh = 170, t0 = START, t1 = H[H.length - 1].t, ymax = Math.max.apply(null, H.map(function(p){ return Math.max.apply(null, top.map(function(k){ return p.u[k]; })); }).concat([1e-9]));
@@ -2888,12 +2895,11 @@
     var leg = top.map(function(k, j){ return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + '</span>'; }).join("") + '<span><i style="background:#94a3b8"></i>Furnace average</span>';
     var chart = '<div class="tlu-ch"><svg viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none" style="width:100%;height:' + Hh + 'px">' + ax + lines + '</svg><div class="tlu-lg">' + leg + '</div></div>';
     /* focus: fastest life use now */
-    var fast = R.rate.map(function(v, k){ return [v, k]; }).sort(function(a, b){ return b[0] - a[0]; }).slice(0, 6);
-    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>TST now</th><th>Used so far</th><th>Years left at today\'s TST</th><th>₹ / day now</th><th>Burners facing</th></tr>' + fast.map(function(x){ var k = x[1], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
-      return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td>' + f(u[k] * 100, 3) + ' %</td><td>' + (isFinite(yrs(k)) ? f(Math.min(99, yrs(k)), 1) : "—") + '</td><td>' + money(x[0] * 24 * PER_PH * TUBE_RS) + '</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>'; }).join("") + '</table><div class="tlu-n">Cut firing on these burners first: the AI-Assisted Advanced Process Control Advisor\'s Cut list targets the same tubes.</div>';
-    var tbl = '<details><summary>Per survey (life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Hours</th><th>Peak TST</th><th>Avg life used</th><th>Worst peep hole</th><th>₹ of tube life</th></tr>' + R.rows.slice().reverse().map(function(r){ return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + '</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.avg * 100, 4) + ' %</td><td>' + esc(lbl(r.worst)) + ' ' + f(r.worstD * 100, 4) + ' %</td><td>' + money(r.rs) + '</td></tr>'; }).join("") + '</table></div></details>';
+    var focus = '<table class="tlu-tb"><tr><th>Peep hole</th><th>Last TST</th><th>Used so far</th><th>Years at last TST</th><th>h life / op. h</th><th>Burners facing</th></tr>' + fast.map(function(x){ var k = x[1], zi = Math.floor(k / 15), ph = k % 15 + 1, walls = zi < 2 ? "A / B" : "C / D", rowsTxt = zi % 2 ? "rows 4–6" : "rows 1–3";
+      return '<tr><td>' + esc(lbl(k)) + '</td><td>' + f(R.Tl[k], 0) + ' °C</td><td>' + f(u[k] * 100, 3) + ' %</td><td>' + (isFinite(yrs(k)) ? f(Math.min(99, yrs(k)), 1) : "—") + '</td><td>' + f(x[0] * 100000, 2) + '</td><td>' + walls + ' · ' + rowsTxt + ' · B' + Math.max(1, ph - 1) + '–B' + Math.min(15, ph + 1) + '</td></tr>'; }).join("") + '</table><div class="tlu-n">Burners shown for location only. Check Advisor holds and site procedures.</div>';
+    var tbl = '<details><summary>Per survey (life used in each interval)</summary><div class="tlu-sc"><table class="tlu-tb"><tr><th>Survey</th><th>Hours</th><th>Peak TST</th><th>Avg life used</th><th>Worst peep hole</th><th>Non-cash wear equivalent (₹)</th></tr>' + R.rows.slice().reverse().map(function(r){ return '<tr><td>' + esc(String(r.dt).replace("T", " ").slice(0, 16)) + (r.shift ? " · " + esc(r.shift) : "") + '</td><td>' + f(r.h, 1) + '</td><td>' + f(r.peak, 0) + ' °C</td><td>' + f(r.avg * 100, 4) + ' %</td><td>' + esc(lbl(r.worst)) + ' ' + f(r.worstD * 100, 4) + ' %</td><td>' + money(r.rs) + '</td></tr>'; }).join("") + '</table></div></details>';
     function sel(k, opts){ return '<select onchange="window.tluFilter(\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (String(FIL[k]) === String(o[0]) ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>'; }
-    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage &amp; design basis <small>Paralloy H39 WM (14.35 mm, 22 kg/cm²g) · Licensor API 530 (' + getLim() + ' °C = 100,000 h)</small>' + datePickerHtml + '</div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Now: where life is being used fastest (at the latest survey TST)</div>' + focus + tbl + '</div>'; drawPair(); }
+    host.innerHTML = '<div class="tlu"><div class="tlu-h">Tube life usage <small>API 530 · Paralloy H39 WM · 970 °C = 100,000 h</small>' + datePickerHtml + '</div>' + tiles + '<div class="tlu-s">Cumulative life used by peep hole</div>' + hm + '<div class="tlu-f"><b>Per peep hole over time</b>' + sel("ch", [["AB","AB chamber"],["CD","CD chamber"]]) + sel("lv", [["both","Bottom + Top"],["bot","Bottom"],["top","Top"]]) + sel("ph", [[0,"All peep holes"]].concat([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(n){ return [n, "PH " + n]; }))) + '</div><div id="tluPair"></div><div class="tlu-s">Highest measured rates at last survey</div>' + focus + tbl + wear + '</div>'; drawPair(); }
   var css = '#tubeLifeUsage .tlu{margin:0 0 14px;padding:12px 14px;border-radius:14px;border:1px solid rgba(248,113,113,.3);background:rgba(15,23,42,.55);color:#e2e8f0;font-size:13px}'
     + 'body.light-theme #tubeLifeUsage .tlu{background:#fff;color:#0f172a;border-color:rgba(220,38,38,.25)}'
     + '#tubeLifeUsage .tlu-h{font-weight:800;font-size:15px;margin-bottom:8px}#tubeLifeUsage .tlu-h small{font-weight:500;opacity:.7;font-size:11px;margin-left:6px}'

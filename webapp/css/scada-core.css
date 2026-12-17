@@ -288,11 +288,6 @@ body.light-theme .interface-mode-note{color:#64748b;}
   color:var(--ls-ink);
   letter-spacing:0.4px;
 }
-.ls-portal-sub{
-  font-size:11.5px;
-  color:var(--ls-muted);
-  margin-top:4px;font-weight:500;
-}
 
 /* Body */
 .ls-body{flex:1;display:flex;min-height:0;overflow:hidden;}
@@ -302,7 +297,7 @@ body.light-theme .interface-mode-note{color:#64748b;}
   flex:1.2;
   background:var(--ls-hero);
   position:relative;overflow:hidden;
-  display:flex;align-items:flex-end;
+  display:flex;align-items:center;
   padding:50px 54px;
 }
 .ls-hero-flame{
@@ -365,19 +360,6 @@ body.light-theme .interface-mode-note{color:#64748b;}
   text-shadow:0 2px 24px rgba(0,0,0,0.6);
 }
 .ls-system-title span{color:#ff9950;}
-.ls-desc{
-  font-size:14px;
-  color:#e1e5e9;
-  line-height:1.75;margin-bottom:30px;
-}
-.ls-badges{display:flex;flex-wrap:wrap;gap:10px;}
-.ls-badge{
-  background:rgba(255,255,255,0.05);
-  border:1px solid rgba(255,255,255,0.22);
-  color:#f4ece1;
-  font-size:12px;font-weight:600;
-  padding:5px 14px;border-radius:20px;letter-spacing:0.3px;
-}
 .ls-info-strip{
   position:absolute;bottom:0;left:0;right:0;
   background:linear-gradient(90deg,rgba(0,0,0,0.5),rgba(0,0,0,0.3));
@@ -403,12 +385,7 @@ body.light-theme .interface-mode-note{color:#64748b;}
   color:var(--ls-ink);
   margin-bottom:5px;
 }
-.ls-card-sub{
-  font-size:13px;
-  color:var(--ls-muted);
-  margin-bottom:20px;font-weight:500;
-}
-.ls-accent-bar{width:36px;height:3px;background:#F37022;border-radius:2px;margin-bottom:28px;}
+.ls-accent-bar{margin-top:8px;width:36px;height:3px;background:#F37022;border-radius:2px;margin-bottom:28px;}
 .ls-field{margin-bottom:18px;}
 .ls-label{
   display:block;font-size:11px;
@@ -681,16 +658,6 @@ body.light-theme .interface-mode-note{color:#64748b;}
     font-size:20px;
     margin-bottom:8px;
   }
-  .ls-desc{
-    font-size:11px;
-    line-height:1.45;
-    margin-bottom:10px;
-  }
-  .ls-badges{gap:6px;}
-  .ls-badge{
-    font-size:10px;
-    padding:4px 10px;
-  }
   .ls-info-strip{
     position:static;
     margin-top:6px;
@@ -709,7 +676,6 @@ body.light-theme .interface-mode-note{color:#64748b;}
     justify-content:flex-start;
   }
   .ls-card-title{font-size:20px;}
-  .ls-card-sub{font-size:12px;margin-bottom:12px;}
   .ls-accent-bar{margin-bottom:14px;}
   .ls-field{margin-bottom:12px;}
   .ls-label{font-size:10px;margin-bottom:5px;}
@@ -760,8 +726,7 @@ body.light-theme .interface-mode-note{color:#64748b;}
     border-top:1px solid rgba(243,112,34,0.3);
     box-shadow:0 10px 40px rgba(0,0,0,0.45);
   }
-  .ls-card-title,
-  .ls-card-sub{
+  .ls-card-title{
     text-align:center;
   }
   .ls-accent-bar{
@@ -9787,9 +9752,9 @@ body.light-theme .hm-adjust-empty{
   #loginScreen .ls-hero{
     display:flex !important;
     flex:1 0 auto;
-    min-height:0;
+    min-height:200px;
     padding:18px 16px 46px !important;
-    align-items:flex-start !important;
+    align-items:center !important;
     border-radius:20px;
     background:var(--ls-hero);
   }
@@ -9821,24 +9786,6 @@ body.light-theme .hm-adjust-empty{
     line-height:1.12 !important;
     margin-bottom:10px !important;
   }
-  #loginScreen .ls-desc{
-    display:block !important;
-    max-width:62% !important;
-    margin-bottom:14px !important;
-    font-size:12px !important;
-    line-height:1.55 !important;
-  }
-  #loginScreen .ls-desc br{display:none;}
-  #loginScreen .ls-badges{
-    display:flex !important;
-    flex-wrap:wrap !important;
-    gap:7px !important;
-  }
-  #loginScreen .ls-badge{
-    font-size:9.5px !important;
-    padding:5px 10px !important;
-    background:rgba(24,37,50,0.78) !important;
-  }
   #loginScreen .ls-info-strip,
   #loginScreen .ls-security,
   #loginScreen .ls-footer{
@@ -9863,11 +9810,6 @@ body.light-theme .hm-adjust-empty{
     font-size:24px !important;
     text-align:left !important;
     margin-bottom:6px !important;
-  }
-  #loginScreen .ls-card-sub{
-    font-size:13px !important;
-    text-align:left !important;
-    margin-bottom:12px !important;
   }
   #loginScreen .ls-accent-bar{
     width:84px !important;
@@ -9958,13 +9900,11 @@ body.light-theme .hm-adjust-empty{
 @media (max-width:900px) and (max-height:670px){
   #loginScreen .ls-header{padding:6px 12px !important;}
   #loginScreen .ls-iocl-svg{width:38px !important;height:38px !important;}
-  #loginScreen .ls-hero{padding:12px 12px 38px !important;}
+  #loginScreen .ls-hero{min-height:160px;padding:12px 12px 38px !important;}
   #loginScreen .ls-tagline,
-  #loginScreen .ls-system-title,
-  #loginScreen .ls-desc{margin-bottom:6px !important;}
+  #loginScreen .ls-system-title{margin-bottom:6px !important;}
   #loginScreen .ls-field{margin-bottom:8px !important;}
   #loginScreen .ls-input-box{min-height:46px !important;}
   #loginScreen .ls-input{padding:10px 8px 10px 0 !important;}
-  #loginScreen .ls-card-sub{margin-bottom:8px !important;}
   #loginScreen .ls-accent-bar{margin-bottom:10px !important;}
 }
