@@ -194,7 +194,10 @@
       !d.preview &&
       ((keep && old.contains(document.activeElement)) ||
         (oldEvidence && root.contains(document.activeElement) && document.activeElement.closest("form")) ||
-        (root.contains(document.activeElement) && document.activeElement.tagName === "INPUT"))
+        /* Keep an open native shift picker attached until the change event. */
+        (root.contains(document.activeElement) &&
+          (document.activeElement.tagName === "INPUT" ||
+            document.activeElement.getAttribute("data-rx-field") === "shift")))
     )
       return;
     var drafts = [];
