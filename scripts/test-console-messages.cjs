@@ -1,0 +1,82 @@
+/* Run the deployed save and notification handlers with an in-memory transport. */
+const fs = require("node:fs");
+const vm = require("node:vm");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const engine = fs.readFileSync("webapp/js/scada-engine.js", "utf8");
+
+function between(start, end) {
+  const left = engine.indexOf(start), right = engine.indexOf(end, left + 1);
+  assert(left >= 0 && right > left, "Missing handler " + start);
+  return engine.slice(left, right);
+}
+
+function saveContext() {
+  const noop = () => {};
+  const calls = [];
+  const context = {
+    window: {}, burnerPending: {A:1}, cleaningPending: {A:1},
+    commitBurnerPending:noop, refreshBurnerWallTablesInPlace:()=>true,
+    commitCleaningPending:noop, buildCleaningTable:noop, data:{},
+    WALL_NAMES:[], loadCleaningLog:noop, loadCleaningHistory:noop,
+    loadTipData:()=>[], TD_PROCESS_FIELD_BINDINGS:[], tempDataEntries:[],
+    XLSX:{utils:{book_new:()=>({}),aoa_to_sheet:()=>({}),book_append_sheet:noop}},
+    appendReformerSettingsSheet:noop, SERVER_SYNC_FILE_NAME:"test.xlsx",
+    syncHealthMarkSyncing:noop, syncHealthMarkOk:noop, syncHealthMarkQueued:noop,
+    markCurrentAutoSyncDigest:noop, showSaveActionToast:text=>calls.push(text),
+    broadcastSharedNotification:key=>calls.push(key),
+    autoExportToServer:()=>true, calls
+  };
+  vm.runInNewContext(between("async function exportToExcel(options)", "/* =================================================="), context);
+  return context;
+}
+
+test("a combined shift save waits for central acceptance and gives one confirmation", async () => {
+  const ctx = saveContext();
+  let finish;
+  ctx.autoExportToServer = () => new Promise(resolve => {finish=resolve;});
+  const pending = ctx.exportToExcel({tstSave:true});
+  assert.deepEqual(ctx.calls, []);
+  finish(true);
+  assert.equal(await pending, true);
+  assert.deepEqual(ctx.calls, ["✓ Saved to server", "shift_saved"]);
+});
+
+test("a queued upload only shows its warning, and silent sync stays quiet", async () => {
+  for(const result of ["queued",false]){
+    const ctx = saveContext();
+    ctx.autoExportToServer = () => result;
+    assert.equal(await ctx.exportToExcel(), "queued");
+    assert.equal(ctx.calls.length,1);
+    assert.match(ctx.calls[0],/queued/);
+    await ctx.exportToExcel({silent:true});
+    assert.equal(ctx.calls.length,1);
+  }
+  const ctx = saveContext();
+  await ctx.exportToExcel({silent:true});
+  assert.deepEqual(ctx.calls,[]);
+});
+
+test("remote saves refresh the data without a notification, other alerts still arrive", () => {
+  let receive;
+  const imports = [], alerts = [];
+  const channel = {
+    on(type, filter, handler){receive=handler;return this;},
+    subscribe(cb){ cb("SUBSCRIBED"); }
+  };
+  const ctx = {
+    supaClient:{channel:()=>channel},realtimeNotifyChannel:null,realtimeNotifyClientId:"me",
+    notifyIfAllowed:title=>alerts.push(title),triggerServerAutoImport:key=>imports.push(key),
+    setTimeout:fn=>fn()
+  };
+  vm.runInNewContext(between("var realtimeNotifySubscribed", "function startRealtimeNotifyEnsureLoop"),ctx);
+  ctx.subscribeCrossDeviceNotifications();
+  const types = ["shift_saved","burner_data_saved","burner_cleaning_saved",
+    "burner_tip_data_saved","tst_data_saved","post_cleaning_burner_nudge"];
+  for(const eventType of types)receive({payload:{eventType,senderId:"other"}});
+  receive({payload:{eventType:"shift_saved",senderId:"me"}});
+  assert.equal(imports.length,types.length);
+  assert.deepEqual(alerts,[]);
+  receive({payload:{eventType:"alarm",senderId:"other",title:"Burner alarm"}});
+  assert.deepEqual(alerts,["Burner alarm"]);
+});

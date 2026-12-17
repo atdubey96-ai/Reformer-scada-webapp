@@ -454,7 +454,7 @@ async function toggleNotifications(){
     saveNotificationPrefs();
     updateNotificationToggleUI();
     showToast("🔔 Notifications turned on.");
-    notifyIfAllowed("SCADA Alerts Enabled", "You will receive save and alarm notifications.", "scada_notify_on", 0);
+    notifyIfAllowed("SCADA Alerts Enabled", "Alarm notifications enabled.", "scada_notify_on", 0);
     return;
   }
 
@@ -470,7 +470,7 @@ async function toggleNotifications(){
       saveNotificationPrefs();
       updateNotificationToggleUI();
       showToast("🔔 Notifications turned on.");
-      notifyIfAllowed("SCADA Alerts Enabled", "You will receive save and alarm notifications.", "scada_notify_on", 0);
+      notifyIfAllowed("SCADA Alerts Enabled", "Alarm notifications enabled.", "scada_notify_on", 0);
     }else{
       notificationsEnabled = false;
       saveNotificationPrefs();
@@ -558,6 +558,13 @@ function cleanupRealtimeNotifyChannel(){
   realtimeNotifySubscribed = false;
 }
 
+/* Older clients also send these events. Keep the import signal quiet on this device. */
+function isRoutineSaveEvent(type){
+  return type === "shift_saved" || type === "burner_data_saved" ||
+    type === "burner_cleaning_saved" || type === "burner_tip_data_saved" ||
+    type === "tst_data_saved" || type === "post_cleaning_burner_nudge";
+}
+
 function subscribeCrossDeviceNotifications(){
   if(!supaClient) return;
   if(realtimeNotifyChannel && realtimeNotifySubscribed) return;
@@ -576,7 +583,7 @@ function subscribeCrossDeviceNotifications(){
           var title = p.title || "SCADA Update";
           var body = p.body || "New data was saved from another device.";
           var tag = "shared_" + (p.eventType || "save") + "_" + (p.eventId || Date.now());
-          notifyIfAllowed(title, body, tag, 0);
+          if(!isRoutineSaveEvent(p.eventType)) notifyIfAllowed(title, body, tag, 0);
           setTimeout(function(){
             triggerServerAutoImport("realtime-broadcast");
           }, 450);
@@ -644,11 +651,6 @@ function broadcastSharedNotification(eventType, title, body){
   }catch(e){}
 }
 
-function notifyAndBroadcast(eventType, title, body, tag, cooldownMs){
-  notifyIfAllowed(title, body, tag, cooldownMs);
-  broadcastSharedNotification(eventType, title, body);
-}
-
 var serverSaveWatcherTimer = null;
 var serverSaveWatcherLastAt = "";
 var serverSaveWatcherBootstrapped = false;
@@ -685,13 +687,6 @@ function startServerSaveWatcher(){
         var myEmp = (getLoggedInEmpId() || "").trim();
         var sender = String(row.uploaded_by || "").trim();
         if(sender && myEmp && sender === myEmp) return;
-        var byTxt = sender ? (" by EMP-" + sender) : "";
-        notifyIfAllowed(
-          "Central Data Saved",
-          "New burner data was saved" + byTxt + ".",
-          "server_save_" + createdAt,
-          0
-        );
         triggerServerAutoImport("save-watcher");
       }
     }catch(e){}
@@ -2935,12 +2930,6 @@ function refreshThemeSensitivePanels(){
 /* Track the last imported file name so Save writes back same filename */
 let lastImportedFileName = "Burner_SCADA_Report.xlsx";
 
-function showPostCleaningBurnerDataNudge(){
-  var body = "After burner cleaning, if burner condition changed, update inline Burner Data in Burner Data & Analysis tab.";
-  showSaveActionToast("📝 Nudge: After cleaning, update inline Burner Data if condition changed.");
-  notifyAndBroadcast("post_cleaning_burner_nudge", "Post-Cleaning Nudge", body, "post_cleaning_burner_nudge", 4000);
-}
-
 var REFORMER_SETTINGS_SHEET_NAME = "Reformer Settings";
 
 function appendReformerSettingsSheet(wb){
@@ -3043,10 +3032,6 @@ async function exportToExcel(options){
   commitBurnerPending();
   if(hadBurnerPending){
     if(!refreshBurnerWallTablesInPlace()) render();
-    if(!silent){
-      showSaveActionToast("✅ Burner data saved successfully");
-      notifyAndBroadcast("burner_data_saved", "Burner Data Saved", "New burner data has been saved.", "burner_data_saved", 3000);
-    }
   }
 
   /* Commit pending cleaning changes */
@@ -3054,11 +3039,6 @@ async function exportToExcel(options){
   commitCleaningPending();
   if(hadCleaningPending){
     buildCleaningTable();
-    if(!silent){
-      showSaveActionToast("✅ Cleaning dates saved successfully");
-      notifyAndBroadcast("burner_cleaning_saved", "Burner Cleaning Saved", "New burner cleaning data has been saved.", "burner_cleaning_saved", 3000);
-      setTimeout(showPostCleaningBurnerDataNudge, 900);
-    }
   }
 
   const wb = XLSX.utils.book_new();
@@ -3200,7 +3180,12 @@ async function exportToExcel(options){
   if(saveStatus === true){
     syncHealthMarkOk(new Date(), "Uploaded");
     markCurrentAutoSyncDigest();
-    if(!silent) showSaveActionToast("✅ Saved to central SCADA server");
+    if(!silent){
+      showSaveActionToast(options.savedMessage || "✓ Saved to server");
+      if(hadBurnerPending || hadCleaningPending || options.tstSave){
+        broadcastSharedNotification("shift_saved", "Shift log", "Shift data updated.");
+      }
+    }
     return true;
   }
   if(saveStatus === "queued"){
@@ -3247,13 +3232,11 @@ function setRefreshButtonBusy(busy){
 }
 async function smartRefresh(){
   if(smartRefreshInFlight){
-    showHeaderActionToast("⏳ Refresh already in progress");
     return false;
   }
   smartRefreshInFlight = true;
   setRefreshButtonBusy(true);
   clearSyncDebug("Manual refresh");
-  showHeaderActionToast("🔄 Refreshing...");
   flushQueuedServerExport(false).catch(function(){});
   try{
     var okServer = await withTimeout(autoImportFromServer(true), 22000);
@@ -3667,12 +3650,12 @@ function clearTipUnsaved(){
   if(b) b.style.display = "none";
 }
 
-function saveTipData(){
+function saveTipData(quiet){
   collectTipFromDOM();
   saveTipDataStore(tipRows);
   clearTipUnsaved();
-  showSaveActionToast("✅ Burner tip data saved successfully!");
-  notifyAndBroadcast("burner_tip_data_saved", "Burner Tip Data Saved", "Burner tip inspection data has been saved.", "burner_tip_data_saved", 3000);
+  if(quiet !== true) showSaveActionToast("✓ Tip log saved locally");
+  return true;
 }
 
 function collectTipFromDOM(){
@@ -4154,7 +4137,6 @@ function saveBurnerEditedDates(){
   buildCleaningTable();
 
   showSaveActionToast("✅ Cleaning dates updated for Wall " + sel.wall + " R" + sel.row + " B" + sel.burner);
-  setTimeout(showPostCleaningBurnerDataNudge, 900);
 }
 function renderBurnerHistoryPreview(){
   var wall = document.getElementById("bh-wall").value;
@@ -6663,7 +6645,6 @@ function handleGlobalRefreshClick(){
   var tab = active && active.id ? active.id.replace('tab-','') : '';
   if(tab === 'alarms'){
     refreshAlarmPanel();
-    showHeaderActionToast("↻ Alarm panel refreshed");
     return;
   }
   if(tab === 'jobsreformer' && typeof exportJobsReformerToServer === 'function'){
@@ -6697,7 +6678,6 @@ function handleGlobalRefreshClick(){
     scheduleCuboidFrameDataPush(20, true);
     refreshCuboidLegendPanels(true);
     scheduleCuboidExtendedRefresh(60, true);
-    showHeaderActionToast("↻ Twin view refreshed");
     return;
   }
   smartRefresh();
@@ -8388,7 +8368,7 @@ async function flushQueuedServerExport(showMsg){
         });
         updateLastSyncLabel(new Date());
         syncHealthMarkOk(new Date(), "Queued upload sent");
-        if(showMsg) showSaveActionToast("✅ Pending save synced to central server");
+        if(showMsg) showSaveActionToast("✓ Pending save synced");
         return true;
       }
       setCentralReachability(false);
@@ -13044,11 +13024,8 @@ async function saveTempData(){
   if(typeof scheduleCuboidFrameDataPush === "function") scheduleCuboidFrameDataPush(14, false);
   renderTempDataTable();
   clearTempData();
-  showSaveActionToast(wasEdit ? "✅ Temperature entry updated." : "✅ Temperature entry saved successfully!");
-  notifyAndBroadcast("tst_data_saved", wasEdit ? "TST Data Updated" : "TST Data Saved", wasEdit ? "A TST entry was updated successfully." : "A new TST entry was saved successfully.", "tst_data_saved", 5000);
-
   try{
-    await exportToExcel();
+    await exportToExcel({ tstSave:true });
   }catch(syncErr){
     console.warn("Auto save-to-file after TST save failed:", syncErr);
     showSaveActionToast("⚠ Entry saved, but burner data file sync failed.");

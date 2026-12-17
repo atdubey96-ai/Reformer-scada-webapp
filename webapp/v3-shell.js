@@ -683,22 +683,31 @@
     if(tp) parts.push("tip log edits");
     var txt = $("#v3ActTxt"), pill = $("#v3ActPill");
     if(txt) txt.textContent = parts.length ? parts.join(" · ") : "Nothing to save yet.";
-    if(pill){ pill.textContent = parts.length ? "Unsaved" : "Saved"; pill.className = "v3-pill " + (parts.length ? "v3-w" : "v3-ok"); pill.title = parts.length ? parts.join(" · ") : "All changes saved"; }
+    if(pill){ pill.textContent = parts.length ? "Unsaved" : "No edits"; pill.className = "v3-pill " + (parts.length ? "v3-w" : ""); pill.title = parts.length ? parts.join(" · ") : "No pending edits. Check sync status for uploads."; }
     var d = $("#v3Discard"); if(d) d.style.display = state.sub === "tst" ? "" : "none";
   }
   async function saveShiftLog(){
     var btn = $("#v3Save"); if(btn){ btn.disabled = true; btn.textContent = "Saving…"; }
     try{
-      if(state.tipDirty){ call("saveTipData"); state.tipDirty = false; }
+      var hadTip = state.tipDirty;
+      if(hadTip){
+        if(!call("saveTipData", true)) throw new Error("Tip log save failed");
+        state.tipDirty = false;
+      }
       if(tstHasValues()){
         await call("saveTempData");
         state.tstDirty = tstHasValues();
       } else if(burnerDirty() || cleaningDirty()){
         await call("exportToExcel");
+      } else if(hadTip){
+        call("showSaveActionToast", "✓ Tip log saved locally");
       } else {
-        call("showToast", "Nothing new to save.");
+        call("showToast", "No changes to save.");
       }
-    }catch(e){ console.warn("[v3] save", e); }
+    }catch(e){
+      console.warn("[v3] save", e);
+      call("showSaveActionToast", "Save failed. Check the shift log and retry.");
+    }
     if(btn){ btn.disabled = false; btn.textContent = "Save shift log"; }
     syncActBar();
   }
