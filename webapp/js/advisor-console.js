@@ -8,6 +8,7 @@
     point = V.point,
     ist = V.ist;
   var paths = {
+    pause: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.8 8.5v7m4.4-7v7",
     down: "M6 9l6 6 6-6",
     right: "M9 6l6 6-6 6",
     left: "M15 6l-6 6 6 6",
@@ -237,7 +238,7 @@
         "O₂ below 1.5%",
         "red"
       );
-    if (sc.low || (num(sc.val) && sc.val < 2.8))
+    if (sc.low || (num(sc.val) && sc.val < Math.max(2.8, sc.min || 0)))
       add(
         "steam",
         "Review the steam-to-carbon ratio",
@@ -277,11 +278,15 @@
       );
     if (!d.row.model)
       add("plan", "Check the saved shift record", "Waiting for the first calculation.", "Pending", "gold");
-    if (o.untrusted || !num(o.from))
+    if (o.untrusted || o.skewed || !num(o.from))
       add(
         "oxygen",
         "Verify the oxygen measurement",
-        o.untrusted ? "The oxygen reading is unconfirmed." : "No validated oxygen value is available.",
+        o.skewed
+          ? "Air and fuel times differ by over 15 min."
+          : o.untrusted
+            ? "The oxygen reading is unconfirmed."
+            : "No validated oxygen value is available.",
         "Unverified",
         "gold"
       );
@@ -312,46 +317,58 @@
   function actions(d, b) {
     var items = checks(d, b),
       events = eventsFor(d),
-      r = d.row,
-      reasons = (r.reasons || []).map(esc);
+      sc = d.row.sc || {},
+      hot = hotList(d.x);
     var rows = items
-      .map(function (it, i) {
+      .map(function (it) {
         var found = events
           .filter(function (e) {
             return e.info.check === it.id;
           })
           .pop();
+        var name = it.title,
+          desc = it.reason,
+          status = badge(esc(it.status), it.color);
+        var kind = "list";
+        if (it.id === "steam" && num(sc.val)) {
+          name = "Check steam-to-carbon ratio";
+          desc = "Minimum " + number(Math.max(2.8, sc.min || 0), 2);
+          status = '<span class="rxRead low">' + number(sc.val, 2) + "<small>Low</small></span>";
+          kind = "settings";
+        }
+        if (it.id === "thermal") {
+          name = "Check " + hot.length + " hot " + (hot.length === 1 ? "reading" : "readings");
+          desc = "Hottest at " + point(hot[0].i).replace(" · PH ", ", peep hole ");
+          status = '<span class="rxRead">' + number(d.x.peak, 1) + " °C<small>Watch 950 °C</small></span>";
+          kind = "thermo";
+        }
+        if (it.id === "oxygen") {
+          name = "Verify oxygen reading";
+          kind = "waves";
+        }
         return btn(
           "check:" + it.id,
           '<span class="index">' +
-            ("0" + (i + 1)).slice(-2) +
+            icon(kind, 19) +
             '</span><span class="text"><b>' +
-            esc(it.title) +
+            esc(name) +
             "</b><small>" +
-            esc(it.reason) +
+            esc(desc) +
             "</small>" +
             (found ? "<small>Last entry · " + esc(found.info.outcome) + "</small>" : "") +
             '</span><span class="space"></span>' +
-            badge(esc(it.status), it.color) +
+            status +
             icon("right", 16),
           "priority"
         );
       })
       .join("");
-    var details =
-      "<details><summary>Why advice is on hold</summary><div>Information only. No work order issued. " +
-      (reasons.length ? reasons.join(" · ") : "Prospective validation and site review are required.") +
-      "</div></details>";
     return panel(
-      "This shift’s priorities",
+      "Shift checks",
       '<div class="priorities">' +
         (rows || empty("No flagged checks. The Advisor remains in information-only mode.")) +
-        '</div><div class="under">' +
-        details +
-        '<span class="space"></span>' +
-        btn("tool:checks", icon("list", 15) + "Check log", "log") +
         "</div>",
-      badge(items.length + (items.length === 1 ? " check" : " checks"), items.length ? "gold" : "blue"),
+      link("tool:checks", "Check log"),
       "actions"
     );
   }
@@ -375,7 +392,8 @@
         ["o2", "Analyzer O₂ · %"],
         ["load", "HGU load · %"]
       ]);
-    var range = a && num(a.width) && num(a.peak) ? number(a.peak - a.width) + "–" + number(a.peak + a.width) : "—";
+    var range =
+      a && num(a.width) && num(a.peak) ? number(a.peak - a.width) + "–" + number(a.peak + a.width) : "—";
     var content = table(
       ["Parameter", ist(x.at).slice(11), "Forecast", "90% range"],
       rows.map(function (row) {
@@ -564,9 +582,15 @@
     var holds = a.holds.map(esc);
     var restrictions =
       '<div class="brHolds"><b>No work order</b>' +
-      (holds.length ? "<span>" + holds.slice(0, 4).join(" · ") + "</span>" : "<span>Validation pending</span>") +
+      (holds.length
+        ? "<span>" + holds.slice(0, 4).join(" · ") + "</span>"
+        : "<span>Validation pending</span>") +
       (holds.length > 4
-        ? "<details><summary>All restrictions (" + holds.length + ")</summary>" + holds.join(" · ") + "</details>"
+        ? "<details><summary>All restrictions (" +
+          holds.length +
+          ")</summary>" +
+          holds.join(" · ") +
+          "</details>"
         : "") +
       "</div>";
 
@@ -691,6 +715,212 @@
       "</section>"
     );
   }
+  function fold(id, title, body, expanded) {
+    return (
+      '<details class="rxDetails" data-rx-detail="' +
+      id +
+      '"' +
+      (expanded ? " open" : "") +
+      "><summary>" +
+      title +
+      '</summary><div class="rxExtra">' +
+      body +
+      "</div></details>"
+    );
+  }
+
+  // The saved optimizer scenario and the time-series forecast have different meanings.
+  // Never substitute the scenario temperature for a missing forecast.
+  function burnerStatus(d, a, hot) {
+    var n = a.moves.length,
+      bad = a.issues.length > 0;
+    var title = hot
+      ? "TST limit reached · Burner adjustments on hold"
+      : bad || a.holds.length
+        ? "Burner adjustments on hold"
+        : !d.row.model
+          ? "Waiting for a burner plan"
+          : n
+            ? "Burner adjustments for review"
+            : "No burner changes recorded";
+    var issue =
+      a.mismatches && a.issues.length === 1
+        ? "The plan conflicts with the survey at " +
+          (a.mismatches === n ? (n === 1 ? "one" : "all " + n) : a.mismatches + " of " + n) +
+          (n === 1 ? " burner" : " burners")
+        : a.issues.join(" · ");
+    var description = bad
+      ? esc(issue) + ". <b>Do not apply this plan.</b>"
+      : !d.row.model
+        ? "No saved calculation for this survey."
+        : a.holds.length
+          ? esc(a.holds.slice(0, 2).join(" · ")) + ". No work order issued."
+          : "Information only. No work order issued.";
+    var label = n ? "Review " + n + (n === 1 ? " burner" : " burners") : "Review plan";
+    return (
+      '<section class="rxHold' +
+      (bad || a.holds.length ? " blocked" : "") +
+      '">' +
+      '<span class="signal">' +
+      icon(bad || a.holds.length ? "pause" : "flame", 26) +
+      "</span><div><strong>" +
+      title +
+      "</strong><p>" +
+      description +
+      "</p></div>" +
+      btn("burners", label + icon("right", 16), "reviewPlan", 'aria-haspopup="dialog"') +
+      "</section>"
+    );
+  }
+
+  function burnerDrawer(d, b) {
+    var s = b.byDate[d.dt],
+      a = H.burners.inspect(d, s),
+      bad = a.issues.length > 0,
+      forecast = s && s.forecast,
+      r = d.row;
+    var message = bad ? "Do not apply this plan" : "Information only · No work order";
+    var comparison = a.moves.length
+      ? table(
+          ["Wall · Row · Burner", "Survey", bad ? "Plan assumed" : "Saved scenario"],
+          a.moves.map(function (m) {
+            return [
+              "<b>" + esc(m.location) + "</b>",
+              esc(m.actual),
+              '<span class="' +
+                (m.different ? "brFlag" : "") +
+                '">' +
+                esc(bad ? m.before : m.after) +
+                "</span>"
+            ];
+          }),
+          "surveyCompare"
+        )
+      : empty(r.model ? "No usable burner changes recorded." : "No saved plan for this survey.");
+    var note = bad ? a.issues.join(" · ") : "The saved scenario shows modelled changes only.";
+    var next = num(a.matches)
+      ? a.matches +
+        " of " +
+        a.moves.length +
+        " target states matched at +8 h. A match does not prove execution."
+      : a.next.dt
+        ? "Next survey · " + ist(a.next.at) + " IST"
+        : "Awaiting the exact +8 h survey.";
+    return (
+      '<div class="rxBurners"><div class="drawerTitle"><div><small>' +
+      ist(d.x.at) +
+      ' IST</small><b id="rxTitle">Burner plan review</b></div><span class="space"></span>' +
+      btn("close", "×", "cross", 'aria-label="Close"') +
+      '</div><div class="drawerBody"><div class="demo' +
+      (bad ? " blocked" : "") +
+      '">' +
+      icon("alert", 19) +
+      "<div><b>" +
+      message +
+      "</b><small>" +
+      esc(note) +
+      "</small></div></div><h3>" +
+      (bad ? "Survey compared with plan assumptions" : "Survey and saved scenario") +
+      "</h3>" +
+      comparison +
+      '<small class="rxNext">' +
+      esc(next) +
+      "</small><h3>Forecast and plan estimate</h3>" +
+      '<div class="rxCompare"><div><b>' +
+      value(forecast && forecast.peak, 1, "°C") +
+      "</b><span>Next survey forecast<small>" +
+      stamp(d.x.at + H.step) +
+      "</small></span></div><div><b>" +
+      value(r.model ? r.peak1 : null, 1, "°C") +
+      "</b><span>" +
+      (bad || d.legacy ? "Archived" : "Saved") +
+      " plan estimate<small>" +
+      (bad ? "Conflicting inputs · review only" : "Combined effect of the modelled plan") +
+      "</small></span></div></div>" +
+      (a.holds.length ? '<p class="rxRestrictions">' + esc(a.holds.join(" · ")) + "</p>" : "") +
+      '</div><div class="drawerFoot">' +
+      link("tool:pattern", "Full engineering record") +
+      '<span class="space"></span>' +
+      btn("close", "Back to shift", "btn save") +
+      "</div></div>"
+    );
+  }
+
+  function peakSummary(d, q, rows, ui) {
+    var a = q.s && q.s.forecast,
+      limit = limits(d),
+      hasPeak = a && num(a.peak),
+      hasBand = hasPeak && num(a.width),
+      upper = hasBand ? a.peak + a.width : null;
+    var warning = !hasPeak
+      ? "No forecast available for the next survey."
+      : !hasBand
+        ? "90% range unavailable. Limit risk is unassessed."
+        : "90% range <b>" +
+          number(a.peak - a.width) +
+          "–" +
+          number(upper) +
+          " °C</b>" +
+          (upper >= limit
+            ? (upper > limit ? " exceeds" : " reaches") + " the <b>" + limit + "&nbsp;°C</b> limit."
+            : " · Limit " + limit + "&nbsp;°C");
+    return panel(
+      ui.compact ? "Peak TST" : "Peak tube skin temperature",
+      '<div class="rxTemps"><div><small>Measured · ' +
+        ist(d.x.at).slice(11) +
+        "</small><b>" +
+        value(q.stats.peak, 1, "°C") +
+        "</b></div>" +
+        icon("arrow", 20) +
+        "<div><small>Forecast · " +
+        ist(d.x.at + H.step).slice(11) +
+        "</small><b>" +
+        value(a && a.peak, 1, "°C") +
+        "</b></div></div>" +
+        C.peak(rows.slice(-6), a, limit, ui.compact) +
+        '<div class="rxBand' +
+        (!hasBand || upper >= limit ? " caution" : "") +
+        '">' +
+        icon(!hasBand || upper >= limit ? "warn" : "info", 16) +
+        "<span>" +
+        warning +
+        "</span></div>",
+      link("tool:thermal", "All readings"),
+      "rxPeak"
+    );
+  }
+
+  function lastResult(d, q) {
+    var s = q.s,
+      paired = q.prev && s && num(s.error);
+    var values = paired
+      ? [
+          ["Forecast", s.from],
+          ["Measured", d.x.peak],
+          ["Error", s.error]
+        ]
+          .map(function (v) {
+            return "<div><small>" + v[0] + "</small><b>" + value(v[1], 1, "°C") + "</b></div>";
+          })
+          .join("")
+      : "<small>No exact 8-hour pair available.</small>";
+    var flag =
+      paired && (s.miss ? "Limit missed" : !s.band ? "Range unavailable" : !s.covered ? "Outside range" : "");
+    return (
+      '<section class="rxLast">' +
+      icon("history", 22) +
+      "<div><b>Last forecast check</b><small>" +
+      ist(d.x.at - H.step).slice(11) +
+      " to " +
+      ist(d.x.at).slice(11) +
+      ' IST</small></div><div class="rxValues">' +
+      values +
+      "</div>" +
+      (flag ? badge(flag, s.miss ? "red" : "gold") : "") +
+      link("reveal:shift", "Shift results") +
+      "</section>"
+    );
+  }
   function shift(d, b, ui) {
     var q = pair(d, b),
       s = q.s,
@@ -707,24 +937,26 @@
             ? "Historical replay"
             : "Reconstructed forecast";
     var strip =
-      '<div class="strip' +
-      (q.stats.hot ? " critical" : "") +
-      '"><span>' +
-      icon("warn", 17) +
+      '<div class="rxContext">' +
+      icon("history", 16) +
       "<b>" +
-      (q.stats.hot ? "TST limit reached" : "Advice withheld") +
-      '</b></span><i></i><span>Information only</span><div class="space"></div><span class="hist">' +
-      icon("history", 15) +
       source +
-      "</span>" +
+      '</b><span>Information only</span><span class="space"></span>' +
       (m
-        ? ""
-        : "<i></i><span>Survey " +
-          ist(d.x.at) +
-          " IST</span><i></i><span>" +
-          (d.legacy ? "Historical shift data" : d.row.dcs ? "DCS on record" : "DCS unverified") +
-          "</span>") +
+        ? ist(d.x.at).slice(11) + " IST"
+        : stamp(d.x.at) +
+          " · " +
+          (d.legacy ? "Historical shift data" : d.row.dcs ? "DCS on record" : "DCS unverified")) +
       "</div>";
+    var inspection = H.burners.inspect(d, s),
+      holdReasons = inspection.holds.map(esc);
+    var why = tip(
+      "Advice withheld · " +
+        (holdReasons.length
+          ? holdReasons.join(" · ")
+          : "Prospective validation and site review are required.") +
+        " · No work order issued."
+    );
     var k = cards([
       ["thermo", "Peak TST", value(q.stats.peak, 1, "°C"), q.stats.n + "/60 · Watch 950 °C", "gold"],
       ["trend", "Next peak forecast", value(a && a.peak, 1, "°C"), stamp(d.x.at + H.step), "blue"],
@@ -752,20 +984,25 @@
       ),
       "trend"
     );
-    return (
-      strip +
+    var more =
+      why +
       k +
-      burnerPanel(d, b, ui) +
-      '<div class="two">' +
-      actions(d, b) +
-      forecastTable(d, q, ui) +
-      "</div>" +
       explain(q, limit) +
       '<div class="two">' +
       previous(d, q) +
       benefits(d, q, b) +
       "</div>" +
-      chart
+      forecastTable(d, q, ui) +
+      chart;
+    return (
+      strip +
+      burnerStatus(d, inspection, q.stats.hot) +
+      '<div class="two rxOverview">' +
+      actions(d, b) +
+      peakSummary(d, q, rows, ui) +
+      "</div>" +
+      lastResult(d, q) +
+      fold("shift", "Shift results, forecasts and trends", more)
     );
   }
   function period(b, ui) {
@@ -903,33 +1140,68 @@
       });
     });
     var warn =
-      '<div class="note">' +
-      icon("history", 17) +
+      '<div class="rxContext">' +
+      icon("history", 16) +
       "<b>" +
       (t.frozen ? t.frozen + " on-time pairs" : "Historical replay") +
-      '</b><span class="rule"></span><span>' +
-      (num(verified)
-        ? "Reviewed months · " + cash(verified)
-        : full
-          ? "Verified savings pending"
-          : "Filtered model estimates") +
-      '</span><span class="space"></span>' +
-      (m ? "" : link("tool:evidence", "Review evidence")) +
+      "</b><span>" +
+      t.surveys +
+      ' surveys</span><span class="space"></span>' +
+      t.pairs +
+      (m ? " pairs" : " forecast comparisons") +
       "</div>";
-    var k = cards([
+    var evidenceNote = !full
+      ? "Verification covers reviewed months"
+      : !evidence.ready
+        ? "Evidence unavailable"
+        : issued.length
+          ? confirmed.length + " of " + issued.length + " shifts confirmed"
+          : "No issued moves";
+    var k =
+      '<section class="rxTotals">' +
       [
-        "money",
-        "Modelled net cash",
-        cash(t.scenarios ? t.net : null),
-        t.scenarios + " scenarios · Estimate",
-        "green"
-      ],
-      ["tube", "Potential life saved", life(t.lifeN ? t.life : null), "Peak equivalent · Non-cash", "blue"],
-      ["target", "Mean absolute error", value(score(t), 2, "°C"), "Target ≤ " + number(goal, 2) + " °C", "gold"],
-      ["list", "Surveys recorded", t.surveys, t.slots + " slots · " + t.missing + " missing", "grey"]
-    ]);
-    var dates = "<small>" + C.day(rows[0].at) + " – " + C.day(rows[rows.length - 1].at) + "</small>";
-    var money = panel("Cumulative cash · ₹", C.plot(rows, "cash", m), dates, "cashPlot");
+        [
+          "Verified cash savings",
+          num(verified) ? cash(verified) : full ? "Pending" : "See ledger",
+          num(verified) ? "Reviewed months only" : evidenceNote
+        ],
+        ["Modelled savings", cash(t.scenarios ? t.net : null), t.scenarios + " shift scenarios"],
+        [
+          m ? "Potential life saved" : "Potential tube life saved",
+          life(t.lifeN ? t.life : null),
+          "Non-cash estimate"
+        ]
+      ]
+        .map(function (it) {
+          return (
+            "<div><span>" +
+            it[0] +
+            "</span><b" +
+            (it[1].charAt(0) === "−" ? ' class="cost"' : "") +
+            ">" +
+            it[1] +
+            "</b><small>" +
+            it[2] +
+            "</small></div>"
+          );
+        })
+        .join("") +
+      "</section>";
+    var dates = C.day(rows[0].at) + " – " + C.day(rows[rows.length - 1].at);
+    var money = panel(
+      m ? "Savings trend" : "Modelled savings over time",
+      '<div class="rxSub">Cumulative model estimate · ' +
+        dates +
+        "</div>" +
+        C.plot(rows, "cash", m) +
+        tip(
+          t.scenarios
+            ? t.blocked + " of " + t.scenarios + " scenarios include warnings."
+            : "No modelled cash in this period."
+        ),
+      link("reveal:records", "Breakdown"),
+      "cashPlot"
+    );
     var errors = panel(
       "Forecast error · °C",
       C.plot(cmp.rolling, "error", m),
@@ -974,7 +1246,13 @@
         ]
           .map(function (it, i) {
             return (
-              "<div><span>" + it[0] + '</span><b class="' + (i > 2 ? "amber" : "") + '">' + it[1] + "</b></div>"
+              "<div><span>" +
+              it[0] +
+              '</span><b class="' +
+              (i > 2 ? "amber" : "") +
+              '">' +
+              it[1] +
+              "</b></div>"
             );
           })
           .join("") +
@@ -990,12 +1268,12 @@
     );
     var scale = Math.max(0.1, cmp.naive || 0, baseline || 0, score(t) || 0);
     var compare = panel(
-      "Accuracy against benchmarks",
-      '<div class="acc">' +
+      "Forecast accuracy",
+      '<div class="rxSub">Average peak TST error · lower is better</div>' +
+        '<div class="acc">' +
         [
-          ["No change", cmp.naive, "#91a2b8"],
-          ["3-shift median", baseline, "#d89031"],
           ["Advisor", score(t), "#2065c6"],
+          ["3-shift median", baseline, "#91a2b8"],
           ["Target", goal, "#13816c"]
         ]
           .map(function (it) {
@@ -1012,23 +1290,56 @@
             );
           })
           .join("") +
+        '</div><div class="rxBand' +
+        (t.miss || t.unassessed ? " caution" : "") +
+        '">' +
+        icon(t.miss || t.unassessed ? "warn" : "info", 17) +
+        (t.pairs
+          ? "<div><b>" +
+            t.events +
+            " events at or above 970 °C</b><small>" +
+            t.miss +
+            " missed warnings · " +
+            t.unassessed +
+            " without a range</small></div>"
+          : "No forecast pairs to assess.") +
         "</div>",
-      badge(!t.pairs ? "Pending" : score(t) <= goal ? "Within target" : "Target unmet", "gold"),
+      badge(
+        !t.pairs ? "Pending" : score(t) <= goal ? "Within target" : "Below target",
+        t.pairs && score(t) <= goal ? "blue" : "gold"
+      ),
       "overall"
     );
-    return (
-      warn +
-      k +
-      '<div class="two">' +
-      money +
-      errors +
-      '</div><div class="two wide">' +
+    var records =
+      tip(
+        t.slots +
+          " slots · " +
+          t.missing +
+          " missing · No-change error " +
+          number(cmp.naive, 2) +
+          " °C · " +
+          (num(verified)
+            ? "Verified savings cover reviewed months"
+            : full
+              ? "Verified savings pending"
+              : "Filtered model estimates")
+      ) +
+      '<div class="two wide">' +
       review +
       verification +
       '</div><div class="two">' +
+      errors +
       lifeChart +
+      "</div>" +
+      link("tool:evidence", "Review evidence");
+    return (
+      warn +
+      k +
+      '<div class="two rxResults">' +
+      money +
       compare +
-      "</div>"
+      "</div>" +
+      fold("records", "Monthly and shift results", records, ui.print)
     );
   }
   var zones = ["AB bottom", "AB top", "CD bottom", "CD top"];
@@ -1046,7 +1357,17 @@
         html += '<span class="rowKey">' + k + "</span>";
         for (j = start; j < end; j++) {
           var n = x.t[15 * i + j],
-            c = !num(n) ? "" : n >= limit ? "hot" : n >= 950 ? "wt" : n >= 940 ? "w3" : n >= 930 ? "w2" : "w1";
+            c = !num(n)
+              ? ""
+              : n >= limit
+                ? "hot"
+                : n >= 950
+                  ? "wt"
+                  : n >= 940
+                    ? "w3"
+                    : n >= 930
+                      ? "w2"
+                      : "w1";
           html +=
             '<div class="cell ' +
             c +
@@ -1285,7 +1606,9 @@
         'Engineering tools<select data-rx-field="tool" aria-label="Engineering tool">' +
         tools
           .map(function (it) {
-            return '<option value="' + it[0] + '" ' + (it[0] === k ? "selected" : "") + ">" + it[1] + "</option>";
+            return (
+              '<option value="' + it[0] + '" ' + (it[0] === k ? "selected" : "") + ">" + it[1] + "</option>"
+            );
           })
           .join("") +
         "</select></label>"
@@ -1313,12 +1636,14 @@
     return '<div class="eng">' + menu + "<article>" + content + "</article></div>";
   }
   function drawer(d, id) {
-    var b = V.book(d),
-      items = checks(d, b),
+    if (!d.curEntry || d.preview) return "";
+    var b = V.book(d);
+    if (id === "burners") return burnerDrawer(d, b);
+    var items = checks(d, b),
       item = items.filter(function (it) {
         return it.id === id;
       })[0];
-    if (!item || d.preview) return "";
+    if (!item) return "";
     var q = pair(d, b),
       hot = hotList(q.x)[0],
       details = "";
@@ -1378,7 +1703,9 @@
       '><legend>Outcome</legend><div class="outcomes">' +
       ["Done", "Partial", "Held", "Couldn’t do"]
         .map(function (label) {
-          return '<label><input type="radio" name="outcome" required value="' + label + '">' + label + "</label>";
+          return (
+            '<label><input type="radio" name="outcome" required value="' + label + '">' + label + "</label>"
+          );
         })
         .join("") +
       "</div></fieldset>" +
