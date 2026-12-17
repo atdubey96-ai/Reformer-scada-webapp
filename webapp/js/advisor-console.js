@@ -1241,7 +1241,7 @@
           ],
           ["Verified cash savings", num(verified) ? cash(verified) : full ? "Pending" : "See monthly ledger"],
           ["Forecast pairs", t.pairs + " · " + t.frozen + " on time"],
-          ["Missed 970 °C events", t.miss + " of " + t.events],
+          ["Missed 970 °C events", t.miss + " of " + t.events + " paired"],
           ["Events without a range", t.unassessed + " of " + t.events]
         ]
           .map(function (it, i) {
@@ -1267,6 +1267,11 @@
       "lifePlot"
     );
     var scale = Math.max(0.1, cmp.naive || 0, baseline || 0, score(t) || 0);
+    // A measured limit crossing still counts when there is no prior forecast to grade.
+    var high = rows.filter(function (row) {
+      return row.x && num(row.x.peak) && row.x.peak >= 970;
+    }).length;
+    var unpaired = high - t.events, alert = t.miss || t.unassessed || unpaired;
     var compare = panel(
       "Forecast accuracy",
       '<div class="rxSub">Average peak TST error · lower is better</div>' +
@@ -1291,17 +1296,19 @@
           })
           .join("") +
         '</div><div class="rxBand' +
-        (t.miss || t.unassessed ? " caution" : "") +
+        (alert ? " caution" : "") +
         '">' +
-        icon(t.miss || t.unassessed ? "warn" : "info", 17) +
-        (t.pairs
+        icon(alert ? "warn" : "info", 17) +
+        (t.pairs || high
           ? "<div><b>" +
-            t.events +
-            " events at or above 970 °C</b><small>" +
+            high +
+            (high === 1 ? " survey" : " surveys") + " at or above 970 °C</b><small>" +
             t.miss +
             " missed warnings · " +
             t.unassessed +
-            " without a range</small></div>"
+            " without a range" +
+            (unpaired ? " · " + unpaired + " unpaired" : "") +
+            "</small></div>"
           : "No forecast pairs to assess.") +
         "</div>",
       badge(

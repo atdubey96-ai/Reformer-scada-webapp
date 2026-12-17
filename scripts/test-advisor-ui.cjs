@@ -135,7 +135,7 @@ async function main(){
       const totals=page.locator("#v3AdvRoot .rxTotals");
       assert.match(await totals.textContent(),/Verified cash savingsPending.*Modelled savings.*96,766.*372\.88 h.*Non-cash/);
       assert.match(await read(),/Below target/);
-      assert.match(await read(),/12 events.*2 missed warnings.*2 without a range/);
+      assert.match(await read(),/13 surveys at or above 970 °C.*2 missed warnings.*2 without a range.*1 unpaired/);
       assert.equal(await page.locator("details[data-rx-detail=records][open]").count(),0);
       await fits(".rxResults, .rxTotals");
       await action("reveal:records");
