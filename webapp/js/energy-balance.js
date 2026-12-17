@@ -1575,7 +1575,7 @@
         + '<div class="refdash-mono refdash-strong" style="font-size:12px;color:var(--refdash-green);">'
         + (isFiniteNumber(metrics.preDeltaT) ? ("Delta T = " + formatValue(metrics.preDeltaT, 1) + " degC") : "Delta T = —")
         + '</div>'
-        + '<div class="refdash-comp-note" style="margin-top:8px;">Bed min follows the current TST data or latest saved TST fallback.</div>';
+        + '<div class="refdash-comp-note" style="margin-top:8px;">Bed minimum · Current survey or latest saved TST</div>';
     }
 
     renderTempProfileChart();
@@ -1632,7 +1632,7 @@
         + '<div class="refdash-eff-copy">'
         + '<div class="refdash-eff-kicker">Radiant Efficiency · Overall ' + formatValue(metrics.overallEff, 1) + '%</div>'
         + '<div class="refdash-mono refdash-eff-value">' + formatValue(metrics.efficiency, 2) + '<span class="refdash-eff-symbol">%</span></div>'
-        + '<div class="refdash-eff-note">Radiant = fuel heat minus flue gas heat at reformer exit. Overall adds convection recovery down to the stack.</div>'
+        + '<div class="refdash-eff-note">Radiant excludes exit flue heat. Overall includes convection recovery.</div>'
         + '</div>'
         + '<div class="refdash-eff-stats">'
         + buildRefdashStatCard("Fired Duty", formatValue(metrics.totalHeat, 2), "Gcal/h", "var(--refdash-accent-2)")
@@ -1776,7 +1776,7 @@
       if(reformerDashState.historyMessage){
         message = reformerDashState.historyMessage;
       }else if(!reformerDashState.historyPoints.length){
-        message = "No history samples were found in the last 8 hours. Trend charts will fill as new 15-minute history rows arrive.";
+        message = "No samples in 8 h · Waiting for 15-minute history.";
       }else{
         var lastPoint = reformerDashState.historyPoints[reformerDashState.historyPoints.length - 1];
         if(lastPoint && lastPoint.time){
@@ -2186,7 +2186,7 @@
               ? "Live current data is available, but plant_data_history has no rows yet. Showing trend captured from this browser session only."
               : "Live current data is available, but plant_data_history has no rows yet. Leave the page open for a while or enable history logging to build the full 8-hour trend.";
           }else if(!reformerDashState.historyRows.length && !reformerDashState.historyMessage){
-            reformerDashState.historyMessage = "No history samples were found in the last 8 hours. Trend charts will fill as new 15-minute history rows arrive.";
+            reformerDashState.historyMessage = "No samples in 8 h · Waiting for 15-minute history.";
           }
         }
       }catch(err){

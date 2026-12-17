@@ -3743,7 +3743,7 @@ function renderTipTable(){
     html += '</tr>';
   });
 
-  if(!html) html = '<tr><td colspan="10" style="text-align:center;color:#475569;padding:20px;">No records. Click ＋ Add Row to begin.</td></tr>';
+  if(!html) html = '<tr><td colspan="10" style="text-align:center;color:#475569;padding:20px;">No records yet. Use Add Row.</td></tr>';
   tbody.innerHTML = html;
 }
 
@@ -4105,7 +4105,7 @@ function renderBurnerDateEditorRows(){
   if(!body) return;
 
   if(!burnerDateEditState.dates.length){
-    body.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:12px 8px;">No cleaning dates yet. Click <b>Add Date</b> to create one.</div>';
+    body.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:12px 8px;">No dates yet. Use <b>Add Date</b>.</div>';
     return;
   }
 
@@ -4455,7 +4455,7 @@ function renderCleaningTableInto(wrapId, log){
       const nd = document.createElement("div");
       nd.className = "ct-6m-nudge-banner";
       nd.style.cssText = "margin:0 0 8px;padding:8px 12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.45);color:#b45309;font-size:12px;font-weight:600;";
-      nd.textContent = "🔁 Repeat cleaning nudge (2+ in 6 months), Wall " + w + ": " + nudge6m.join(", ") + ". Check tip, fuel quality and air register.";
+      nd.textContent = "Repeat cleaning · 2+ in 6 months · Wall " + w + ": " + nudge6m.join(", ") + ". Check tips, fuel quality and air registers.";
       section.appendChild(nd);
     }
     section.appendChild(tbl);
@@ -10725,7 +10725,7 @@ function buildTstOcrQuotaBlockedMessage(snapshot){
   if(scope === "day") scopeText = "Daily OCR limit reached (" + info.dayUsed + "/" + limits.day + ")";
   else if(scope === "week") scopeText = "Weekly OCR limit reached (" + info.weekUsed + "/" + limits.week + ")";
   else if(scope === "month") scopeText = "Monthly OCR limit reached (" + info.monthUsed + "/" + limits.month + ")";
-  return scopeText + ". Shared quota covers Vision OCR and GPT-4 Vision OCR. Please contact administrator for more OCR access.";
+  return scopeText + ". Ask Admin about shared OCR access.";
 }
 
 function renderTstOcrQuotaHint(customText, state){
@@ -10737,9 +10737,9 @@ function renderTstOcrQuotaHint(customText, state){
   if(customText){
     el.textContent = String(customText);
   }else if(blocked){
-    el.textContent = "OCR limit reached. " + formatTstOcrQuotaCounts(snapshot) + ". Contact administrator for more OCR access.";
+    el.textContent = buildTstOcrQuotaBlockedMessage(snapshot);
   }else{
-    el.textContent = "Shared OCR quota: " + formatTstOcrQuotaCounts(snapshot) + ".";
+    el.textContent = "OCR · " + formatTstOcrQuotaCounts(snapshot);
   }
   el.classList.toggle("is-blocked", status === "blocked");
   el.classList.toggle("is-error", status === "error");
@@ -10762,8 +10762,9 @@ function showTstOcrQuotaNudge(sourceLabel, message){
       setTstPdfModalStatus(msg, "#fbbf24");
     }
   }
-  if(typeof showToast === "function") showToast("⚠ OCR limit reached. Contact administrator.");
-  alert(msg);
+  var hint = document.getElementById("td-ocr-quota-hint");
+  if(!(modal && modal.style.display === "flex") && !(pdfModal && pdfModal.style.display === "flex") &&
+     !(hint && hint.getClientRects().length)) alert(msg);
 }
 
 function reserveTstOcrQuotaSlot(sourceKey){
@@ -10915,14 +10916,6 @@ function getPreferredTstOperatorOcrProvider(snapshot){
   return info.claudeUsed < TD_OPERATOR_CLAUDE_USAGE_LIMIT ? "claude" : "gpt4";
 }
 
-function buildTstOperatorOcrButtonTitle(snapshot){
-  var info = snapshot || getTstOperatorOcrUsageSnapshot();
-  if(info.claudeUsed < TD_OPERATOR_CLAUDE_USAGE_LIMIT){
-    return "Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed. Automatic route usage: " + info.claudeUsed + "/" + info.claudeLimit + ".";
-  }
-  return "Upload scanned TST file. Operator mode processes automatically with protected OCR routing and emergency fallback when needed. Automatic route usage: " + info.claudeUsed + "/" + info.claudeLimit + ".";
-}
-
 function createEmptyTstClaudeGrid(){
   return Array.from({length:4}, function(){ return Array(TD_CLAUDE_OCR_PH_COUNT).fill(""); });
 }
@@ -10957,12 +10950,11 @@ function renderTstOcrButtonStates(){
 
   var operatorBtn = document.getElementById("td-ocr-operator-btn");
   if(operatorBtn){
-    var operatorSnapshot = getTstOperatorOcrUsageSnapshot();
     operatorBtn.disabled = anyBusy;
     operatorBtn.style.opacity = anyBusy ? "0.72" : "1";
     operatorBtn.style.cursor = anyBusy ? "not-allowed" : "pointer";
-    operatorBtn.textContent = tdOperatorOcrBusy ? (tdOperatorOcrBusyLabel || "⏳ Processing scanned TST...") : "📄 Drop Scanned TST file";
-    operatorBtn.title = tdOperatorOcrBusy ? String(tdOperatorOcrBusyLabel || "Processing scanned TST file...") : buildTstOperatorOcrButtonTitle(operatorSnapshot);
+    operatorBtn.textContent = tdOperatorOcrBusy ? (tdOperatorOcrBusyLabel || "⏳ Processing scanned TST...") : "📄 Scan TST";
+    operatorBtn.title = tdOperatorOcrBusy ? String(tdOperatorOcrBusyLabel || "Processing scanned TST file...") : "Scan a TST photo or PDF";
   }
 }
 
@@ -12957,7 +12949,6 @@ function editTempEntry(idx){
   syncTdMobileMatrixFromBase();
 
   setTempEditMode(idx);
-  showToast("✏️ Entry loaded for editing. Update values and click Update Entry.");
   try{ document.getElementById("tab-tempdata").scrollIntoView({behavior:"smooth", block:"start"}); }catch(e){}
 }
 
@@ -13927,8 +13918,8 @@ function renderSavedTempTrendHeatmap(model){
 
   if(subEl){
     subEl.textContent = model.state.shift === "All"
-      ? "Each day is split into Morning, Evening, and Night buckets. Click any row or cell to focus a peep-hole."
-      : (model.state.shift + " shift only across the last 7 saved days. Click any row or cell to focus a peep-hole.");
+      ? "Select a cell to focus on a peep hole."
+      : (model.state.shift + " · Last 7 saved days · Select a cell");
   }
 
   if(model.emptyMessage){
@@ -13998,10 +13989,10 @@ function renderSavedTempTrendChart(model){
     }
     if(subEl){
       var limChart = (model.axial && model.axial.limit) || (typeof window.tstLimit === "function" ? window.tstLimit() : 970);
-      subEl.textContent = "Shaded Peak–Min thermal spread with " + limChart + "°C hard limit & 950°C watch reference.";
+      subEl.textContent = "Watch 950 °C · Limit " + limChart + " °C";
     }
     if(profTitleEl) profTitleEl.textContent = model.sectionLabel + " · Axial Profile (PH 1 → 15)";
-    if(profSubEl) profSubEl.textContent = "Latest (" + (model.axial ? model.axial.latestLabel + " · " + (model.axial.measuredCount || 0) + "/15 holes measured" : "—") + ") vs " + model.windowDays + "d Avg · click a bar";
+    if(profSubEl) profSubEl.textContent = "Latest (" + (model.axial ? model.axial.latestLabel + " · " + (model.axial.measuredCount || 0) + "/15 holes measured" : "—") + ") vs " + model.windowDays + "d avg · Select a bar";
 
     if(!canvas || !emptyEl){
       if(canvas && canvas.__savedTempTrendChart){ try{ canvas.__savedTempTrendChart.destroy(); }catch(e){} canvas.__savedTempTrendChart = null; }
@@ -14597,7 +14588,7 @@ function renderAllPHData(){
 
   var body = document.getElementById("all-ph-modal-body");
   if(!entries.length){
-    body.innerHTML = '<div class="all-ph-empty">No saved TST data found'+(filterShift!=="All"?' for '+filterShift+' shift':'')+'. Go to the Temp. Data tab and save some entries first.</div>';
+    body.innerHTML = '<div class="all-ph-empty">No saved TST data found'+(filterShift!=="All"?' for '+filterShift+' shift':'')+'.</div>';
     return;
   }
 
