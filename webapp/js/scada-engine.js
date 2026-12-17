@@ -2185,23 +2185,23 @@ function buildAlarmChipSummary(a){
   if(a && a.type === "freq"){
     var freqMatch = desc.match(/has\s+(\d+)\s+cleaning entries in\s+([A-Za-z]{3}\s+\d{4})/i);
     if(freqMatch){
-      return freqMatch[1] + " cleanings in " + freqMatch[2] + ". Tap for details.";
+      return freqMatch[1] + " cleanings in " + freqMatch[2] + ".";
     }
-    return "Repeated cleaning frequency detected. Tap for details.";
+    return "Repeated cleaning frequency detected.";
   }
   if(a && a.type === "imbalance"){
     var imbalanceMatch = desc.match(/has a (minor|significant|severe) imbalance of (\d+) burner/i);
     if(imbalanceMatch){
       return imbalanceMatch[1].charAt(0).toUpperCase() + imbalanceMatch[1].slice(1) + " imbalance of " + imbalanceMatch[2] + " burners.";
     }
-    return "Burner imbalance detected. Tap for details.";
+    return "Burner imbalance detected.";
   }
   if(desc){
     var sentenceMatch = desc.match(/^.*?[.!?](?:\s|$)/);
     var firstSentence = sentenceMatch ? sentenceMatch[0].trim() : desc;
     return firstSentence.length > 72 ? (firstSentence.slice(0, 69).trimEnd() + "...") : firstSentence;
   }
-  return "Tap for full alarm details";
+  return "Burner alarm details";
 }
 
 var headerAlarmDropdownBound = false;
@@ -2255,7 +2255,7 @@ function renderHeaderAlarmDropdown(activeAlarms){
   if(!list) return;
   var items = Array.isArray(activeAlarms) ? activeAlarms : [];
   if(!items.length){
-    list.innerHTML = '<div class="header-alarm-empty">No active alarms. All walls are within normal parameters.</div>';
+    list.innerHTML = '<div class="header-alarm-empty">No active burner alarms.</div>';
     return;
   }
   var html = "";
@@ -2295,7 +2295,7 @@ function syncMasterAlarmBanner(){
   currentAlarmReasonKey = activeAlarms.map(getAlarmStableKey).join("||");
 
   var silenced = hasAny && currentAlarmReasonKey === silencedAlarmReasonKey;
-  if(stateEl) stateEl.textContent = hasAny ? (activeAlarms.length === 1 ? "1 Active" : (activeAlarms.length + " Active")) : "Normal";
+  if(stateEl) stateEl.textContent = hasAny ? (activeAlarms.length === 1 ? "1 Active" : (activeAlarms.length + " Active")) : "No alerts";
   if(countEl){
     if(hasAny){
       countEl.textContent = activeAlarms.length > 99 ? "99+" : String(activeAlarms.length);
@@ -2307,13 +2307,13 @@ function syncMasterAlarmBanner(){
   if(metaEl){
     metaEl.textContent = hasAny
       ? (!alarmSoundEnabled
-          ? "Alarm sound is off from Quick Menu. Visual alarms remain active below."
+          ? "Sound off · Visual alarms active."
           : (silenced
-          ? "Alarm pulse acknowledged. Tap any alarm pill below for full details."
+          ? "Acknowledged · Alarm still active."
           : (activeAlarms.length === 1
               ? "1 active alarm is waiting for attention."
               : (activeAlarms.length + " active alarms are waiting for attention."))))
-      : "No active alarms. All walls are within normal parameters.";
+      : "No active burner alarms.";
   }
   if(ackBtn){
     ackBtn.disabled = !hasAny || silenced;
@@ -2323,8 +2323,8 @@ function syncMasterAlarmBanner(){
     btn.classList.toggle("is-active", hasAny && !silenced);
     btn.classList.toggle("is-muted", hasAny && silenced);
     btn.setAttribute("title", hasAny
-      ? (silenced ? "Active alarms acknowledged. Open to review details." : "Active alarms detected. Open to review details.")
-      : "No active alarms");
+      ? (silenced ? "Acknowledged · Alarms still active" : "View active alarms")
+      : "No active burner alarms");
   }
 
   if(hasAny){
@@ -7212,7 +7212,7 @@ function refreshAlarmPanel(){
   });
 
   if(alarmLog.length === 0){
-    list.innerHTML = "<div class='alarm-empty'>✅ No active alarms. All walls are within normal parameters.</div>";
+    list.innerHTML = "<div class='alarm-empty'>No active burner alarms.</div>";
     return;
   }
 

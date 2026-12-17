@@ -80,3 +80,26 @@ test("remote saves refresh the data without a notification, other alerts still a
   receive({payload:{eventType:"alarm",senderId:"other",title:"Burner alarm"}});
   assert.deepEqual(alerts,["Burner alarm"]);
 });
+
+test("tube life uses the actual design curve for its watch marker and gives no firing order", () => {
+  const nodes={tubeLifeUsage:{},tluMain:{},tluPair:{},tluBurnCanvas:{getContext:()=>({})}};
+  const ctx={
+    document:{body:{getAttribute:()=>"1",classList:{contains:()=>true}},
+      getElementById:id=>nodes[id]},
+    localStorage:{getItem:()=>null},
+    window:{addEventListener:()=>{},HGU:{profile:p=>p,mean:xs=>xs.reduce((a,b)=>a+b,0)/xs.length},
+      Chart:function(canvas, config){ this.data=config.data; }},
+    setTimeout:fn=>fn(),
+    cuboidAiBuildProfileFromEntry:e=>e,
+    cuboidGetSortedTempEntries:()=>[{dt:"2026-10-01T06:00",t:Array(60).fill(950)}]
+  };
+  vm.runInNewContext(fs.readFileSync("webapp/v3-tubelife.js","utf8"),ctx);
+  const [design,watch]=ctx.window.__tluBurnInst.data.datasets;
+  assert.equal(design.data[0],1);
+  const expected=100000/Math.pow(10,1243.15*25/1223.15-20);
+  assert(Math.abs(watch.data[0]-expected)<1e-10);
+  assert.match(watch.label,/0\.39 h life \/ op\. h.*950 °C/);
+  assert.match(nodes.tluMain.innerHTML,/0\.39 h life \/ op\. h/);
+  assert.doesNotMatch(nodes.tluMain.innerHTML,/cut firing|₹/i);
+  assert.doesNotMatch(fs.readFileSync("webapp/mobile-v2.js","utf8"),/Cut firing on these burners first/);
+});
