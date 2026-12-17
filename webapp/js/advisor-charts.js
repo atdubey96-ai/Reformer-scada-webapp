@@ -181,7 +181,12 @@
       groups(k, function (g) {
         var d = "M" + coords(g, k);
         if (!tst && !err)
-          body += path(d + " L" + x(g[g.length - 1]) + " " + y(0) + " H" + x(g[0]) + "Z", "none", 0, c + "14");
+          body += path(
+            d + " L" + x(g[g.length - 1]) + " " + y(0) + " H" + x(g[0]) + "Z",
+            "none",
+            0,
+            c + "14"
+          );
         lines += path(d, c, 2.25, "none", series[k][3]);
         g.forEach(function (j) {
           if (g.length === 1 || j === rows.length - 1 || (k === "actual" && rows.length <= 30))
@@ -291,5 +296,116 @@
     });
     return { rolling: result, naive: count ? sum / count : null };
   }
-  H.charts = { plot: plot, accuracy: accuracy, day: day };
+  // Only measured peaks up to the selected shift. Leave gaps in the line for missed surveys.
+  function peak(rows, a, limit, compact) {
+    if (!rows.length) return "";
+    var w = compact ? 330 : 466,
+      h = compact ? 112 : 130,
+      left = 32,
+      right = w - 49,
+      n = rows.length,
+      low = Math.min(950, limit),
+      high = Math.max(970, limit),
+      valid = a && num(a.peak),
+      width = valid && num(a.width) ? a.width : 0,
+      svg = "";
+    function include(v) {
+      if (num(v)) {
+        low = Math.min(low, v);
+        high = Math.max(high, v);
+      }
+    }
+    rows.forEach(function (r) {
+      if (r.x) include(r.x.peak);
+    });
+    if (valid) {
+      include(a.peak - width);
+      include(a.peak + width);
+    }
+    function x(i) {
+      return left + 5 + (i * (right - left - 15)) / n;
+    }
+    function y(v) {
+      return 9 + ((high - v) * (h - 39)) / (high - low);
+    }
+    function text(px, py, t, anchor, color) {
+      return (
+        '<text x="' +
+        px +
+        '" y="' +
+        py +
+        '" text-anchor="' +
+        anchor +
+        '" font-size="' +
+        (compact ? 11 : 12) +
+        '" fill="' +
+        (color || "currentColor") +
+        '">' +
+        esc(String(t)) +
+        "</text>"
+      );
+    }
+    [950, limit].forEach(function (v, i) {
+      if (!i && limit === 950) return;
+      var color = i ? "#ad3029" : "#975200";
+      svg +=
+        path("M" + left + " " + y(v) + "H" + right, color, 1, "none", true) +
+        text(left - 5, y(v) + 4, v, "end", color) +
+        text(right + 5, y(v) + 4, i ? "Limit" : "Watch", "start", color);
+    });
+    var prev = null,
+      blue = "#1859ad",
+      dots = "";
+    rows.forEach(function (r, i) {
+      var v = r.x && r.x.peak;
+      if (num(v)) {
+        if (num(prev)) svg += path("M" + x(i - 1) + " " + y(prev) + "L" + x(i) + " " + y(v), blue, 2.4);
+        dots +=
+          '<circle cx="' +
+          x(i) +
+          '" cy="' +
+          y(v) +
+          '" r="3.6" fill="' +
+          (v >= limit ? "#ad3029" : blue) +
+          '" stroke="white" stroke-width="1.2"><title>' +
+          esc(view.ist(r.at)) +
+          " IST · " +
+          v +
+          " °C</title></circle>";
+      }
+      prev = v;
+    });
+    if (valid) {
+      if (num(prev))
+        svg += path("M" + x(n - 1) + " " + y(prev) + "L" + x(n) + " " + y(a.peak), blue, 2, "none", true);
+      if (width) {
+        var band = "M" + x(n) + " " + y(a.peak - width) + "V" + y(a.peak + width);
+        svg += path(band, "#2065c624", 12) + path(band, "#729ac8", 1.4);
+      }
+      dots +=
+        '<circle cx="' +
+        x(n) +
+        '" cy="' +
+        y(a.peak) +
+        '" r="4.2" fill="white" stroke="' +
+        blue +
+        '" stroke-width="2"/>';
+    }
+    if (n > 1) svg += text(x(0) - 2, h - 5, day(rows[0].at), "start");
+    if (n >= 6) svg += text(x(2), h - 5, day(rows[2].at), "middle");
+    var at = rows[n - 1].at;
+    return (
+      '<svg viewBox="0 0 ' +
+      w +
+      " " +
+      h +
+      '" role="img" aria-label="Measured peak TST and next survey forecast in °C">' +
+      svg +
+      dots +
+      text(x(n - 1), h - 5, view.ist(at).slice(11), "end", blue) +
+      text(x(n), h - 5, view.ist(at + H.step).slice(11), "middle", blue) +
+      "</svg>"
+    );
+  }
+  H.charts = { peak: peak, plot: plot, accuracy: accuracy, day: day };
 })(window.HGU);

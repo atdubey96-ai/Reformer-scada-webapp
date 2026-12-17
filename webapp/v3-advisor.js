@@ -23,7 +23,7 @@
   function tabNav(d) {
     var tabs = [
       ["actions", "This Shift", "waves"],
-      ["performance", "Performance", "chart"],
+      ["performance", "Results", "chart"],
       ["engineering", "Engineering", "settings"]
     ];
     return (
@@ -79,6 +79,17 @@
         var found = list.some(function (s) {
           return H.time(s.dt) === at;
         });
+        if (ui.compact)
+          return (
+            '<option value="' +
+            at +
+            '" ' +
+            (found ? "" : "disabled ") +
+            (at === d.x.at ? "selected" : "") +
+            ">" +
+            name +
+            "</option>"
+          );
         return btn(
           "at:" + at,
           name,
@@ -92,9 +103,10 @@
       prev +
       input +
       next +
-      '</div><div class="segment">' +
-      shifts +
       "</div>" +
+      (ui.compact
+        ? '<select aria-label="Shift" data-rx-field="shift">' + shifts + "</select>"
+        : '<div class="segment">' + shifts + "</div>") +
       (i === list.length - 1 && !window.__auraSurveyDt ? "" : btn("latest", "Latest", "link"))
     );
   }
@@ -112,7 +124,13 @@
       ]
         .map(function (k) {
           return (
-            '<option value="' + k[0] + '" ' + (ui.period === k[0] ? "selected" : "") + ">" + k[1] + "</option>"
+            '<option value="' +
+            k[0] +
+            '" ' +
+            (ui.period === k[0] ? "selected" : "") +
+            ">" +
+            k[1] +
+            "</option>"
           );
         })
         .join("") +
@@ -138,7 +156,10 @@
             .join("")
         : "<small>Through " + esc(end) + "</small>";
     return (
-      select + dates + btn("csv", icon("download", 15) + " CSV", "button") + btn("print", "Print / PDF", "button")
+      select +
+      dates +
+      btn("csv", icon("download", 15) + " CSV", "button") +
+      btn("print", "Print / PDF", "button")
     );
   }
   function render(force) {
@@ -159,7 +180,14 @@
       oldEvidence = $("#hgu-evidence", root),
       admin = !!(window.hguAdminUnlocked && window.hguAdminUnlocked());
     var same = root.getAttribute("data-shift") === d.dt && root.getAttribute("data-admin") === String(admin);
-    var keep = same && old && !old.hasAttribute("data-saved") && ui.tab === "engineering" && ui.tool === "balance";
+    if (
+      drawer &&
+      drawer.classList.contains("rxPlan") &&
+      (!same || d.preview || drawer.getAttribute("data-origin") !== d.dt)
+    )
+      close();
+    var keep =
+      same && old && !old.hasAttribute("data-saved") && ui.tab === "engineering" && ui.tool === "balance";
     if (
       force !== true &&
       same &&
@@ -177,14 +205,15 @@
       });
     }
     var open = [];
-    if (same && !force)
+    if (same && (!force || root.getAttribute("data-tab") === ui.tab))
       Array.prototype.forEach.call(root.querySelectorAll("details[open]"), function (z) {
         var h = $("summary", z);
-        if (h) open.push(h.textContent);
+        if (h && (!force || z.hasAttribute("data-rx-detail"))) open.push(h.textContent);
       });
     var html = U.render(d, ui);
     root.innerHTML = tabNav(d) + '<div class="rxpage">' + html + "</div>";
     w.classList.add("integrated-ready");
+    root.setAttribute("data-tab", ui.tab);
     root.setAttribute("data-shift", d.dt || "");
     root.setAttribute("data-admin", String(admin));
     var fresh = $("#hgu-balance", root);
@@ -207,14 +236,15 @@
     drawer = null;
     if (dialogTrigger && document.body.contains(dialogTrigger)) dialogTrigger.focus();
   }
-  function showCheck(id, d, el) {
+  function showDrawer(id, d, el) {
     var html = U.drawer(d, id);
     if (!html || drawer) return;
     dialogTrigger = el;
     drawer = document.createElement("dialog");
     drawer.id = "rxDrawer";
-    drawer.className = "rx";
+    drawer.className = id === "burners" ? "rx rxPlan" : "rx";
     drawer.setAttribute("aria-labelledby", "rxTitle");
+    drawer.setAttribute("data-origin", d.dt);
     drawer.innerHTML = html;
     document.body.appendChild(drawer);
     drawer.addEventListener("cancel", function (e) {
@@ -280,6 +310,7 @@
     summary.className = "rxpage";
     summary.innerHTML = U.render(d, {
       tab: "performance",
+      print: true,
       compact: false,
       period: ui.period,
       start: ui.start,
@@ -318,7 +349,17 @@
       d = V.data(),
       rows;
     if (cmd === "close") return close();
-    if (cmd === "check") return showCheck(v, d, el);
+    if (cmd === "burners") return showDrawer("burners", d, el);
+    if (cmd === "reveal") {
+      var section = $('[data-rx-detail="' + v + '"]', root);
+      if (section) {
+        section.open = true;
+        $("summary", section).focus();
+        section.scrollIntoView({ block: "start" });
+      }
+      return;
+    }
+    if (cmd === "check") return showDrawer(v, d, el);
     if (cmd === "refresh") return V.refresh();
     if (cmd === "step") return pick(d.surveys[d.surveys.indexOf(d.curEntry) + Number(v)]);
     if (cmd === "at") return pickAt(+v, d);
@@ -372,6 +413,7 @@
       );
     }
     if (!k) return;
+    if (k === "shift") return pickAt(+v, d);
     if (k === "tool") navigate(v);
     if (k === "period") {
       ui.period = v;
