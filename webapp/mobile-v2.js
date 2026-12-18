@@ -783,10 +783,6 @@
     });
   }
 
-  function getWallSeverity(wall){
-    return window.wallSeverity && window.wallSeverity[wall] ? String(window.wallSeverity[wall]).toLowerCase() : "normal";
-  }
-
   function severityRank(severity){
     var sev = String(severity || "normal").toLowerCase();
     return sev === "critical" ? 3 : sev === "major" ? 2 : sev === "warning" ? 1 : 0;
@@ -808,40 +804,10 @@
     return severityRank(a) >= severityRank(b) ? String(a || "normal").toLowerCase() : String(b || "normal").toLowerCase();
   }
 
-  function deriveWallSeverity(counts){
-    var total = (counts.B || 0) + (counts.N || 0) + (counts.O || 0) + (counts.C || 0);
-    if(!total) return "normal";
-    var coldRatio = (counts.C || 0) / total;
-    var activeStates = [counts.B || 0, counts.N || 0, counts.O || 0];
-    var maxActive = Math.max.apply(null, activeStates);
-    var minActive = Math.min.apply(null, activeStates);
-    var gap = maxActive - minActive;
-    if(coldRatio >= 0.5 || gap >= 24) return "critical";
-    if(coldRatio >= 0.35 || gap >= 16) return "major";
-    if(coldRatio >= 0.18 || gap >= 9) return "warning";
-    return "normal";
-  }
-
-  function buildWallIssueCopy(wall, counts, severity){
-    var active = (counts.B || 0) + (counts.N || 0) + (counts.O || 0);
-    var cold = counts.C || 0;
-    if(severity === "normal"){
-      return active + " burners active and " + cold + " cold on Wall " + wall + ".";
-    }
-    if(cold >= 18){
-      return cold + " burners are cold on Wall " + wall + ".";
-    }
-    return "Wall " + wall + " is showing " + getDominantStateLabel(counts).toLowerCase() + " dominance with " + cold + " cold burners.";
-  }
-
-  function buildWallActionCopy(wall, counts, severity){
-    if(severity === "normal"){
-      return "No wall imbalance flagged.";
-    }
-    if((counts.C || 0) >= 18){
-      return "Review cold burners on Wall " + wall + ".";
-    }
-    return "Wall " + wall + " · Check burner states and openings.";
+  function coldWallSeverity(counts){
+    var total = counts.B + counts.N + counts.O + counts.C;
+    var ratio = total ? counts.C / total : 0;
+    return ratio >= 0.5 ? "critical" : ratio >= 0.35 ? "major" : ratio >= 0.18 ? "warning" : "normal";
   }
 
   function buildWallSummary(wall){
@@ -853,9 +819,24 @@
         counts[normalizeBurnerState(cell)] += 1;
       });
     });
-    var severity = maxSeverity(getWallSeverity(wall), deriveWallSeverity(counts));
-    var issueCopy = buildWallIssueCopy(wall, counts, severity);
-    var actionCopy = buildWallActionCopy(wall, counts, severity);
+    if(!(counts.B + counts.N + counts.O + counts.C) || typeof window.imbalanceSeverity !== "function" || typeof window.getImbalanceInfo !== "function"){
+      return {
+        wall: wall, counts: counts, severity: "warning",
+        issueCopy: "Wall " + wall + " count assessment unavailable.",
+        actionCopy: "Check wall data and refresh the console."
+      };
+    }
+    var gap = Math.abs(counts.N - counts.O);
+    var imbalance = window.imbalanceSeverity(gap);
+    var cold = coldWallSeverity(counts);
+    var severity = maxSeverity(imbalance, cold);
+    var info = window.getImbalanceInfo(counts.N, counts.O, gap, imbalance, "Wall " + wall);
+    var issueCopy = info.desc;
+    var actionCopy = imbalance === "normal" ? "No count alarm." : info.action;
+    if(cold !== "normal"){
+      issueCopy += " Cold burners: " + counts.C + " (" + cold + ").";
+      actionCopy = (imbalance === "normal" ? "" : actionCopy + " ") + "Review " + counts.C + " cold burners on Wall " + wall + ".";
+    }
     return {
       wall: wall,
       counts: counts,
@@ -1042,7 +1023,7 @@
 
   function buildWallIssueBanner(summary){
     if(!summary || summary.severity === "normal"){
-      return buildBannerHtml("Selected wall", "No imbalance flagged.");
+      return buildBannerHtml("Selected wall", summary ? summary.issueCopy : "Wall data unavailable.");
     }
     return buildBannerHtml(
       "Wall " + summary.wall + " needs review",
@@ -1652,7 +1633,7 @@
     return ''
       + '<div class="m2-alarm-card tone-' + tone + '">'
       +   '<div class="m2-alarm-title">' + escapeHtml(getAlarmTitle(alarm)) + '</div>'
-      +   '<div class="m2-alarm-copy">' + escapeHtml(getAlarmSummary(alarm)) + '</div>'
+      +   '<div class="m2-alarm-copy">' + escapeHtml(alarm.type === "imbalance" ? alarm.desc + " " + alarm.action : getAlarmSummary(alarm)) + '</div>'
       +   '<div class="m2-alarm-meta">'
       +     '<div class="m2-alarm-time">' + escapeHtml(formatDateTime(alarm.ts)) + '</div>'
       +     '<button class="m2-ack-btn" type="button" data-ack-id="' + escapeHtml(alarm.id) + '">Acknowledge</button>'

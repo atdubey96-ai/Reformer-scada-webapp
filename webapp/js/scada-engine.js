@@ -2466,47 +2466,31 @@ function refreshBurnerWallTablesInPlace(){
    ANALYSIS
 ================================================== */
 
-/* Returns imbalance direction label, description and recommended action */
+/* Compare single-fuel counts only. Counts cannot establish heat duty or authorise moves. */
+function imbalanceSeverity(imb){
+  return imb > 20 ? "critical" : imb > 10 ? "major" : imb > 5 ? "warning" : "normal";
+}
+
 function getImbalanceInfo(N, O, imb, sev, wallName){
-  if(sev==="normal"){
+  var counts = "NG-only " + N + ", off-gas-only " + O + ".";
+  if(sev === "normal"){
     return {
-      direction: "Balanced",
-      dirColor:  "#4ade80",
-      desc:      "NG and Off Gas burner counts are within acceptable range.",
-      action:    "No action required. Continue normal monitoring."
+      direction: "Gap ≤ 5",
+      dirColor: "#4ade80",
+      desc: wallName + " — " + counts + " No count alarm.",
+      action: "Counts alone do not establish heat balance."
     };
   }
-  const ngHeavy = N > O;
-  const direction  = ngHeavy ? "NG Heavy" : "Off Gas Heavy";
-  const dirColor   = ngHeavy ? "#fde047"  : "#fb923c";
-  const dominant   = ngHeavy ? "Natural Gas (NG)" : "Off Gas";
-  const deficient  = ngHeavy ? "Off Gas"           : "Natural Gas (NG)";
-  const domCount   = ngHeavy ? N : O;
-  const defCount   = ngHeavy ? O : N;
-
-  let desc="", action="";
-
-  if(sev==="warning"){
-    desc   = `${wallName} has a minor imbalance of ${imb} burner(s). `
-           + `${dominant} burners (${domCount}) exceed ${deficient} burners (${defCount}). `
-           + `Combustion efficiency may be slightly affected.`;
-    action = `Monitor closely. Consider switching ${Math.ceil(imb/2)} burner(s) `
-           + `from ${dominant} to ${deficient} to restore balance.`;
-  } else if(sev==="major"){
-    desc   = `${wallName} has a significant imbalance of ${imb} burner(s). `
-           + `${dominant} burners (${domCount}) are considerably higher than ${deficient} burners (${defCount}). `
-           + `Uneven heat distribution and increased emissions risk.`;
-    action = `Immediate attention required. Reassign approximately ${Math.ceil(imb/2)} burner(s) `
-           + `from ${dominant} to ${deficient}. Inspect flame pattern on affected rows.`;
-  } else { // critical
-    desc   = `CRITICAL: ${wallName} has a severe imbalance of ${imb} burner(s). `
-           + `${dominant} burners (${domCount}) far exceed ${deficient} burners (${defCount}). `
-           + `Risk of hot spots, structural stress, and excessive emissions.`;
-    action = `Immediate corrective action mandatory. Shutdown or redistribute at least `
-           + `${Math.ceil(imb/2)} burner(s) from ${dominant} to ${deficient}. `
-           + `Notify shift supervisor and inspect reformer wall immediately.`;
-  }
-  return {direction, dirColor, desc, action};
+  var level = sev === "critical" ? "severe" : sev === "major" ? "significant" : "minor";
+  var review = sev === "critical" ? "Notify the shift supervisor immediately and inspect the wall for hot spots per site procedure."
+    : sev === "major" ? "Review flame patterns and tube temperatures immediately per site procedure."
+    : "Check live burner status and tube temperatures per site procedure.";
+  return {
+    direction: N > O ? "More NG-only" : "More off-gas-only",
+    dirColor: N > O ? "#fde047" : "#fb923c",
+    desc: (sev === "critical" ? "CRITICAL: " : "") + wallName + " has a " + level + " imbalance of " + imb + " burners. " + counts,
+    action: review + " Counts alone do not justify burner changes. Respect active holds."
+  };
 }
 
 function isAnalyticsLightTheme(){
@@ -2604,7 +2588,7 @@ function buildAnalyticsBlockHtml(displayName, B, N, O, C, imb, sc, direction, di
       <div class="ab-alarm-box ab-alarm-${sev}">
         <div class="ab-alarm-title">⚠ Alarm Description</div>
         <div class="ab-alarm-desc">${desc}</div>
-        <div class="ab-alarm-action"><b>▶ Recommended Action:</b> ${action}</div>
+        <div class="ab-alarm-action"><b>Review:</b> ${action}</div>
       </div>`:`
       <div class="ab-alarm-box ab-alarm-normal">
         <div class="ab-alarm-title">✅ Status</div>
@@ -2751,10 +2735,7 @@ function buildBurnerAnalysisPayloadFromHmData(sourceHmData){
       else C++;
     });
     var imb = Math.abs(N - O);
-    var sev = "normal";
-    if(imb > 5 && imb <= 10) sev = "warning";
-    if(imb > 10 && imb <= 20) sev = "major";
-    if(imb > 20) sev = "critical";
+    var sev = imbalanceSeverity(imb);
     var sc = sev === "normal" ? "#4ade80" : sev === "warning" ? "#facc15" : sev === "major" ? "#fb923c" : "#f87171";
     var displayName = "Wall " + wallName;
     var info = getImbalanceInfo(N, O, imb, sev, displayName);
@@ -2836,10 +2817,7 @@ function generateAnalysis(options){
       else if(c==="B")B++;else C++;
     });
     const imb=Math.abs(N-O);
-    let sev="normal";
-    if(imb>5&&imb<=10) sev="warning";
-    if(imb>10&&imb<=20) sev="major";
-    if(imb>20) sev="critical";
+    var sev = imbalanceSeverity(imb);
     wallSeverity[wallName]=sev;
     wallLabels.push("Wall " + wallName);
     cntBoth.push(B);
@@ -7251,7 +7229,7 @@ function refreshAlarmPanel(){
         +(!a.acked?"<button class='alc-ack-btn' onclick='acknowledgeAlarmById("+a.id+")'>Acknowledge</button>":"")
       +"</div>"
       +"<div class='alc-desc'>"+a.desc+"</div>"
-      +"<div class='alc-action'><b>▶ Recommended Action:</b> "+a.action+"</div>";
+      +"<div class='alc-action'><b>" + (a.type === "imbalance" ? "Review:" : "▶ Recommended Action:") + "</b> "+a.action+"</div>";
     list.appendChild(card);
   }
 
@@ -7286,30 +7264,12 @@ function rebuildWallAlarms(){
       if(c==="N")N++; else if(c==="O")O++; else if(c==="B")B++; else C++;
     });
     var imb = Math.abs(N-O);
-    var sev = "normal";
-    if(imb>5&&imb<=10) sev="warning";
-    if(imb>10&&imb<=20) sev="major";
-    if(imb>20) sev="critical";
+    var sev = imbalanceSeverity(imb);
     if(sev==="normal") return;
 
-    var dominant = N>O?"Natural Gas (NG)":"Off Gas";
-    var deficient= N>O?"Off Gas":"Natural Gas (NG)";
-    var domCnt   = N>O?N:O;
-    var defCnt   = N>O?O:N;
-
-    var title = "Wall "+wallName+" — Burner Imbalance Alarm";
-    var desc, action;
-    if(sev==="warning"){
-      desc   = "Wall "+wallName+" has a minor imbalance of "+imb+" burner(s). "+dominant+" burners ("+domCnt+") exceed "+deficient+" burners ("+defCnt+"). Combustion efficiency may be slightly affected.";
-      action = "Monitor closely. Consider switching "+Math.ceil(imb/2)+" burner(s) from "+dominant+" to "+deficient+" to restore balance.";
-    } else if(sev==="major"){
-      desc   = "Wall "+wallName+" has a significant imbalance of "+imb+" burner(s). "+dominant+" burners ("+domCnt+") are considerably higher than "+deficient+" burners ("+defCnt+"). Uneven heat distribution and increased emissions risk.";
-      action = "Immediate attention required. Reassign approximately "+Math.ceil(imb/2)+" burner(s) from "+dominant+" to "+deficient+". Inspect flame pattern on affected rows.";
-    } else {
-      desc   = "CRITICAL: Wall "+wallName+" has a severe imbalance of "+imb+" burner(s). "+dominant+" burners ("+domCnt+") far exceed "+deficient+" burners ("+defCnt+"). Risk of hot spots, structural stress, and excessive emissions.";
-      action = "Immediate corrective action mandatory. Shutdown or redistribute at least "+Math.ceil(imb/2)+" burner(s) from "+dominant+" to "+deficient+". Notify shift supervisor and inspect reformer wall immediately.";
-    }
-    pushAlarm("imbalance", sev, "Wall "+wallName, title, desc, action);
+    var wall = "Wall " + wallName;
+    var info = getImbalanceInfo(N, O, imb, sev, wall);
+    pushAlarm("imbalance", sev, wall, wall + " — Burner Imbalance Alarm", info.desc, info.action);
   });
 }
 

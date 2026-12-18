@@ -103,3 +103,51 @@ test("tube life uses the actual design curve for its watch marker and gives no f
   assert.doesNotMatch(nodes.tluMain.innerHTML,/cut firing|₹/i);
   assert.doesNotMatch(fs.readFileSync("webapp/mobile-v2.js","utf8"),/Cut firing on these burners first/);
 });
+
+test("Wall count alarms match desktop and mobile without authorising burner moves", () => {
+  const mobile = fs.readFileSync("webapp/mobile-v2.js", "utf8");
+  const context = {data:{}, alarmLog:[], pushAlarm(type, sev, wall, title, desc, action){
+    context.alarmLog.push({type, sev, wall, title, desc, action});
+  }};
+  context.window = context;
+  vm.runInNewContext([
+    between("function imbalanceSeverity", "function isAnalyticsLightTheme"),
+    between("function rebuildWallAlarms", "/* Rebuild freq cleaning alarms"),
+    between("function normalizeAlarmChipText", "var headerAlarmDropdownBound"),
+    mobile.slice(mobile.indexOf("function normalizeBurnerState("), mobile.indexOf("function parseDateSafe(")),
+    mobile.slice(mobile.indexOf("function getBurnerGrid("), mobile.indexOf("function getOpeningGrid(")),
+    mobile.slice(mobile.indexOf("function severityRank("), mobile.indexOf("function buildChamberSummary("))
+  ].join("\n"), context);
+  function wall(cells){
+    context.data.A = [cells.split("")];
+    context.rebuildWallAlarms();
+    return context.buildWallSummary("A");
+  }
+  for(const [gap, sev] of [[0,"normal"],[5,"normal"],[6,"warning"],[10,"warning"],[11,"major"],[20,"major"],[21,"critical"],[90,"critical"]]){
+    for(const code of ["N","O"]){
+      const summary = wall(code.repeat(gap) + "B".repeat(90-gap));
+      assert.equal(summary.severity, sev);
+      assert.match(summary.issueCopy, /Wall A/);
+      assert.equal(context.alarmLog.length, sev === "normal" ? 0 : 1);
+      if(sev === "normal") continue;
+      const alarm = context.alarmLog[0];
+      assert.equal(alarm.sev, sev);
+      assert.equal(alarm.desc, summary.issueCopy);
+      assert.equal(alarm.action, summary.actionCopy);
+      assert.match(context.buildAlarmChipSummary(alarm), new RegExp("of " + gap + " burners"));
+      assert.doesNotMatch(alarm.action, /switch|shutdown|shut down|reassign|redistribute/i);
+      assert.match(alarm.action, /Respect active holds/);
+      if(sev === "critical") assert.match(alarm.action, /supervisor immediately/);
+    }
+  }
+  assert.equal(wall("B".repeat(60)+"N".repeat(15)+"O".repeat(15)).severity, "normal");
+  for(const [cold, sev] of [[17,"warning"],[32,"major"],[45,"critical"],[90,"critical"]]){
+    const summary = wall("C".repeat(cold)+"B".repeat(90-cold));
+    assert.equal(summary.severity, sev);
+    assert.match(summary.issueCopy, /Wall A/);
+    assert.match(summary.actionCopy, /cold burners/);
+    assert.equal(context.alarmLog.length, 0);
+  }
+  assert.match(wall("C".repeat(45)+"N".repeat(45)).actionCopy, /supervisor immediately.*cold burners/);
+  assert.match(wall("").issueCopy, /unavailable/);
+});
