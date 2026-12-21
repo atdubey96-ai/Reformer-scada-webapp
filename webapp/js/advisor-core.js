@@ -205,7 +205,9 @@
     if(number(row.tip) && row.tip>1) q.push("Off-gas pressure");
     if(!number(row.flue1) || row.flue1>1110) q.push("Flue limit or missing");
     if(row.feedMode!=="ng" && (!number(row.bed1) || row.bed1<485)) q.push("Bed limit or missing");
-    if(!number(row.slip1) || row.slip1>2.3) q.push("CH4 slip");
+    // Site normal slip is 2.9-3.4 %; caution only above 3.5 % (user, 21 Dec 2026).
+    var slipNow=number(row.slip1) ? row.slip1 : row.slip0;
+    if(number(slipNow) && slipNow>3.5) q.push("CH4 slip");
     if(o.untrusted || !number(o.from)) q.push("O2 unavailable");
     if(o.lowO2 || (number(o.from) && o.from<1.5)) q.push("O2-LOW · Add-Air");
     if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");

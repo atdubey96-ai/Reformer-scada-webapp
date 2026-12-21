@@ -183,6 +183,13 @@
     if (/^(Kinetics unavailable|S\/C unavailable)$/.test(reason)) return "S/C unavailable";
     if (/^(Repeat pyrometer check|TST margin unproven)$/.test(reason))
       return shown.some(function (c) { return /^TST watch/.test(c); }) ? null : "TST margin unproven";
+    // The analyses are confirmed (user, 21 Dec 2026). The check failed only because PSA-2's
+    // C3H6/C4/C5 have no slot in the website's component list, so its saved total is below 100 %.
+    if (/^Confirm PSA gas analyses$/.test(reason)) return null;
+    if (/^CH4 slip$/.test(reason)) {
+      var slip = num(r.slip1) ? r.slip1 : r.slip0;
+      return num(slip) && slip > 3.5 ? "CH4 slip > 3.5 %" : null;
+    }
     // PI-2501A has never delivered data; the tip limit applies only when it is measured.
     if (/^Off-gas tip unverified$/.test(reason)) return null;
     if (/^Off-gas pressure$/.test(reason)) return num(r.tip) && r.tip > 1 ? "Off-gas tip > 1.0" : null;
