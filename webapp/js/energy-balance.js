@@ -2133,10 +2133,83 @@
     });
   }
 
+  /* Calculated O2 view (operator visible). Display only: reads calcReformerMetrics(), changes nothing. */
+  function renderO2Pane(){
+    var kpiRoot = getReformerDashEl("refdash-kpi-o2");
+    if(!kpiRoot) return;
+    var pv = reformerDashState.data || makeEmptyData();
+    var m = calcReformerMetrics();
+    var ai = isFiniteNumber(pv.excessO2) ? pv.excessO2 : null;
+    var srcLabel = m.o2LabLive ? "Lab O2 tag" : (m.o2SoftValid ? "Calculated O2 (this page)" : (m.o2Manual ? "Manual lab value" : "AI-2401 analyser"));
+    var softOk = m.o2SoftValid;
+    kpiRoot.innerHTML = [
+      kpiCardHtml("Calculated O2 (dry)", m.o2Soft, "%Vol", "var(--refdash-cyan)", { status: isFiniteNumber(m.o2Soft) ? getStatusClass(m.o2Soft, 3, 5) : null, subtitle: softOk ? "Valid now" : "Not valid now, see reasons below", decimals: 2 }),
+      kpiCardHtml("Calculated O2 (wet)", m.o2WetSoft, "%Vol", "var(--refdash-blue)", { subtitle: "Same calculation, water vapour included", decimals: 2 }),
+      kpiCardHtml("AI-2401 analyser", ai, "%Vol", "var(--refdash-purple)", { subtitle: "For comparison (analyser reads high)", decimals: 2 }),
+      kpiCardHtml("O2 used in heat duty", m.o2Used, "%Vol", "var(--refdash-green)", { subtitle: "Source: " + srcLabel + " · excess air " + formatValue(m.excessAir * 100, 1) + " %", decimals: 2 })
+    ].join("");
+
+    var reasons = [];
+    if(!m.airFlowLive) reasons.push("FI-2301 combustion air is missing or below 5,000 Nm3/h");
+    if(!m.ngIsLive) reasons.push("FIC-6311 NG fuel reading is missing");
+    if(!isFiniteNumber(pv.psa1Flow)) reasons.push("FIC-2904 PSA-1 off gas reading is missing");
+    if(!isFiniteNumber(pv.psa2Flow)) reasons.push("FIC-3009 PSA-2 off gas reading is missing");
+    if(!isFiniteNumber(pv.naphthaFuel)) reasons.push("FI-6301 naphtha fuel reading is missing");
+    if(!m.gasOK) reasons.push("A fuel gas composition (PSA-1, PSA-2 or NG) does not add up to 100 %");
+    if(m.o2SoftSkewed) reasons.push("Air and fuel readings are not from the same time (older than 20 min or more than 15 min apart)");
+    if(!m.psa2UnitConfirmed) reasons.push("FIC-3009 unit is not confirmed");
+    if(isFiniteNumber(m.o2Soft) && (m.o2Soft < 0 || m.o2Soft > 9)) reasons.push("Result " + formatValue(m.o2Soft, 2) + " % is outside the believable 0 to 9 % range");
+    if(m.airFlowLive && !(m.stoichAirNm3 > 5000)) reasons.push("Fuel flows are too low to calculate");
+    var status = getReformerDashEl("refdash-o2-status");
+    if(status){
+      status.style.display = "";
+      status.innerHTML = softOk
+        ? '<span style="color:var(--refdash-green);font-weight:700;">Calculated O2 is valid.</span> It is the value used for excess air and heat duty' + (m.o2LabLive ? " unless the lab O2 tag is live (it is live now, so the lab value is used)." : ".")
+        : '<span style="color:var(--refdash-accent-2);font-weight:700;">Calculated O2 is not used right now.</span> ' + (reasons.length ? escapeO2Html(reasons.join("; ")) + "." : "") + ' Heat duty uses: ' + srcLabel + ".";
+    }
+
+    var latest = reformerDashState.latestMap || window.tdPlantLatestByTag;
+    function when(id){
+      var r = latest && latest.get && latest.get("GJA.2041" + id + ".pv");
+      var t = r ? new Date(r.recorded_at || r.phd_timestamp || r.timestamp || r.synced_at) : null;
+      return t && !isNaN(t.getTime()) ? t.toLocaleString("en-IN", { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", hour12:false }) : "—";
+    }
+    var rows = [
+      ["Combustion air", "FI-2301", pv.combAirFlow, "Nm3/h", "fi2301", 0],
+      ["Air needed to burn the fuel", "calculated", m.stoichAirNm3, "Nm3/h", null, 0],
+      ["PSA-1 off gas", "FIC-2904", pv.psa1Flow, "Nm3/h", "fic2904", 0],
+      ["PSA-2 off gas", "FIC-3009", pv.psa2Flow, "Nm3/h", "fic3009", 0],
+      ["NG fuel", "FIC-6311", pv.ngFlow, "Nm3/h", "fic6311", 0],
+      ["Naphtha fuel", "FI-6301", pv.naphthaFuel, "kg/h", "fi6301", 0],
+      ["Air / air needed", "ratio", (isFiniteNumber(pv.combAirFlow) && m.stoichAirNm3 > 0) ? pv.combAirFlow / m.stoichAirNm3 : null, "", null, 3]
+    ];
+    var table = getReformerDashEl("refdash-o2-inputs");
+    if(table){
+      table.innerHTML = '<thead><tr><th>Input</th><th>Tag</th><th class="refdash-right">Value</th><th class="refdash-right">Reading time</th></tr></thead><tbody>'
+        + rows.map(function(r){
+          return '<tr><td class="refdash-text refdash-strong">' + r[0] + '</td><td class="refdash-text">' + r[1] + '</td>'
+            + '<td class="refdash-right refdash-text">' + formatValue(r[2], r[5]) + (r[3] ? ' <span class="refdash-xs refdash-muted">' + r[3] + '</span>' : '') + '</td>'
+            + '<td class="refdash-right refdash-text">' + (r[4] ? when(r[4]) : "") + '</td></tr>';
+        }).join("") + '</tbody>';
+    }
+    var method = getReformerDashEl("refdash-o2-method");
+    if(method){
+      method.innerHTML = [
+        buildHeatDutyCalcRow("1. Air needed", "O2 to burn each fuel (from Fuel Comp lab basis) ÷ 0.2095", formatValue(m.stoichAirNm3, 0) + " Nm3/h", "var(--refdash-cyan)"),
+        buildHeatDutyCalcRow("2. Spare O2", "FI-2301 air × 0.2095 − O2 needed", (isFiniteNumber(pv.combAirFlow) && m.airBasis ? formatValue(pv.combAirFlow * 0.2095 - m.airBasis.need, 0) : "—") + " Nm3/h", "var(--refdash-blue)"),
+        buildHeatDutyCalcRow("3. Dry O2", "Spare O2 ÷ dry flue gas (air + CO2 + fuel N2 − O2 used)", formatValue(m.o2Soft, 2) + " %", "var(--refdash-green)"),
+        buildHeatDutyCalcRow("4. Wet O2", "Spare O2 ÷ (dry flue gas + water vapour)", formatValue(m.o2WetSoft, 2) + " %", "var(--refdash-purple)"),
+        buildHeatDutyCalcRow("O2 priority", "Lab O2 tag → calculated O2 (if valid) → manual lab value → AI-2401", srcLabel, "var(--refdash-text)")
+      ].join("");
+    }
+  }
+  function escapeO2Html(t){ return String(t).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
+
   function renderReformerDashboardFromState(){
     renderReformerStatus();
     renderOverviewPane();
     renderHeatDutyPane();
+    renderO2Pane();
     renderCompositionPane();
     renderTrendsPane();
     setTimeout(resizeCharts, 80);
@@ -2218,9 +2291,9 @@
 
   function switchReformerDashTab(tab){
     var target = String(tab || "overview").toLowerCase();
-    if(["overview","heatduty","trends","composition"].indexOf(target) === -1) target = "overview";
+    if(["overview","heatduty","o2","trends","composition"].indexOf(target) === -1) target = "overview";
     reformerDashState.activePane = target;
-    ["overview","heatduty","trends","composition"].forEach(function(key){
+    ["overview","heatduty","o2","trends","composition"].forEach(function(key){
       var pane = getReformerDashEl("refdash-pane-" + key);
       var btn = getReformerDashEl("refdash-tabbtn-" + key);
       if(pane) pane.classList.toggle("is-active", key === target);
