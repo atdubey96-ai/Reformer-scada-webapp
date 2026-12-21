@@ -49,6 +49,43 @@
     return "Fuel mix changed";
   }
 
+  var STEP = 6;
+
+  function isHold(reason, limit) {
+    return /^TST limit$/.test(reason) || /^TST ≥/.test(reason) || /O[2₂]-LOW/.test(reason);
+  }
+
+  // Split a plan into steps of six. Each step pairs cuts near the hottest tubes with takes near
+  // the coolest tubes, so heat and COT stay about level. Later steps follow the next survey.
+  function steps(moves, size) {
+    var cuts = [], takes = [], other = [], out = [];
+    moves.forEach(function (m) {
+      (m.delta < 0 ? cuts : m.delta > 0 ? takes : other).push(m);
+    });
+    function hot(a, b) {
+      return (num(b.local) ? b.local : -1e9) - (num(a.local) ? a.local : -1e9);
+    }
+    cuts.sort(hot);
+    other.sort(hot);
+    takes.sort(function (a, b) {
+      return (num(a.local) ? a.local : 1e9) - (num(b.local) ? b.local : 1e9);
+    });
+    var half = Math.ceil(size / 2);
+    while (cuts.length || takes.length || other.length) {
+      var step = [];
+      var nc = Math.min(cuts.length, half),
+        nt = Math.min(takes.length, size - nc);
+      if (nt < half) nc = Math.min(cuts.length, size - nt);
+      for (var i = 0; i < Math.max(nc, nt); i++) {
+        if (i < nc) step.push(cuts.shift());
+        if (i < nt) step.push(takes.shift());
+      }
+      while (step.length < size && other.length) step.push(other.shift());
+      out.push(step);
+    }
+    return out;
+  }
+
   function inspect(d, shift) {
     var r = d.row,
       x = d.x,
@@ -57,7 +94,7 @@
     var map = H.validMap(x.map) ? x.map : null;
     var next = d.y && d.y.at === x.at + H.step ? d.y : {};
     var nextMap = H.validMap(next.map) ? next.map : null;
-    var result = { moves: [], next: next, mismatches: 0, issues: [], holds: [], matches: null };
+    var result = { moves: [], next: next, mismatches: 0, issues: [], holds: [], cautions: [], steps: [], matches: null };
     var sc = r.sc || {},
       o = r.o2 || {},
       limit = num(r.limit) ? r.limit : 970,
@@ -81,7 +118,12 @@
         upper = m.r > 2;
       var point = (side === "AB" ? 0 : 30) + (upper ? 15 : 0) + m.b - 1;
       var local = x.t[point];
+      var fire0 = m.s0 === "C" ? 0 : m.o0,
+        fire1 = m.s === "C" ? 0 : m.open;
       result.moves.push({
+        index: index,
+        local: num(local) ? local : null,
+        delta: fire1 - fire0,
         location: m.w + " · R" + m.r + " · B" + m.b,
         nearby: num(local) ? side + " " + (upper ? "top" : "bottom") + " · " + local + " °C" : "",
         actual: state(map && map[index]),
@@ -105,26 +147,32 @@
         result.issues.push("Target map cannot be verified");
     }
     if (!d.preview && !result.issues.length && nextMap && list.length) result.matches = H.match(list, nextMap);
+    // Only two rules stop the plan: TST at the hard limit and O2-LOW (user decision, 21 Dec 2026).
+    // Everything else is shown as a caution beside the moves.
+    var caution = result.cautions;
     if (stats.hot) result.holds.push("TST ≥ " + limit + " °C");
-    else if (stats.watch) result.holds.push("TST watch ≥ 950 °C");
-    if (stats.n < 60) result.holds.push("Incomplete TST");
+    else if (stats.watch) caution.push("TST watch ≥ 950 °C · recheck hot readings");
+    if (stats.n < 60) caution.push("Incomplete TST");
     if (o.lowO2 || (num(o.from) && o.from < 1.5)) result.holds.push("O₂-LOW · Add-Air · COT increase blocked");
     if (sc.low || (num(sc.val) && sc.val < Math.max(2.8, sc.min || 0)))
-      result.holds.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
-    if (o.untrusted || o.skewed || !num(o.from)) result.holds.push("O₂ unverified");
-    if (!sc.low && !num(sc.val)) result.holds.push("S/C unavailable");
-    if (list.length > 6) result.holds.push("More than six changes");
+      caution.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
+    if (o.untrusted || o.skewed || !num(o.from)) caution.push("O₂ unverified");
+    if (!sc.low && !num(sc.val)) caution.push("S/C unavailable");
     if (
       list.some(function (m) {
         return validMove(m) && /[BO]/.test(m.s) && m.open !== 100;
       })
     )
-      result.holds.push("Off-gas opening conflict");
+      caution.push("Off-gas opening conflict");
     (Array.isArray(r.reasons) ? r.reasons : []).forEach(function (reason) {
-      if (result.holds.indexOf(reason) < 0) result.holds.push(reason);
+      if (/^Move budget$/.test(reason)) return; // handled by steps of six
+      var target = isHold(reason, limit) ? result.holds : caution;
+      if (target.indexOf(reason) < 0 && result.holds.indexOf(reason) < 0 && caution.indexOf(reason) < 0)
+        target.push(reason);
     });
+    result.steps = steps(result.moves, STEP);
     return result;
   }
 
-  H.burners = { inspect: inspect };
+  H.burners = { inspect: inspect, steps: steps, isHold: isHold, STEP: STEP };
 })(typeof window !== "undefined" ? window.HGU : require("./advisor-core.js").HGU);
