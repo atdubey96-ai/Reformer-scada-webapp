@@ -410,3 +410,8 @@ test("shifts before 13 Dec use the nearest 8-hourly reading within 3 h",()=>{
   assert.equal(v.values.cotAB.cur,850);assert.equal(v.values.combAirFlow.cur,134000);assert(!v.values.feed);
   assert(v.history && !v.issues.includes("Writer unverified") && !v.issues.some(x=>/^Sparse/.test(x)));
 });
+test("history readings count as together within 3 h only before 13 Dec",()=>{
+  const at=H.time("2026-12-01T14:00"),h=3600000,live=H.time("2026-12-15T14:00");
+  assert(H.timely(at,[at-2.8*h,at+1.6*h],true));assert(!H.timely(at,[at-2.8*h,at+3.1*h],true));
+  assert(!H.timely(at,[at-2.8*h],false));assert(!H.timely(live,[live-2.8*h],true));
+});
