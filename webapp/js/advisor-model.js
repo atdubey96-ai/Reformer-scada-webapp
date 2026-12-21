@@ -193,9 +193,9 @@
     rows.forEach(function(item,i){
       var x=item.x, f=item.f, row=item.row, nx=rows[i+1], y=nx && nx.x;
       if(x.at<from || (prospective && (!row || !row.prospective || !supported(row)))) return;
-      if(prospective && (!row.forecast || !num(row.receivedAt) || row.receivedAt>x.at+1200000 ||
+      if(prospective && (!row.forecast || !num(row.receivedAt) || row.receivedAt>x.at+H.due ||
          row.receivedAt<row.calculatedAt || row.runner!=="scheduled" || !num(row.calculatedAt) || row.calculatedAt<x.at ||
-         row.calculatedAt>x.at+1200000 || !sameSurvey(row,x))) return;
+         row.calculatedAt>x.at+H.due || !sameSurvey(row,x))) return;
       if(H.healthy(row,x)) healthy++;
       if(!y || y.at-x.at!==step || !num(x.peak) || !num(y.peak)) return;
       var moves=row && row.askMoves, hits=H.match(moves,y.map);
@@ -264,11 +264,11 @@
       var list=[],i,timely=0,due=0;
       for(i=a;i<=b;i+=step){
         var r=index[i], row=r && r.row;
-        if(i<b && i+1200000<=now) due++;
+        if(i<b && i+H.due<=now) due++;
         if(!r) continue;
         // Keep Y for the last target but exclude that row as an origin.
         var valid=i<b && row && row.prospective && supported(row) && row.runner==="scheduled" &&
-          row.forecast && num(row.receivedAt) && row.receivedAt<=now && row.receivedAt<=i+1200000 &&
+          row.forecast && num(row.receivedAt) && row.receivedAt<=now && row.receivedAt<=i+H.due &&
           num(row.calculatedAt) && row.calculatedAt>=i && row.calculatedAt<=row.receivedAt && sameSurvey(row,r.x);
         if(valid) timely++;
         list.push({x:r.x,row:valid?row:null,f:valid?row.forecast:null});

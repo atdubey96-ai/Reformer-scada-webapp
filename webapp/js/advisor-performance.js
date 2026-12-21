@@ -40,7 +40,7 @@
   function receipt(r,x){
     return !!(r && r.prospective && r.runner==="scheduled" && H.sameSurvey(r,x) && r.input.survey.at===x.at &&
       num(r.calculatedAt) && num(r.receivedAt) && r.calculatedAt>=x.at && r.receivedAt>=r.calculatedAt &&
-      r.receivedAt<=x.at+1200000 && (x.at-H.start)%step===0);
+      r.receivedAt<=x.at+H.due && (x.at-H.start)%step===0);
   }
   function scenario(s,r){
     var x=s.x, p=r.parts, flags=[];

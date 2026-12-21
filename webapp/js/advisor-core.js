@@ -1,6 +1,9 @@
 /* HGU-3. Pure functions. All survey times use IST, all horizons are scheduled slots. */
 (function(root){
   "use strict";
+  /* A shift record is on time when calculated within 20 min of the shift start.
+     DCS rows carry their settled data time, so a run at +17 min already holds a 17 min window. */
+  var DUE = 1200000;
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
   var MODEL = "scada-burner-v181";
@@ -134,10 +137,14 @@
       var range=ranges[k.indexOf("cot")===0?"cot":k];
       if(range && (v<range[0] || v>range[1])){ issues.push("Range "+k); return; }
       var group=groups[k] || (groups[k]=[]);
-      if(group.some(function(a){return a.t===t;})){ issues.push("Duplicate "+k); return; }
+      var same=group.filter(function(a){return a.t===t;});
+      // Excel can re-push one settled reading. An identical copy is not a new sample.
+      if(same.some(function(a){return a.v===v && a.source===r.source;})) return;
+      if(same.length){ issues.push("Duplicate "+k); return; }
       group.push({t:t,v:v,unit:r.unit,source:r.source});
     });
-    var required=["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","procSteam","combAirFlow","combAirTemp","stackTemp","tipOg","bed"];
+    var required=["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","procSteam","combAirFlow","combAirTemp","stackTemp","bed"];
+    // PI-2501A (off-gas tip) has never delivered data. It is checked when present, not required.
     required.forEach(function(k){ if(!groups[k]) bad=true; });
     if(bad) issues.push("Incomplete 20 min DCS window");
     Object.keys(groups).sort().forEach(function(k){
@@ -195,7 +202,7 @@
     if(!number(c.a1) || !number(c.c1) || c.a1>900 || c.c1>900) q.push("COT limit or missing");
     if(Math.abs(c.a1-c.c1)>Math.max(12,Math.abs(c.a0-c.c0))) q.push("COT gap");
     if(row.burn.AB+row.burn.CD!==0) q.push("Nonzero burner mean");
-    if(!number(row.tip) || row.tip>1) q.push("Off-gas pressure");
+    if(number(row.tip) && row.tip>1) q.push("Off-gas pressure");
     if(!number(row.flue1) || row.flue1>1110) q.push("Flue limit or missing");
     if(row.feedMode!=="ng" && (!number(row.bed1) || row.bed1<485)) q.push("Bed limit or missing");
     if(!number(row.slip1) || row.slip1>2.3) q.push("CH4 slip");
@@ -208,7 +215,7 @@
     if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
     return q;
   }
-  root.HGU={start:time("2026-09-05T06:00"),trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
+  root.HGU={start:time("2026-09-05T06:00"),due:DUE,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
     airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check};

@@ -43,7 +43,7 @@ async function calculate(w,profiles,p,now=Date.now){
      r.askMoves.length>6 || (fo.survey.map && r.reasons.includes("Action reconstruction failed")) ||
      r.rsCash!==r.parts.feed+r.parts.fuel+r.parts.air) throw Error("Invalid export");
   r.calculatedAt=now(); r.runner="scheduled";
-  r.prospective=!!r.forecast && r.calculatedAt>=at && r.calculatedAt-at<=1200000 && /T(06|14|22):00$/.test(p.dt);
+  r.prospective=!!r.forecast && r.calculatedAt>=at && r.calculatedAt-at<=H.due && /T(06|14|22):00$/.test(p.dt);
   return r;
 }
 async function run(write=false,send=request){
