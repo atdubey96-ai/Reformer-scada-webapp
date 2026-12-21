@@ -166,6 +166,8 @@
       caution.push("Off-gas opening conflict");
     (Array.isArray(r.reasons) ? r.reasons : []).forEach(function (reason) {
       if (/^Move budget$/.test(reason)) return; // handled by steps of six
+      reason = plain(reason, r, caution);
+      if (!reason) return;
       var target = isHold(reason, limit) ? result.holds : caution;
       if (target.indexOf(reason) < 0 && result.holds.indexOf(reason) < 0 && caution.indexOf(reason) < 0)
         target.push(reason);
@@ -174,5 +176,20 @@
     return result;
   }
 
-  H.burners = { inspect: inspect, steps: steps, isHold: isHold, STEP: STEP };
+  /* Stored records carry engine wording. Show each problem once, in plain words,
+     and drop checks that were retired (user, 21 Dec 2026: no nudges for non-issues). */
+  function plain(reason, r, shown) {
+    if (/^(O2 unavailable|O2 timestamp check failed)$/.test(reason)) return "O₂ unverified";
+    if (/^(Kinetics unavailable|S\/C unavailable)$/.test(reason)) return "S/C unavailable";
+    if (/^(Repeat pyrometer check|TST margin unproven)$/.test(reason))
+      return shown.some(function (c) { return /^TST watch/.test(c); }) ? null : "TST margin unproven";
+    // PI-2501A has never delivered data; the tip limit applies only when it is measured.
+    if (/^Off-gas tip unverified$/.test(reason)) return null;
+    if (/^Off-gas pressure$/.test(reason)) return num(r.tip) && r.tip > 1 ? "Off-gas tip > 1.0" : null;
+    if (/^(Incomplete 20 min DCS window|Sparse |Stale or skewed DCS|Writer unverified|Feed discontinuity|Duplicate |Fuel unverified)/.test(reason))
+      return "DCS data incomplete";
+    return reason;
+  }
+
+  H.burners = { inspect: inspect, steps: steps, isHold: isHold, plain: plain, STEP: STEP };
 })(typeof window !== "undefined" ? window.HGU : require("./advisor-core.js").HGU);
