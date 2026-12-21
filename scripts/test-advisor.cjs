@@ -344,13 +344,28 @@ test("burner review compares absolute states with the exact next map and preserv
   assert.equal(a.moves[0].actual,"NG full");assert.equal(a.moves[0].after,"Off-gas full");
   assert.equal(a.moves[2].after,"NG ¾ open");
   assert.equal(a.moves[3].location,"D · R6 · B15");
-  assert.ok(a.holds.some(t=>t.includes("SC-LOW")));
+  assert.ok(a.cautions.some(t=>t.includes("SC-LOW")));
   assert.ok(a.holds.some(t=>t.includes("O₂-LOW")));
-  assert.ok(a.holds.includes("TST margin unproven"));
+  assert.ok(a.cautions.includes("TST margin unproven"));
+  assert.ok(!a.holds.some(t=>t.includes("SC-LOW")));
   assert.equal(JSON.stringify(d),saved);
   d.y.at+=H.step;
   const gap=H.burners.inspect(d,{});
   assert.equal(gap.matches,null);assert.equal(gap.moves[0].next,"—");
+});
+test("only the TST hard limit and O2-LOW hold a plan; long plans split into paired steps of six",()=>{
+  const B=H.burners;
+  assert.equal(B.isHold("TST limit"),true);assert.equal(B.isHold("O2-LOW · Add-Air"),true);
+  assert.equal(B.isHold("SC-LOW"),false);assert.equal(B.isHold("Move budget"),false);assert.equal(B.isHold("TST margin unproven"),false);
+  const mk=(i,delta,local)=>({index:i,delta,local});
+  const moves=[];for(let i=0;i<14;i++) moves.push(mk(i,-100,950+i));for(let i=0;i<10;i++) moves.push(mk(100+i,100,900+i));
+  const st=B.steps(moves,6);
+  assert.equal(st.length,4);
+  assert.deepEqual(st.map(g=>g.length),[6,6,6,6]);
+  assert.equal(st[0].filter(m=>m.delta<0).length,3);assert.equal(st[0].filter(m=>m.delta>0).length,3);
+  assert.equal(st[0][0].local,963);assert.equal(st[0][1].local,900);
+  assert.equal(new Set([].concat(...st)).size,24);
+  assert.deepEqual(B.steps([],6),[]);
 });
 test("a conflicting start, stale final map or missing map cannot get a match",()=>{
   const x=H.profile(data().profiles[0]),finalMap=x.map.slice();

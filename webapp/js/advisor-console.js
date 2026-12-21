@@ -567,14 +567,14 @@
         esc(a.issues.join(" · ")) +
         ". Do not apply this scenario.</span></div>"
       : "";
-    var holds = a.holds.map(esc);
+    var holds = (a.holds.length ? a.holds : a.cautions || []).map(esc);
     var restrictions =
-      '<div class="brHolds"><b>No work order</b>' +
+      '<div class="brHolds"><b>' + (a.holds.length ? "On hold" : holds.length ? "Cautions" : "No work order") + "</b>" +
       (holds.length
         ? "<span>" + holds.slice(0, 4).join(" · ") + "</span>"
-        : "<span>Validation pending</span>") +
+        : "<span>No cautions</span>") +
       (holds.length > 4
-        ? "<details><summary>All restrictions (" +
+        ? "<details><summary>All (" +
           holds.length +
           ")</summary>" +
           holds.join(" · ") +
@@ -604,15 +604,30 @@
       );
     }
 
+    var plan = conflict || !a.steps || !a.steps.length ? [a.moves.slice(0, 6), a.moves.slice(6)] : a.steps;
     var changes = n
-      ? changeRows(a.moves.slice(0, 6)) +
-        (n > 6
-          ? '<details class="brMore"><summary>Show ' +
-            (n - 6) +
-            " more recorded positions</summary>" +
-            changeRows(a.moves.slice(6)) +
-            "</details>"
-          : "")
+      ? (!conflict && plan.length > 1
+          ? '<p class="brStep"><b>Step 1 of ' + plan.length + "</b> · do these " + plan[0].length +
+            " moves now, then re-survey</p>"
+          : "") +
+        changeRows(plan[0]) +
+        plan
+          .slice(1)
+          .filter(function (g) {
+            return g.length;
+          })
+          .map(function (g, i) {
+            return (
+              '<details class="brMore"><summary>' +
+              (conflict
+                ? "Show " + g.length + " more recorded positions"
+                : "Step " + (i + 2) + " of " + plan.length + " · " + g.length + " moves · after the re-survey") +
+              "</summary>" +
+              changeRows(g) +
+              "</details>"
+            );
+          })
+          .join("")
       : empty(
           !r.model
             ? "No saved plan for this survey."
@@ -721,7 +736,10 @@
   // Never substitute the scenario temperature for a missing forecast.
   function burnerStatus(d, a, hot) {
     var n = a.moves.length,
-      bad = a.issues.length > 0;
+      bad = a.issues.length > 0,
+      k = (a.steps || []).length,
+      first = k ? a.steps[0].length : n,
+      cautions = a.cautions || [];
     var title = hot
       ? "TST limit reached · Burner adjustments on hold"
       : bad || a.holds.length
@@ -729,7 +747,9 @@
         : !d.row.model
           ? "Waiting for a burner plan"
           : n
-            ? "Burner adjustments for review"
+            ? k > 1
+              ? "Step 1 of " + k + " · " + first + " burner moves now"
+              : "Burner adjustments for review"
             : "No burner changes recorded";
     var issue =
       a.mismatches && a.issues.length === 1
@@ -743,7 +763,8 @@
         ? "No saved calculation for this survey."
         : a.holds.length
           ? esc(a.holds.join(" · "))
-          : "Review only. No work order issued.";
+          : (k > 1 ? "Do Step 1, re-survey, then the next step. " : "") +
+            (cautions.length ? "<b>Cautions:</b> " + esc(cautions.join(" · ")) : "Review only. No work order issued.");
     var label = n ? "Review " + n + (n === 1 ? " burner" : " burners") : "Review plan";
     return (
       '<section class="rxHold' +
@@ -770,9 +791,19 @@
     var message = bad ? "Do not apply this plan" : "Information only · No work order";
     var comparison = a.moves.length
       ? table(
-          ["Wall · Row · Burner", "Survey", bad ? "Plan assumed" : "Saved scenario"],
-          a.moves.map(function (m) {
-            return [
+          (bad ? [] : ["Step"]).concat(["Wall · Row · Burner", "Survey", bad ? "Plan assumed" : "Saved scenario"]),
+          (bad ? a.moves : [].concat.apply([], a.steps)).map(function (m) {
+            var step = bad
+              ? []
+              : [
+                  String(
+                    1 +
+                      a.steps.findIndex(function (g) {
+                        return g.indexOf(m) >= 0;
+                      })
+                  )
+                ];
+            return step.concat([
               "<b>" + esc(m.location) + "</b>",
               esc(m.actual),
               '<span class="' +
@@ -780,7 +811,7 @@
                 '">' +
                 esc(bad ? m.before : m.after) +
                 "</span>"
-            ];
+            ]);
           }),
           "surveyCompare"
         )
@@ -825,7 +856,11 @@
       " plan estimate<small>" +
       (bad ? "Conflicting inputs · review only" : "Combined effect of the modelled plan") +
       "</small></span></div></div>" +
-      (a.holds.length ? '<p class="rxRestrictions">' + esc(a.holds.join(" · ")) + "</p>" : "") +
+      (a.holds.length
+        ? '<p class="rxRestrictions">On hold · ' + esc(a.holds.join(" · ")) + "</p>"
+        : a.cautions && a.cautions.length
+          ? '<p class="rxRestrictions">Cautions · ' + esc(a.cautions.join(" · ")) + "</p>"
+          : "") +
       '</div><div class="drawerFoot">' +
       link("tool:pattern", "Engineering record") +
       '<span class="space"></span>' +
@@ -938,10 +973,10 @@
       "</div>";
     var inspection = H.burners.inspect(d, s),
       holdReasons = inspection.holds.map(esc);
-    var why = inspection.issues.length && holdReasons.length
+    var why = holdReasons.length
       ? tip("Advice withheld · " + holdReasons.join(" · "))
-      : !holdReasons.length
-        ? tip("Advice withheld pending validation and site review.")
+      : inspection.cautions.length
+        ? tip("Cautions · " + inspection.cautions.map(esc).join(" · "))
         : "";
     var k = cards([
       ["thermo", "Peak TST", value(q.stats.peak, 1, "°C"), q.stats.n + "/60 readings", "gold"],
