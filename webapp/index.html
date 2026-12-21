@@ -32,8 +32,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
-<link rel="stylesheet" href="./mobile-v2.css?v=190">
-<link rel="stylesheet" href="./css/advisor.css?v=190">
+<link rel="stylesheet" href="./mobile-v2.css?v=191">
+<link rel="stylesheet" href="./css/advisor.css?v=191">
 <style id="mobile-v2-boot-style">
 html[data-scada-auth-boot="1"] #loginScreen{
   display:none !important;
@@ -242,22 +242,22 @@ window.tstLimit = function(){
 <script src="./vendor/pdf.min.js"></script>
 <script src="./vendor/three.min.js"></script>
 
-<link rel="stylesheet" href="./css/scada-core.css?v=190">
-<script src="./js/advisor-core.js?v=190"></script>
-<script src="./js/advisor-model.js?v=190"></script>
-<script src="./js/advisor-store.js?v=190"></script>
-<script src="./js/advisor-balance.js?v=190"></script>
-<script src="./js/advisor-history.js?v=190"></script>
-<script src="./js/advisor-performance.js?v=190"></script>
-<script src="./js/advisor-view.js?v=190"></script>
-<script src="./js/auth-core.js?v=190"></script>
+<link rel="stylesheet" href="./css/scada-core.css?v=191">
+<script src="./js/advisor-core.js?v=191"></script>
+<script src="./js/advisor-model.js?v=191"></script>
+<script src="./js/advisor-store.js?v=191"></script>
+<script src="./js/advisor-balance.js?v=191"></script>
+<script src="./js/advisor-history.js?v=191"></script>
+<script src="./js/advisor-performance.js?v=191"></script>
+<script src="./js/advisor-view.js?v=191"></script>
+<script src="./js/auth-core.js?v=191"></script>
 <style id="global-font-times-new-roman-2026">
 html, body, body *, body *::before, body *::after, svg text{
   font-family:"Times New Roman", Times, serif !important;
 }
 </style>
-<link rel="stylesheet" href="./css/scada-panels.css?v=190">
-<link rel="stylesheet" href="./v3-shell.css?v=190">
+<link rel="stylesheet" href="./css/scada-panels.css?v=191">
+<link rel="stylesheet" href="./v3-shell.css?v=191">
 <style>
 @media (min-width:901px){
   body[data-v3-shell="1"] .app-header,
@@ -2956,7 +2956,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       </div>
       <div class="cuboid-followup-stack">
-        <script src="./js/advisor-furnace.js?v=190"></script>
+        <script src="./js/advisor-furnace.js?v=191"></script>
         <!-- ===== Reformer Tube Remaining Life (creep, API 530 Larson-Miller + Robinson life fraction) ===== -->
 <!-- AURA Reformer: one integrated model (study -> plan -> burner management), goals in strict priority order -->
 <style>
@@ -4125,6 +4125,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
               <div class="refdash-subtab-list" role="tablist" aria-label="Reformer dashboard views">
                 <button type="button" id="refdash-tabbtn-overview" class="refdash-subtab is-active" onclick="switchReformerDashTab('overview')">Overview</button>
                 <button type="button" id="refdash-tabbtn-heatduty" class="refdash-subtab" onclick="switchReformerDashTab('heatduty')">Heat Duty</button>
+                <button type="button" id="refdash-tabbtn-o2" class="refdash-subtab" onclick="switchReformerDashTab('o2')">Calculated O2</button>
                 <button type="button" id="refdash-tabbtn-trends" class="refdash-subtab" onclick="switchReformerDashTab('trends')">Trends</button>
                 <button type="button" id="refdash-tabbtn-composition" class="refdash-subtab" onclick="switchReformerDashTab('composition')">Fuel Comp</button>
               </div>
@@ -4246,6 +4247,35 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         </div>
         <section id="refdash-eff-hero" class="refdash-eff-hero"></section>
         <section id="refdash-admin-calc-section" class="refdash-panel" style="display:none;"></section>
+      </div>
+
+      <div id="refdash-pane-o2" class="refdash-pane">
+        <div id="refdash-kpi-o2" class="refdash-card-grid refdash-card-grid-4"></div>
+        <div id="refdash-o2-status" class="refdash-info-bar refdash-mono"></div>
+        <div class="refdash-grid refdash-grid-2">
+          <section class="refdash-panel">
+            <div class="refdash-section-head">
+              <span class="refdash-section-bar refdash-cyan"></span>
+              <div>
+                <h3 class="refdash-section-title">Inputs used</h3>
+                <p class="refdash-section-sub">DCS readings the calculated O2 is built from</p>
+              </div>
+            </div>
+            <div class="refdash-table-wrap">
+              <table id="refdash-o2-inputs" class="refdash-table refdash-mono"></table>
+            </div>
+          </section>
+          <section class="refdash-panel">
+            <div class="refdash-section-head">
+              <span class="refdash-section-bar refdash-green"></span>
+              <div>
+                <h3 class="refdash-section-title">How it is calculated</h3>
+                <p class="refdash-section-sub">Air balance from FI-2301 combustion air and the metered fuels</p>
+              </div>
+            </div>
+            <div id="refdash-o2-method"></div>
+          </section>
+        </div>
       </div>
 
       <div id="refdash-pane-trends" class="refdash-pane">
@@ -4525,7 +4555,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=190"></script>
+<script src="./js/scada-engine.js?v=191"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -4746,7 +4776,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v190";
+      var swBuild = "v191";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5253,9 +5283,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=190"></script>
-<script src="./js/jobs-engine.js?v=190"></script>
-<script src="./mobile-v2.js?v=190"></script>
+<script src="./js/energy-balance.js?v=191"></script>
+<script src="./js/jobs-engine.js?v=191"></script>
+<script src="./mobile-v2.js?v=191"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -6433,12 +6463,12 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=190" defer></script>
-<script src="./v3-tubelife.js?v=190" defer></script>
-<link rel="stylesheet" href="./css/advisor-console.css?v=190">
-<script src="./js/advisor-charts.js?v=190" defer></script>
-<script src="./js/advisor-burners.js?v=190" defer></script>
-<script src="./js/advisor-console.js?v=190" defer></script>
-<script src="./v3-advisor.js?v=190" defer></script>
+<script src="./v3-shell.js?v=191" defer></script>
+<script src="./v3-tubelife.js?v=191" defer></script>
+<link rel="stylesheet" href="./css/advisor-console.css?v=191">
+<script src="./js/advisor-charts.js?v=191" defer></script>
+<script src="./js/advisor-burners.js?v=191" defer></script>
+<script src="./js/advisor-console.js?v=191" defer></script>
+<script src="./v3-advisor.js?v=191" defer></script>
 </body>
 </html>

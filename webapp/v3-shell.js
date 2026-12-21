@@ -64,7 +64,7 @@
     { id:"analytics", label:"Analytics", desc:"Process trends, TST trends, tube creep life, burner mix and cleaning log.",
       subs:[["trends","Trends","reformerdash"],["tst","TST trends","tempdata"],["tube","Tube life","cuboidstack"],["mix","Burner mix","burner"],["clean","Cleaning log","cleaning"]] },
     { id:"perf", label:"Energy Balance", desc:"Live efficiency and heat duty from DCS values.",
-      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"]] },
+      subs:[["overview","Efficiency","reformerdash"],["heatduty","Heat duty","reformerdash"],["o2","Calculated O2","reformerdash"]] },
     { id:"log", label:"Shift Logs Entry", desc:"Record shift TST survey, burner state, and cleaning logs with saved history below.",
       subs:[["tst","1 · TST survey","tempdata"],["burner","2 · Burner state","burner"],["clean","3 · Cleaning & tips","cleaning"]] },
     { id:"jobs", label:"Jobs", desc:"Shutdown, routine and maintenance jobs on the reformer.", tab:"jobsreformer" },
