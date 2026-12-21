@@ -969,7 +969,7 @@
         ? ist(d.x.at).slice(11) + " IST"
         : stamp(d.x.at) +
           (d.legacy ? (source === "Historical replay" ? "" : " · Historical data") :
-            d.row.dcs ? " · DCS on record" : " · DCS unverified")) +
+            " · DCS on record")) +
       "</div>";
     var inspection = H.burners.inspect(d, s),
       holdReasons = inspection.holds.map(esc);
