@@ -8,7 +8,7 @@ const keys={ledger:"kv:auraLedgerV2",prices:"kv:auraPricesV1",trial:"kv:auraEven
 async function request(route,opts={}){
   if(!route.startsWith(api)) throw Error("Unexpected destination");
   const r=await fetch(base+route,{...opts,signal:AbortSignal.timeout(30000),redirect:"error",cache:"no-store"});
-  if(!r.ok) throw Error("Relay error");
+  if(!r.ok) throw Error("Relay error "+r.status);
   return r;
 }
 function decode(report){
@@ -144,5 +144,9 @@ if(require.main===module){
   // Keep diagnostic payloads in memory on the runner. Only the success status is public.
   const result=console.log; console.error=console.warn=console.log=()=>{};
   run(write).then(()=>result(write?"Advisor cycle completed":"Read-only cycle completed"))
-    .catch(()=>{result("Advisor cycle failed. Check relay, receipt migration, workbook and application version.");process.exitCode=1;});
+    .catch(e=>{
+      // Only fixed, value-free messages are printed; anything else stays generic.
+      const m=String(e && e.message || "");
+      const safe=/^(Relay error \d{3}|Ledger HTTP \d{3}|Write conflict\. Refresh and retry\.|Shared ledger unavailable|Ledger save unconfirmed|Invalid export|Incomplete engine run|Missing [a-z ]+|Invalid [a-z ]+|Ambiguous [a-z ]+|Newer release|Unconfirmed check|Check ledger version)$/.test(m);
+      result("Advisor cycle failed. Check relay, receipt migration, workbook and application version. Reason: "+(safe?m:(e && e.name || "other")));process.exitCode=1;});
 }
