@@ -125,7 +125,7 @@ async function dry(step=10,send=request){
   for(let i=profiles.length-1;i>=0;i-=step){
     try{
       const r=await calculate(w,profiles,profiles[i]);c.shifts++;
-      if(r.o2 && r.o2.source==="soft-sensor" && Number.isFinite(r.o2.from)) c.o2++;
+      if(r.o2 && /^soft[ -]sensor$/i.test(String(r.o2.source)) && Number.isFinite(r.o2.from)) c.o2++;
       if(r.sc && Number.isFinite(r.sc.val)) c.sc++;
       if(r.o2 && r.o2.lowO2) c.o2low++;
     }catch(e){c.failed++;}

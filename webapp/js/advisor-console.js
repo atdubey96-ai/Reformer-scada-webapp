@@ -75,7 +75,7 @@
   }
   var TAGS_LIVE = Date.parse("2026-12-13T00:00:00+05:30");
   function calcO2(o) {
-    return o && o.source === "soft-sensor" && num(o.from) ? o.from : null;
+    return o && /^soft[ -]sensor$/i.test(String(o.source)) && num(o.from) ? o.from : null;
   }
   function badge(s, c) {
     return '<span class="badge ' + (c || "blue") + '">' + s + "</span>";
