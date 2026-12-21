@@ -56,20 +56,25 @@ test("walk forward, missing slots and future independence",()=>{
   assert.equal(s.metrics.peak.n,36);assert(!s.skill);
   assert.equal(H.score(xs.map((x,i)=>({x,f:f[i]})),970,0,true).pairs.length,0);
 });
-test("concurrent writers preserve original rows, reject downgrade, retry conflict",async()=>{
-  let db={model:H.model,rows:{old:{value:1}}},stamp=new Date(time).toISOString(), conflicts=0;
+test("append sends only new shifts, keeps original rows, rejects downgrade",async()=>{
+  let db={model:H.model,revision:0,rows:{old:{value:1}}},stamp=new Date(time).toISOString(),sent=[];
   const send=async(url,opt)=>{
     let ret;
-    if(opt.method==="PATCH"){
-      if(!url.endsWith("select=updated_at") || !url.includes(encodeURIComponent(stamp))){conflicts++;ret=[];}
-      else{const o=JSON.parse(opt.body);db=o.value;stamp=o.updated_at;ret=[{updated_at:stamp}];}
+    if(opt.method==="POST"){
+      assert(url.endsWith("/rpc/append_advisor_shifts"));
+      const add=JSON.parse(opt.body).add;sent.push(Object.keys(add));let n=0;
+      for(const k of Object.keys(add)) if(!(k in db.rows)){db.rows[k]=add[k];n++;}
+      if(n) db.revision++;
+      ret={added:n,revision:db.revision};
     } else ret=[{value:structuredClone(db),updated_at:stamp}];
     return {ok:true,json:async()=>ret};
   };
   const one=dt(time),two=dt(time+H.step);
   await Promise.all([H.store.append({[one]:{model:H.model}},send),H.store.append({[two]:{model:H.model}},send)]);
-  assert.equal(conflicts,1);assert.equal(db.revision,2);assert.equal(Object.keys(db.rows).length,3);
-  await H.store.append({[one]:{model:H.model,rewrite:true}},send);
+  assert.equal(db.revision,2);assert.equal(Object.keys(db.rows).length,3);
+  assert.deepEqual(sent.flat().sort(),[one,two].sort());
+  const back=await H.store.append({[one]:{model:H.model,rewrite:true}},send);
+  assert.equal(sent.length,2);assert.equal(back.rows[one].rewrite,undefined);
   assert.equal(db.rows[one].rewrite,undefined);assert.deepEqual(db.rows.old,{value:1});
   assert.throws(()=>H.store.merge({model:"scada-burner-v999",rows:{}},{}));
 });

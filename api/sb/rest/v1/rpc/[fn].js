@@ -1,7 +1,7 @@
 // Relay for Supabase RPC calls (e.g. tube_life_hourly) when the browser cannot reach *.supabase.co directly.
 const { getPlantSupabaseUrl, getPlantSupabaseAnonKey } = require("../../../../scada/_shared");
 
-const ALLOWED_FNS = new Set(["tube_life_hourly"]);
+const ALLOWED_FNS = new Set(["tube_life_hourly", "append_advisor_shifts"]);
 
 module.exports = async (req, res) => {
   const fn = String((req.query && req.query.fn) || "");
