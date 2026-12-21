@@ -77,6 +77,10 @@ test("append sends only new shifts, keeps original rows, rejects downgrade",asyn
   assert.equal(sent.length,2);assert.equal(back.rows[one].rewrite,undefined);
   assert.equal(db.rows[one].rewrite,undefined);assert.deepEqual(db.rows.old,{value:1});
   assert.throws(()=>H.store.merge({model:"scada-burner-v999",rows:{}},{}));
+  let fails=2;const flaky=async(url,opt)=>{if(opt.method==="POST" && fails-->0) throw Error("Relay error 500");return send(url,opt);};
+  H.store.retry(3,1);const three=dt(time+2*H.step);
+  const r=await H.store.append({[three]:{model:H.model}},flaky);
+  assert.equal(fails,-1);assert(r.rows[three]);H.store.retry(4,5000);
 });
 test("two independent engines agree and untrusted input cannot issue actions",async()=>{
   const fixture=data(),p=fixture.profiles[0],a=engine(fixture),b=engine(fixture);
