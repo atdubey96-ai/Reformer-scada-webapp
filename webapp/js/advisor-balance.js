@@ -4,12 +4,13 @@
 (function(H){
   "use strict";
   var num=H.number, elements=["C","H","O","N"], names=["Carbon","Hydrogen","Oxygen","Nitrogen","Other mass","Heat"];
-  var species={CH4:[1,4,0,0],C2H6:[2,6,0,0],C3H8:[3,8,0,0],H2:[0,2,0,0],CO:[1,0,1,0],CO2:[1,0,2,0],N2:[0,0,0,2]};
+  var species={CH4:[1,4,0,0],C2H6:[2,6,0,0],C3H8:[3,8,0,0],C3H6:[3,6,0,0],iC4H10:[4,10,0,0],nC4H10:[4,10,0,0],
+    iC5H12:[5,12,0,0],nC5H12:[5,12,0,0],H2:[0,2,0,0],CO:[1,0,1,0],CO2:[1,0,2,0],N2:[0,0,0,2]};
   var atomic=[12.011,1.008,15.999,14.007];
   function gas(comp){
     var m=[0,0,0,0],total=0;
     if(!comp || !Object.keys(species).every(function(k){
-      var x=comp[k];if(!num(x) || x<0 || x>100) return false;
+      var x=comp[k]==null ? 0 : comp[k];if(!num(x) || x<0 || x>100) return false;
       total+=x;
       species[k].forEach(function(a,i){m[i]+=x*a*atomic[i];});
       return true;

@@ -2919,14 +2919,14 @@ function appendReformerSettingsSheet(wb){
   var updatedBy = settings.updatedBy || (typeof getLoggedInEmpId === "function" ? getLoggedInEmpId() : "");
   var rows = [["Section","Group","Key","Value","Updated At","Updated By"]];
   var componentNcv = settings.componentNcv || {};
-  ["CH4","C2H6","C3H8","H2","CO","CO2","N2"].forEach(function(key){
+  (window.REFORMER_GAS_KEYS || ["CH4","C2H6","C3H8","H2","CO","CO2","N2"]).forEach(function(key){
     if(componentNcv[key] == null) return;
     rows.push(["Component NCV", "gas", key, componentNcv[key], updatedAt, updatedBy]);
   });
   var composition = settings.composition || {};
   ["psa1","psa2","ng"].forEach(function(group){
     var mix = composition[group] || {};
-    ["CH4","C2H6","C3H8","H2","CO","CO2","N2"].forEach(function(key){
+    (window.REFORMER_GAS_KEYS || ["CH4","C2H6","C3H8","H2","CO","CO2","N2"]).forEach(function(key){
       if(mix[key] == null) return;
       rows.push(["Gas Composition", group, key, mix[key], updatedAt, updatedBy]);
     });
