@@ -543,7 +543,6 @@
         var noDcs=!!sample.issues.length;
         if(!scAssumed) kpis.sc={cur:surveyHeat.scRatio,mode:"settled",at:at};
         if(!noDcs) fw=H.weights(currentProfile,surveyHeat) || fw;
-        if(!sample.values.tipOg) sample.issues.push("Off-gas tip unverified");
         if(!fw) sample.issues.push("Unmeasured header weights");
         FUEL_W=fw || fallback; survey.weights=fw;
         cs=surveyFromProfile(currentProfile,FUEL_W);

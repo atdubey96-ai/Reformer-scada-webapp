@@ -4,8 +4,9 @@ on:
     branches: [main]
     paths: ['.github/workflows/advisor-scheduled.yml', 'scripts/schedule-advisor.cjs']
   schedule:
-    # Shifts start at 06, 14 and 22 IST. Retry the 20-minute window, then check for late reports.
-    - cron: '32,40,46 0,8,16 * * *'
+    # Shifts start at 06, 14 and 22 IST. DCS rows carry their settled data time (20 min behind),
+    # so at +16 to +20 min the 20-minute window already holds 16-20 min of data and is still on time (limit 20).
+    - cron: '46,48,50 0,8,16 * * *'
     - cron: '13 * * * *'
   workflow_dispatch:
 permissions:

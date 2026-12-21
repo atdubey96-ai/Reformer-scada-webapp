@@ -33,8 +33,11 @@ test("skew, missing, future and jointly stale stamps",()=>{
   assert(H.aligned(time,[time,time-900000]));
   for(const stamps of [[time,time-900001],[null,time],[time+1,time],[time-1200001,time-1200001]]) assert(!H.aligned(time,stamps));
   const rows=[{tag_id:"feed",value:20000,recorded_at:time,source:"A"},{tag_id:"feed",value:25000,recorded_at:time-1000000,source:"B"}];
-  const v=H.settled(rows.concat(rows[0]),{feed:"feed"},{},time);
+  const v=H.settled(rows.concat(rows[0],{tag_id:"feed",value:21000,recorded_at:time,source:"A"}),{feed:"feed"},{},time);
   assert(v.issues.includes("Duplicate feed") && v.issues.includes("Writer unverified") && v.issues.includes("Feed discontinuity"));
+  const again=H.settled(rows.concat(rows[0]),{feed:"feed"},{},time);
+  assert(!again.issues.includes("Duplicate feed"),"an identical re-push is ignored");
+  assert.equal(again.values.feed.n,2);
 });
 test("dry flue inverse, cap and round trip",()=>{
   const b={need:19000,offset:-4000};
@@ -110,7 +113,7 @@ test("only timely unedited submissions can qualify and matching positions do not
   const score=()=>H.score([{row,x,f},{x:y}],970,0,true);
   assert.equal(score().healthy,1);assert.equal(score().full,1);assert.equal(score().fullHot,1);
   assert.equal(score().matches,2);assert.equal(row.issued,false);
-  row.calculatedAt+=1200000;assert.equal(score().pairs.length,0);
+  row.calculatedAt+=H.due;assert.equal(score().pairs.length,0);
   row.calculatedAt=time; x.ab+=1;assert.equal(score().healthy,0);assert.equal(score().pairs.length,0);
 });
 
@@ -123,7 +126,7 @@ test("server calculates only missing slots, preserves source and rejects duplica
   assert.throws(()=>candidates([p,p],{rows:{}},time));
   const r=await calculate(w,d.profiles,p,()=>time+100);
   audit(r,w.HGU);assert(r.prospective);assert.equal(r.runner,"scheduled");
-  assert.equal((await calculate(w,d.profiles,p,()=>time+1200001)).prospective,false);
+  assert.equal((await calculate(w,d.profiles,p,()=>time+H.due+1)).prospective,false);
 });
 test("four weeks need 84 origins and an exact next outcome, never a backdated forecast",()=>{
   const base=H.profile(data().profiles[0]);
@@ -136,7 +139,7 @@ test("four weeks need 84 origins and an exact next outcome, never a backdated fo
   assert.equal(s.timely,84);assert.equal(s.score.pairs.length,84);assert.equal(s.weeks[0].score.pairs.length,21);
   assert.equal(s.score.healthy,84);assert.equal(s.score.unassessed,20);
   assert(!H.trial(rows,time,end-1).complete);assert.equal(H.trial(rows,time,time-1).timely,0);
-  rows[1].row.receivedAt+=1200000;rows.splice(6,1);
+  rows[1].row.receivedAt+=H.due;rows.splice(6,1);
   const partial=H.trial(rows,time,end);assert.equal(partial.timely,82);assert.equal(partial.score.pairs.length,81);
   assert(!partial.pass);assert.equal(partial.weeks[0].score.healthy,19);
 });
@@ -290,7 +293,7 @@ test("adaptive bounds use only past adjacent errors and the original trial stays
   const frozen=H.performance.build(xs,ledger,price,now);
   assert.equal(frozen.rows[2].from,949);assert(frozen.rows[2].timed);
   assert.equal(frozen.rows[1].referenceForecast.a.peak,f[1].a.peak);
-  ledger[x.dt].receivedAt=at+1200001;
+  ledger[x.dt].receivedAt=at+H.due+1;
   assert(!H.performance.build(xs,ledger,price,now).rows[2].timed);
   xs[1].feedKg++;
   assert(!H.performance.build(xs,ledger,price,now).rows[1].frozen);
