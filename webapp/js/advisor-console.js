@@ -290,7 +290,7 @@
       calcO2(o) !== null
         ? "Calculated from air and fuel flow. Shown until the AI-2401 analyser is corrected."
         : d.x.at < TAGS_LIVE
-          ? "Air flow was not logged before 13 Dec."
+          ? "No air-flow reading in the 20 min before this shift (history is 8-hourly)."
           : "No calculated value for this shift.",
       "Calculated",
       "blue"
