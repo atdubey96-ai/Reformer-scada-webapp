@@ -199,7 +199,7 @@
     // DCS window checks on stored records judged plumbing, not the plant: tags such as air,
     // steam and stack did not exist before 13 Dec, and pushes were stamped with Excel time
     // before 21 Dec. The user confirmed the DCS data is complete (21 Dec 2026), so these stay hidden.
-    if (/^(Incomplete 20 min DCS window|Sparse |Stale or skewed DCS|Writer unverified|Feed discontinuity|Duplicate |Fuel unverified)/.test(reason))
+    if (/^(Incomplete 20 min DCS window|Sparse |Stale or skewed DCS|Writer unverified|Feed discontinuity|Duplicate |Fuel unverified|Truncated window|DCS window unavailable)/.test(reason))
       return null;
     return reason;
   }

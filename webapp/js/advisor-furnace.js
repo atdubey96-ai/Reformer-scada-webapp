@@ -469,10 +469,17 @@
   function rawWindow(at){
     var past=at<H.tagsLive, start=new Date(at-(past?H.hist:1200000)).toISOString(), end=new Date(at+(past?H.hist:0)).toISOString();
     var url="/api/sb/rest/v1/plant_data_history?select=tag_id,value,recorded_at,unit,source&recorded_at=gte."+start+
-      "&recorded_at=lte."+end+"&order=recorded_at.desc&limit=1000";
-    return fetch(url,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("DCS");return r.json();}).then(function(rows){
+      "&recorded_at=lte."+end+"&order=recorded_at.desc,tag_id.asc&limit=1000";
+    // Page through the whole window: a 3 h history window can hold several thousand rows.
+    function page(offset,all){
+      return fetch(url+"&offset="+offset,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("DCS");return r.json();}).then(function(rows){
+        all=all.concat(rows);
+        return rows.length>=1000 && offset<9000 ? page(offset+1000,all) : all;
+      });
+    }
+    return page(0,[]).then(function(rows){
       var sample=H.settled(rows,TAGS,RANGE,at);
-      if(rows.length>=1000) sample.issues.push("Truncated window");
+      if(rows.length>=10000) sample.issues.push("Truncated window");
       return sample;
     }).catch(function(){return {values:{},issues:["DCS window unavailable"]};});
   }
