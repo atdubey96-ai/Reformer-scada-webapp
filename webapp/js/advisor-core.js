@@ -109,6 +109,13 @@
     return number(at) && times.length>0 && times.every(function(t){ return number(t) && t<=at && at-t<=20*60000; }) &&
       Math.max.apply(null,times)-Math.min.apply(null,times)<=15*60000;
   }
+  /* Readings used together for a calculation. Live data must sit in the settled 20 min window;
+     8-hourly history before 13 Dec only needs to be within 3 h of the shift. */
+  function timely(at,times,historical){
+    if(historical && number(at) && at<TAGS_LIVE)
+      return times.length>0 && times.every(function(t){ return number(t) && Math.abs(t-at)<=HIST; });
+    return aligned(at,times);
+  }
   /* dry flue volume = air + CO2 + fuel nitrogen - stoichiometric oxygen */
   function oxygen(air,b){
     if(!b || !number(air) || !number(b.need) || !number(b.offset) || air+b.offset<=0) return null;
@@ -249,6 +256,6 @@
   }
   root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
-    position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
+    position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,timely:timely,oxygen:oxygen,
     airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check};
 })(typeof window!=="undefined" ? window : module.exports);

@@ -1049,9 +1049,7 @@
     var marks=[stamp("combAirFlow","fi2301"),stamp("fuelNap","fi6301"),stamp("fuelNg","fic6311"),
       stamp("psa1","fic2904"),stamp("offgas","fic3009")];
     // 8-hourly history before 13 Dec: accept readings within 3 h of the shift.
-    o2SoftSkewed=pv.__isHistorical && at<H.tagsLive
-      ? !marks.every(function(m){return H.number(m) && Math.abs(m-at)<=H.hist;})
-      : !H.aligned(at,marks);
+    o2SoftSkewed=!H.timely(at,marks,pv.__isHistorical);
     var gasOK=["psa1","psa2","ng"].every(function(key){
       var g=reformerDashState.composition[key] || {};
       var sum=Object.keys(COMP_MW).reduce(function(a,k){return a+nz(g[k]);},0);
@@ -1120,7 +1118,7 @@
     var feedForSc = isFiniteNumber(pv.feedFlowKgh) && pv.feedFlowKgh > 1000 ? pv.feedFlowKgh : (!pv.__isHistorical && typeof getCurrentReformerHguFeedFlowRaw === "function" ? getCurrentReformerHguFeedFlowRaw() : null);
     var activeFeedMode = sanitizeReformerDashHguMode(REFORMER_DASH_HGU_MODE);
     var cFrac = activeFeedMode === "ng" ? 0.75 : 0.848;
-    var scRatio = (H.aligned(at,[stamp("feed","fic2405"),stamp("procSteam","fic2402")]) && procSteam !== null && isFiniteNumber(feedForSc) && feedForSc > 1000)
+    var scRatio = (H.timely(at,[stamp("feed","fic2405"),stamp("procSteam","fic2402")],pv.__isHistorical) && procSteam !== null && isFiniteNumber(feedForSc) && feedForSc > 1000)
       ? (procSteam / 18.015) / ((feedForSc * cFrac) / 12.011)
       : null;
     return {
