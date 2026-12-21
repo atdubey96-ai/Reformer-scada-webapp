@@ -1,7 +1,7 @@
 /* Single writer for the shared ledger. Never enqueue this key in the generic upsert queue. */
 (function(H){
   "use strict";
-  var url="/api/sb/rest/v1/app_settings", rpc="/api/sb/rest/v1/rpc/append_advisor_shifts", key="kv:auraLedgerV2";
+  var retries=4, wait=5000, url="/api/sb/rest/v1/app_settings", rpc="/api/sb/rest/v1/rpc/append_advisor_shifts", key="kv:auraLedgerV2";
   function ver(m){var v=/-v(\d+)$/.exec(m || "");return v ? +v[1] : 0;}
   function json(r){if(!r.ok) throw new Error("Ledger HTTP "+r.status);return r.json();}
   function headers(){return {"Content-Type":"application/json","Prefer":"return=representation"};}
@@ -31,10 +31,17 @@
       var before=Object.assign({},db.rows), result=merge(db,add), fresh={};
       if(!result) return db;
       Object.keys(add).forEach(function(dt){ if(!Object.prototype.hasOwnProperty.call(before,dt)) fresh[dt]=add[dt]; });
-      return send(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({add:fresh})}).then(json).then(function(saved){
-        if(!saved || typeof saved.added!=="number") throw new Error("Ledger save unconfirmed");
-        return read();
-      });
+      // The append is idempotent (existing shifts are skipped), so a slow or failed save is retried.
+      function save(tries){
+        return send(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({add:fresh})}).then(json).then(function(saved){
+          if(!saved || typeof saved.added!=="number") throw new Error("Ledger save unconfirmed");
+          return read();
+        },function(err){
+          if(tries>=retries) throw err;
+          return new Promise(function(ok){setTimeout(ok,wait*(tries+1));}).then(function(){return save(tries+1);});
+        });
+      }
+      return save(0);
     });
   }
   /* Store revisions and operational evidence separately. INSERT only, no upsert.
@@ -77,5 +84,5 @@
     }
     return find();
   }
-  H.store={merge:merge,append:append,revision:revision,event:event,revisions:revisions,revisionRow:revisionRow};
+  H.store={merge:merge,append:append,retry:function(n,ms){retries=n;wait=ms;},revision:revision,event:event,revisions:revisions,revisionRow:revisionRow};
 })(typeof window!=="undefined" ? window.HGU : require("./advisor-core.js").HGU);
