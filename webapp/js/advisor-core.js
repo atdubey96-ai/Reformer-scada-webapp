@@ -6,7 +6,10 @@
   var DUE = 1200000;
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
-  var MODEL = "scada-burner-v181";
+  var MODEL = "scada-burner-v182";
+  /* Before 13 Dec the DCS history is 8-hourly (core tags 03:12/11:12/19:12 IST, air/steam/stack
+     07:38/15:38/23:38 IST). Those shifts use the nearest reading within 3 h of the shift. */
+  var TAGS_LIVE = Date.parse("2026-12-13T00:00:00+05:30"), HIST = 3 * 3600000;
   function number(v){ return typeof v === "number" && isFinite(v); }
   function read(v){ return number(v) || (typeof v === "string" && v.trim() && isFinite(+v)) ? +v : null; }
   function time(s){
@@ -128,7 +131,34 @@
   }
   /* Only tag measurements in the preceding window can enter an as-of calculation.
      Hourly aggregates are handled separately as context. They cannot certify alignment. */
+  function history(rows,tags,ranges,at){
+    var by={}, best={}, values={}, issues=[];
+    Object.keys(tags).forEach(function(k){ by[Array.isArray(tags[k])?tags[k][0]:tags[k]]=k; });
+    rows.forEach(function(r){
+      var k=by[r.tag_id], t=time(r.recorded_at), v=read(r.value);
+      if(!k || !number(t) || Math.abs(t-at)>HIST || v===null) return;
+      var range=ranges[k.indexOf("cot")===0?"cot":k];
+      if(range && (v<range[0] || v>range[1])) return;
+      var b=best[k], d=Math.abs(t-at);
+      // Nearest reading wins; on a tie the earlier (non-look-ahead) one is kept.
+      if(!b || d<b.d || (d===b.d && t<b.t)) best[k]={t:t,v:v,d:d,unit:r.unit,source:r.source};
+    });
+    ["cotAB","cotCD","ch4","feed","flue","psa1","offgas","fuelNap","fuelNg","bed"].forEach(function(k){ if(!best[k]) issues.push("Incomplete 20 min DCS window"); });
+    var bases={feed:"KG",procSteam:"KG",fuelNap:"KG",fuelNg:"NM3",psa1:"NM3",combAirFlow:"NM3"};
+    Object.keys(best).forEach(function(k){
+      var b=best[k], unit=b.unit, u=String(unit || "").toUpperCase().replace("³","3").replace(/\s/g,"");
+      if(k==="offgas"){
+        unit=fic3009Unit(tags.offgas,b.unit);
+        if(!unit){ issues.push("FIC-3009 unit mismatch"); return; }
+      }
+      if(bases[k] && u!==bases[k]+"/HR" && u!==bases[k]+"/H") issues.push("Unit "+k);
+      values[k]={cur:b.v,at:b.t,first:b.t,n:1,unit:unit,source:b.source,mode:"settled",history:true};
+      if(k==="offgas") values[k].sourceUnit=b.unit;
+    });
+    return {values:values,issues:issues.filter(function(x,i,a){return a.indexOf(x)===i;}),history:true};
+  }
   function settled(rows,tags,ranges,at){
+    if(number(at) && at<TAGS_LIVE) return history(rows,tags,ranges,at);
     var by={}, values={}, issues=[], sources={}, stamps=[], groups={}, bad=false;
     Object.keys(tags).forEach(function(k){ by[Array.isArray(tags[k])?tags[k][0]:tags[k]]=k; });
     rows.forEach(function(r){
@@ -217,7 +247,7 @@
     if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
     return q;
   }
-  root.HGU={start:time("2026-09-05T06:00"),due:DUE,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
+  root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,oxygen:oxygen,
     airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check};

@@ -30,7 +30,9 @@ function candidates(profiles,ledger,now){
     }
   }
   // Prioritise the current slot over a backlog. Original rows are never re-run.
-  return work.sort((a,b)=>H.time(b.dt)-H.time(a.dt)).slice(0,6);
+  // A manual backfill may raise the batch; scheduled runs stay at six.
+  const batch=Math.min(300,Math.max(1,parseInt(process.env.ADVISOR_BATCH || "6",10) || 6));
+  return work.sort((a,b)=>H.time(b.dt)-H.time(a.dt)).slice(0,batch);
 }
 async function calculate(w,profiles,p,now=Date.now){
   const h=w.HGU,at=h.time(p.dt);
@@ -106,8 +108,38 @@ async function run(write=false,send=request){
   }
   return report;
 }
-module.exports={decode,candidates,calculate,run};
+/* Dry check: recompute every Nth stored shift without writing and report only counts. */
+async function dry(step=10,send=request){
+  const query=async r=>(await send(api+r)).json();
+  const state=await query("app_settings?select=key,value&key=in.("+[keys.ledger,keys.prices].join(",")+")");
+  const prices=state.find(x=>x.key===keys.prices)?.value;
+  const reports=await query("scada_reports?select=data_base64&file_name=eq.Burner_SCADA_Report.xlsx&limit=2");
+  const {rows,clean,settings}=decode(reports[0]);
+  const profiles=rows.map(profile).sort((a,b)=>H.time(a.dt)-H.time(b.dt)).filter(p=>H.time(p.dt)>=H.start);
+  const read=async(route,opts)=>{
+    if(!((route.startsWith(api+"plant_data_history?") && !opts.method) ||
+        (route===api+"rpc/tube_life_hourly" && opts.method==="POST"))) throw Error("Invalid input route");
+    return send(route,opts);
+  };
+  const w=engine({profiles,clean,settings,prices,read}),c={shifts:0,o2:0,sc:0,o2low:0,holdsOther:0,failed:0};
+  for(let i=profiles.length-1;i>=0;i-=step){
+    try{
+      const r=await calculate(w,profiles,profiles[i]);c.shifts++;
+      if(r.o2 && r.o2.source==="soft-sensor" && Number.isFinite(r.o2.from)) c.o2++;
+      if(r.sc && Number.isFinite(r.sc.val)) c.sc++;
+      if(r.o2 && r.o2.lowO2) c.o2low++;
+    }catch(e){c.failed++;}
+  }
+  return c;
+}
+module.exports={decode,candidates,calculate,run,dry};
 if(require.main===module){
+  if(process.argv[2]==="--dry"){
+    const result=console.log; console.error=console.warn=console.log=()=>{};
+    dry(+process.env.ADVISOR_DRY_STEP || 10).then(c=>result("Dry check (counts only): "+JSON.stringify(c)))
+      .catch(()=>{result("Dry check failed.");process.exitCode=1;});
+    return;
+  }
   const write=process.argv[2]==="--append";
   // Keep diagnostic payloads in memory on the runner. Only the success status is public.
   const result=console.log; console.error=console.warn=console.log=()=>{};

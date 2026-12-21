@@ -32,10 +32,11 @@ test("raw hot readings and fixed design reference",()=>{
 test("skew, missing, future and jointly stale stamps",()=>{
   assert(H.aligned(time,[time,time-900000]));
   for(const stamps of [[time,time-900001],[null,time],[time+1,time],[time-1200001,time-1200001]]) assert(!H.aligned(time,stamps));
-  const rows=[{tag_id:"feed",value:20000,recorded_at:time,source:"A"},{tag_id:"feed",value:25000,recorded_at:time-1000000,source:"B"}];
-  const v=H.settled(rows.concat(rows[0],{tag_id:"feed",value:21000,recorded_at:time,source:"A"}),{feed:"feed"},{},time);
+  const live=H.time("2026-12-15T06:00");
+  const rows=[{tag_id:"feed",value:20000,recorded_at:live,source:"A"},{tag_id:"feed",value:25000,recorded_at:live-1000000,source:"B"}];
+  const v=H.settled(rows.concat(rows[0],{tag_id:"feed",value:21000,recorded_at:live,source:"A"}),{feed:"feed"},{},live);
   assert(v.issues.includes("Duplicate feed") && v.issues.includes("Writer unverified") && v.issues.includes("Feed discontinuity"));
-  const again=H.settled(rows.concat(rows[0]),{feed:"feed"},{},time);
+  const again=H.settled(rows.concat(rows[0]),{feed:"feed"},{},live);
   assert(!again.issues.includes("Duplicate feed"),"an identical re-push is ignored");
   assert.equal(again.values.feed.n,2);
 });
@@ -301,9 +302,10 @@ test("adaptive bounds use only past adjacent errors and the original trial stays
 
 test("FIC-3009 is volume even under the old Uniformance label, without relabelling other tags",()=>{
   for(const unit of ["KG/HR","kg/h","Nm³/h","NM3/HR"]){
-    const rows=[1,17].map(n=>imported("fic3009",time-n*60000,1200,"PC1",unit));
+    const live=H.time("2026-12-15T06:00");
+    const rows=[1,17].map(n=>imported("fic3009",live-n*60000,1200,"PC1",unit));
     const source=structuredClone(rows);
-    const sample=H.settled(rows,{offgas:"GJA.2041fic3009.pv"},{},time);
+    const sample=H.settled(rows,{offgas:"GJA.2041fic3009.pv"},{},live);
     assert.equal(sample.values.offgas.cur,1200);
     assert.equal(sample.values.offgas.unit,"NM3/HR");assert.equal(sample.values.offgas.sourceUnit,unit);
     assert(!sample.issues.some(x=>x.includes("3009")));assert.deepEqual(rows,source);
@@ -312,7 +314,7 @@ test("FIC-3009 is volume even under the old Uniformance label, without relabelli
     assert.equal(tag.value,1200);assert.equal(tag.unit,"NM3/HR");assert.equal(tag.sourceUnit,unit);
   }
   assert.equal(H.fic3009Unit("GJA.2041fic2904.pv","KG/HR"),null);
-  const bad=H.settled([imported("fic3009",time,1200,"PC1","L/min")],{offgas:"GJA.2041fic3009.pv"},{},time);
+  const bad=H.settled([imported("fic3009",H.time("2026-12-15T06:00"),1200,"PC1","L/min")],{offgas:"GJA.2041fic3009.pv"},{},H.time("2026-12-15T06:00"));
   assert(bad.issues.includes("FIC-3009 unit mismatch"));assert(!bad.values.offgas);
   const other=H.settled([imported("fic2904",time,1200,"PC1","KG/HR")],{psa1:"GJA.2041fic2904.pv"},{},time);
   assert(other.issues.includes("Unit psa1"));
@@ -399,4 +401,12 @@ test("stored engine reasons are shown once in plain words",()=>{
   assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","S/C unavailable"]);
   assert.equal(H.burners.plain("Off-gas pressure",{tip:1.2},[]),"Off-gas tip > 1.0");
   assert.equal(H.burners.plain("CH4 slip",{slip0:3.6},[]),"CH4 slip > 3.5 %");
+});
+test("shifts before 13 Dec use the nearest 8-hourly reading within 3 h",()=>{
+  const at=H.time("2026-12-01T14:00"),h=3600000;
+  const rows=[{tag_id:"core",value:850,recorded_at:at-2.8*h,source:"real_import"},{tag_id:"core",value:860,recorded_at:at+5.2*h,source:"real_import"},
+    {tag_id:"air",value:134000,recorded_at:at+1.63*h,source:"PHD_BACKFILL"},{tag_id:"far",value:1,recorded_at:at-4*h,source:"real_import"}];
+  const v=H.settled(rows,{cotAB:"core",combAirFlow:"air",feed:"far"},{},at);
+  assert.equal(v.values.cotAB.cur,850);assert.equal(v.values.combAirFlow.cur,134000);assert(!v.values.feed);
+  assert(v.history && !v.issues.includes("Writer unverified") && !v.issues.some(x=>/^Sparse/.test(x)));
 });

@@ -9,6 +9,16 @@ on:
     - cron: '46,48,50 0,8,16 * * *'
     - cron: '13 * * * *'
   workflow_dispatch:
+    inputs:
+      batch:
+        description: 'Shifts to calculate in this run (manual backfill, max 300)'
+        required: false
+        default: '6'
+      dry:
+        description: 'Dry check only (no writes; prints counts)'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -18,7 +28,7 @@ jobs:
   freeze:
     if: github.ref == 'refs/heads/main' && github.repository == 'atdubey96-ai/Reformer-scada-webapp'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,4 +40,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m pip install --quiet openpyxl==3.1.5 defusedxml==0.7.1 et-xmlfile==2.0.0
-      - run: node scripts/schedule-advisor.cjs --append
+      - if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry }}
+        env:
+          ADVISOR_BATCH: ${{ github.event_name == 'workflow_dispatch' && inputs.batch || '6' }}
+        run: node scripts/schedule-advisor.cjs --append
+      - if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry }}
+        run: node scripts/schedule-advisor.cjs --dry
