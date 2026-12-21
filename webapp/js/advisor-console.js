@@ -73,6 +73,7 @@
   function link(cmd, label) {
     return btn(cmd, label + icon("right", 14), "link");
   }
+  var TAGS_LIVE = Date.parse("2026-12-13T00:00:00+05:30");
   function calcO2(o) {
     return o && o.source === "soft-sensor" && num(o.from) ? o.from : null;
   }
@@ -288,11 +289,14 @@
       "Flue O₂ · calculated",
       calcO2(o) !== null
         ? "Calculated from air and fuel flow. Shown until the AI-2401 analyser is corrected."
-        : "No calculated value for this shift.",
+        : d.x.at < TAGS_LIVE
+          ? "Air flow was not logged before 13 Dec."
+          : "No calculated value for this shift.",
       "Calculated",
       "blue"
     );
-    if (!num(sc.val))
+    // Process steam (FIC-2402) and air flow were only logged from 13 Dec; earlier shifts are not flagged.
+    if (!num(sc.val) && d.x.at >= TAGS_LIVE)
       add(
         "scMissing",
         "Check steam and feed readings",

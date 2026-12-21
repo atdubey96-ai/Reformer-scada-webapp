@@ -157,7 +157,9 @@
     if (sc.low || (num(sc.val) && sc.val < Math.max(2.8, sc.min || 0)))
       caution.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
     // O2 is shown as a calculated value until AI-2401 is corrected, not as a caution.
-    if (!sc.low && !num(sc.val)) caution.push("S/C unavailable");
+    // Process steam was only logged from 13 Dec; earlier shifts are not flagged.
+    var tagsLive = Date.parse("2026-12-13T00:00:00+05:30");
+    if (!sc.low && !num(sc.val) && !(d.x && d.x.at < tagsLive)) caution.push("S/C unavailable");
     if (
       list.some(function (m) {
         return validMove(m) && /[BO]/.test(m.s) && m.open !== 100;
@@ -180,7 +182,8 @@
      and drop checks that were retired (user, 21 Dec 2026: no nudges for non-issues). */
   function plain(reason, r, shown) {
     if (/^(O2 unavailable|O2 timestamp check failed|O2 untrusted)$/.test(reason)) return null;
-    if (/^(Kinetics unavailable|S\/C unavailable)$/.test(reason)) return "S/C unavailable";
+    if (/^(Kinetics unavailable|S\/C unavailable)$/.test(reason))
+      return r.input && r.input.survey && r.input.survey.at < Date.parse("2026-12-13T00:00:00+05:30") ? null : "S/C unavailable";
     if (/^(Repeat pyrometer check|TST margin unproven)$/.test(reason))
       return shown.some(function (c) { return /^TST watch/.test(c); }) ? null : "TST margin unproven";
     // The analyses are confirmed (user, 21 Dec 2026). The check failed only because PSA-2's
