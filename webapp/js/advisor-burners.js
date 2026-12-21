@@ -156,7 +156,7 @@
     if (o.lowO2 || (num(o.from) && o.from < 1.5)) result.holds.push("O₂-LOW · Add-Air · COT increase blocked");
     if (sc.low || (num(sc.val) && sc.val < Math.max(2.8, sc.min || 0)))
       caution.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
-    if (o.untrusted || o.skewed || !num(o.from)) caution.push("O₂ unverified");
+    // O2 is shown as a calculated value until AI-2401 is corrected, not as a caution.
     if (!sc.low && !num(sc.val)) caution.push("S/C unavailable");
     if (
       list.some(function (m) {
@@ -179,7 +179,7 @@
   /* Stored records carry engine wording. Show each problem once, in plain words,
      and drop checks that were retired (user, 21 Dec 2026: no nudges for non-issues). */
   function plain(reason, r, shown) {
-    if (/^(O2 unavailable|O2 timestamp check failed)$/.test(reason)) return "O₂ unverified";
+    if (/^(O2 unavailable|O2 timestamp check failed|O2 untrusted)$/.test(reason)) return null;
     if (/^(Kinetics unavailable|S\/C unavailable)$/.test(reason)) return "S/C unavailable";
     if (/^(Repeat pyrometer check|TST margin unproven)$/.test(reason))
       return shown.some(function (c) { return /^TST watch/.test(c); }) ? null : "TST margin unproven";
