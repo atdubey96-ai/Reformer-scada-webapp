@@ -390,3 +390,12 @@ test("a conflicting start, stale final map or missing map cannot get a match",()
   row.askMoves=[null,{w:"X",r:1,b:1}];
   assert.equal(H.burners.inspect(d,{}).moves.length,0);
 });
+test("stored engine reasons are shown once in plain words",()=>{
+  require("../webapp/js/advisor-burners.js");
+  const reasons=["Incomplete 20 min DCS window","Sparse feed","Off-gas tip unverified","Confirm PSA gas analyses","O2 timestamp check failed",
+    "TST margin unproven","Repeat pyrometer check","Off-gas pressure","CH4 slip","O2 unavailable","S/C unavailable","Fuel unverified","Kinetics unavailable"];
+  const shown=["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable"];
+  reasons.forEach(x=>{const y=H.burners.plain(x,{tip:null},shown);if(y && !shown.includes(y)) shown.push(y);});
+  assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable","DCS data incomplete","Confirm PSA gas analyses","CH4 slip"]);
+  assert.equal(H.burners.plain("Off-gas pressure",{tip:1.2},[]),"Off-gas tip > 1.0");
+});
