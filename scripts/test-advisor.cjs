@@ -396,6 +396,6 @@ test("stored engine reasons are shown once in plain words",()=>{
     "TST margin unproven","Repeat pyrometer check","Off-gas pressure","CH4 slip","O2 unavailable","S/C unavailable","Fuel unverified","Kinetics unavailable"];
   const shown=["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable"];
   reasons.forEach(x=>{const y=H.burners.plain(x,{tip:null},shown);if(y && !shown.includes(y)) shown.push(y);});
-  assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable","DCS data incomplete","Confirm PSA gas analyses","CH4 slip"]);
+  assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable","Confirm PSA gas analyses","CH4 slip"]);
   assert.equal(H.burners.plain("Off-gas pressure",{tip:1.2},[]),"Off-gas tip > 1.0");
 });

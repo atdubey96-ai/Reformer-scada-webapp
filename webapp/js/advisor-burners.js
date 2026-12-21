@@ -186,8 +186,11 @@
     // PI-2501A has never delivered data; the tip limit applies only when it is measured.
     if (/^Off-gas tip unverified$/.test(reason)) return null;
     if (/^Off-gas pressure$/.test(reason)) return num(r.tip) && r.tip > 1 ? "Off-gas tip > 1.0" : null;
+    // DCS window checks on stored records judged plumbing, not the plant: tags such as air,
+    // steam and stack did not exist before 13 Dec, and pushes were stamped with Excel time
+    // before 21 Dec. The user confirmed the DCS data is complete (21 Dec 2026), so these stay hidden.
     if (/^(Incomplete 20 min DCS window|Sparse |Stale or skewed DCS|Writer unverified|Feed discontinuity|Duplicate |Fuel unverified)/.test(reason))
-      return "DCS data incomplete";
+      return null;
     return reason;
   }
 
