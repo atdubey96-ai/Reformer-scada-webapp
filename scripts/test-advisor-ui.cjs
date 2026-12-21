@@ -104,7 +104,7 @@ async function main(){
       assert.match(review,/Burner adjustments/);
       assert.match(review,/No work order/);
       assert.match(review,/SC-LOW/);
-      assert.match(review,/O₂ unverified/);
+      assert.doesNotMatch(review,/O₂ unverified/);
       if(latest.askMoves.length===5 && latest.sc.val<2.6){
         assert.match(review,/5 of 5 starting states differ/);
         assert.match(review,/Do not apply/);

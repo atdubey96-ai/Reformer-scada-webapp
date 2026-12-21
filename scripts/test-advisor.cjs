@@ -394,9 +394,9 @@ test("stored engine reasons are shown once in plain words",()=>{
   require("../webapp/js/advisor-burners.js");
   const reasons=["Incomplete 20 min DCS window","Sparse feed","Off-gas tip unverified","Confirm PSA gas analyses","O2 timestamp check failed",
     "TST margin unproven","Repeat pyrometer check","Off-gas pressure","CH4 slip","O2 unavailable","S/C unavailable","Fuel unverified","Kinetics unavailable"];
-  const shown=["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable"];
+  const shown=["TST watch ≥ 950 °C · recheck hot readings","S/C unavailable"];
   reasons.forEach(x=>{const y=H.burners.plain(x,{tip:null,slip0:3.275,slip1:null},shown);if(y && !shown.includes(y)) shown.push(y);});
-  assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","O₂ unverified","S/C unavailable"]);
+  assert.deepEqual(shown,["TST watch ≥ 950 °C · recheck hot readings","S/C unavailable"]);
   assert.equal(H.burners.plain("Off-gas pressure",{tip:1.2},[]),"Off-gas tip > 1.0");
   assert.equal(H.burners.plain("CH4 slip",{slip0:3.6},[]),"CH4 slip > 3.5 %");
 });

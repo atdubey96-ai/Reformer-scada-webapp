@@ -73,6 +73,9 @@
   function link(cmd, label) {
     return btn(cmd, label + icon("right", 14), "link");
   }
+  function calcO2(o) {
+    return o && o.source === "soft-sensor" && num(o.from) ? o.from : null;
+  }
   function badge(s, c) {
     return '<span class="badge ' + (c || "blue") + '">' + s + "</span>";
   }
@@ -278,18 +281,17 @@
       );
     if (!d.row.model)
       add("plan", "Check the saved shift record", "Waiting for the first calculation.", "Pending", "gold");
-    if (o.untrusted || o.skewed || !num(o.from))
-      add(
-        "oxygen",
-        "Verify the oxygen measurement",
-        o.skewed
-          ? "Air and fuel times differ by over 15 min."
-          : o.untrusted
-            ? "The oxygen reading is unconfirmed."
-            : "No validated oxygen value is available.",
-        "Unverified",
-        "gold"
-      );
+    // AI-2401 reads high. Show the calculated O2 as information until the analyser is
+    // corrected; never as an error (user, 21 Dec 2026).
+    add(
+      "oxygen",
+      "Flue O₂ · calculated",
+      calcO2(o) !== null
+        ? "Calculated from air and fuel flow. Shown until the AI-2401 analyser is corrected."
+        : "No calculated value for this shift.",
+      "Calculated",
+      "blue"
+    );
     if (!num(sc.val))
       add(
         "scMissing",
@@ -298,14 +300,8 @@
         "Missing",
         "gold"
       );
-    if (d.row.input && d.row.input.heat && !d.row.input.heat.gasOK)
-      add(
-        "gas",
-        "Check the gas analysis",
-        "Verify each lab composition against 100 ± 0.05% by volume.",
-        "Unverified",
-        "gold"
-      );
+    // PSA analyses are confirmed (user, 21 Dec 2026); the 100 % check failed only for
+    // components the website has no slot for, so it is not shown as a shift check.
     return out;
   }
   function eventsFor(d) {
@@ -343,7 +339,8 @@
           kind = "thermo";
         }
         if (it.id === "oxygen") {
-          name = "Verify oxygen reading";
+          var calc = calcO2(d.row.o2 || {});
+          status = '<span class="rxRead">' + (calc === null ? "—" : number(calc, 1) + " %") + "<small>Calculated</small></span>";
           kind = "waves";
         }
         return btn(
