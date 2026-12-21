@@ -467,7 +467,7 @@
     return fromKpis(k,at);
   }
   function rawWindow(at){
-    var start=new Date(at-1200000).toISOString(), end=new Date(at).toISOString();
+    var past=at<H.tagsLive, start=new Date(at-(past?H.hist:1200000)).toISOString(), end=new Date(at+(past?H.hist:0)).toISOString();
     var url="/api/sb/rest/v1/plant_data_history?select=tag_id,value,recorded_at,unit,source&recorded_at=gte."+start+
       "&recorded_at=lte."+end+"&order=recorded_at.desc&limit=1000";
     return fetch(url,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("DCS");return r.json();}).then(function(rows){

@@ -1048,7 +1048,10 @@
     var basis={need:o2StoichNm3,offset:co2Tot+n2Fuel-o2StoichNm3};
     var marks=[stamp("combAirFlow","fi2301"),stamp("fuelNap","fi6301"),stamp("fuelNg","fic6311"),
       stamp("psa1","fic2904"),stamp("offgas","fic3009")];
-    o2SoftSkewed=!H.aligned(at,marks);
+    // 8-hourly history before 13 Dec: accept readings within 3 h of the shift.
+    o2SoftSkewed=pv.__isHistorical && at<H.tagsLive
+      ? !marks.every(function(m){return H.number(m) && Math.abs(m-at)<=H.hist;})
+      : !H.aligned(at,marks);
     var gasOK=["psa1","psa2","ng"].every(function(key){
       var g=reformerDashState.composition[key] || {};
       var sum=Object.keys(COMP_MW).reduce(function(a,k){return a+nz(g[k]);},0);
