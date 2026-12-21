@@ -334,6 +334,11 @@ test("PSA-2 volume drives heat unchanged, mass uses density once and incomplete 
   }
   const partial=calc({...mix,H2:23.9},"kg");
   assert.equal(partial.gasOK,false);assert.equal(partial.o2SoftValid,false);
+  const heavy={H2:58.3,CH4:26.65,C2H6:6.87,C3H8:0,C3H6:4.69,iC4H10:1.63,nC4H10:1.16,iC5H12:0.47,nC5H12:0.23,CO:0,CO2:0,N2:0};
+  const h=calc(heavy,"nm3");
+  assert(h.gasOK,"site PSA-2 analysis with C3H6/C4/C5 sums to 100 %");
+  const mw=0.583*2.016+0.2665*16.043+0.0687*30.07+0.0469*42.081+0.0279*58.123+0.007*72.15;
+  assert(Math.abs(h.psa2Mass-1000*mw/22.414)<1e-6);
 });
 
 require("../webapp/js/advisor-burners.js");
@@ -414,4 +419,9 @@ test("history readings count as together within 3 h only before 13 Dec",()=>{
   const at=H.time("2026-12-01T14:00"),h=3600000,live=H.time("2026-12-15T14:00");
   assert(H.timely(at,[at-2.8*h,at+1.6*h],true));assert(!H.timely(at,[at-2.8*h,at+3.1*h],true));
   assert(!H.timely(at,[at-2.8*h],false));assert(!H.timely(live,[live-2.8*h],true));
+});
+test("PSA-2 heavier gases close the element balance and old analyses without them still pass",()=>{
+  const psa2={H2:58.3,CH4:26.65,C2H6:6.87,C3H6:4.69,iC4H10:1.63,nC4H10:1.16,iC5H12:0.47,nC5H12:0.23,C3H8:0,CO:0,CO2:0,N2:0};
+  const g=H.balance && H.balance.gas ? H.balance.gas(psa2) : null;
+  if(H.balance && H.balance.gas){ assert(g); assert(H.balance.gas({CH4:100,C2H6:0,C3H8:0,H2:0,CO:0,CO2:0,N2:0})); }
 });

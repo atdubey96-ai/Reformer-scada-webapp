@@ -21,8 +21,23 @@
     H2: 2580,
     CO: 3020,
     CO2: 0,
-    N2: 0
+    N2: 0,
+    /* PSA-2 heavier gases (site analysis, 21 Dec 2026). LHV per Nm3 at 0 °C. */
+    C3H6: 20540,
+    iC4H10: 28250,
+    nC4H10: 28340,
+    iC5H12: 34790,
+    nC5H12: 34870
   };
+  /* One table for every fuel-gas component: molecular weight, O2 / CO2 / H2O per mole burnt, N2. */
+  var REFORMER_GAS = {
+    CH4:{mw:16.043,o2:2,co2:1,h2o:2,n2:0}, C2H6:{mw:30.07,o2:3.5,co2:2,h2o:3,n2:0}, C3H8:{mw:44.097,o2:5,co2:3,h2o:4,n2:0},
+    C3H6:{mw:42.081,o2:4.5,co2:3,h2o:3,n2:0}, iC4H10:{mw:58.123,o2:6.5,co2:4,h2o:5,n2:0}, nC4H10:{mw:58.123,o2:6.5,co2:4,h2o:5,n2:0},
+    iC5H12:{mw:72.15,o2:8,co2:5,h2o:6,n2:0}, nC5H12:{mw:72.15,o2:8,co2:5,h2o:6,n2:0},
+    H2:{mw:2.016,o2:0.5,co2:0,h2o:1,n2:0}, CO:{mw:28.01,o2:0.5,co2:1,h2o:0,n2:0}, CO2:{mw:44.01,o2:0,co2:1,h2o:0,n2:0}, N2:{mw:28.014,o2:0,co2:0,h2o:0,n2:1}
+  };
+  function gasTable(field){ var o={}; Object.keys(REFORMER_GAS).forEach(function(k){ o[k]=REFORMER_GAS[k][field]; }); return o; }
+  window.REFORMER_GAS_KEYS = Object.keys(REFORMER_GAS);
   var REFORMER_DASH_NCV = Object.assign({}, REFORMER_DASH_DEFAULT_NCV);
   var REFORMER_DASH_SETTINGS_STORAGE_KEY = "scadaReformerDashSettingsV1";
   var REFORMER_DASH_NAPHTHA_DEFAULT_DENSITY_FACTOR = 0.7;
@@ -85,7 +100,7 @@
   function makeDefaultComposition(){
     return {
       psa1: { CH4:18.5, C2H6:0.3, C3H8:0.1, H2:42.0, CO:12.5, CO2:25.6, N2:1.0 },
-      psa2: { CH4:20.0, C2H6:0.5, C3H8:0.2, H2:38.0, CO:14.0, CO2:26.3, N2:1.0 },
+      psa2: { CH4:20.0, C2H6:0.5, C3H8:0.2, C3H6:0, iC4H10:0, nC4H10:0, iC5H12:0, nC5H12:0, H2:38.0, CO:14.0, CO2:26.3, N2:1.0 },
       ng: { CH4:87.5, C2H6:6.2, C3H8:2.8, H2:0.0, CO:0.0, CO2:1.8, N2:1.7 }
     };
   }
@@ -125,6 +140,10 @@
       Object.keys(defaults[group]).forEach(function(key){
         var n = parseNumberOrNull(src[key]);
         out[group][key] = isFiniteNumber(n) ? clamp(n, 0, 100) : defaults[group][key];
+      });
+      Object.keys(src).forEach(function(key){
+        var n = parseNumberOrNull(src[key]);
+        if(key in REFORMER_GAS && !(key in out[group]) && isFiniteNumber(n)) out[group][key] = clamp(n, 0, 100);
       });
     });
     return out;
@@ -973,11 +992,11 @@
     var psa2Unit="nm3", unitConfirmed=pv.__psa2UnitValid!==false;
 
     /* Component-wise exact 7-species stoichiometry & molecular weight from live Fuel Comp lab basis */
-    var COMP_MW  = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 };
-    var COMP_O2  = { CH4:2.0, C2H6:3.5, C3H8:5.0, H2:0.5, CO:0.5, CO2:0, N2:0 };
-    var COMP_CO2 = { CH4:1, C2H6:2, C3H8:3, H2:0, CO:1, CO2:1, N2:0 };
-    var COMP_H2O = { CH4:2, C2H6:3, C3H8:4, H2:1, CO:0, CO2:0, N2:0 };
-    var COMP_N2  = { CH4:0, C2H6:0, C3H8:0, H2:0, CO:0, CO2:0, N2:1 };
+    var COMP_MW  = gasTable("mw");
+    var COMP_O2  = gasTable("o2");
+    var COMP_CO2 = gasTable("co2");
+    var COMP_H2O = gasTable("h2o");
+    var COMP_N2  = gasTable("n2");
     function gasProps(comp){
       var mw = 0, o2m = 0, co2m = 0, h2om = 0, n2m = 0, pctSum = 0;
       for(var k in COMP_MW){
@@ -1053,7 +1072,7 @@
     var gasOK=["psa1","psa2","ng"].every(function(key){
       var g=reformerDashState.composition[key] || {};
       var sum=Object.keys(COMP_MW).reduce(function(a,k){return a+nz(g[k]);},0);
-      return Math.abs(sum-100)<=0.05 && Object.keys(COMP_MW).every(function(k){return isFiniteNumber(g[k]) && g[k]>=0 && g[k]<=100;});
+      return Math.abs(sum-100)<=0.05 && Object.keys(COMP_MW).every(function(k){return g[k]==null || (isFiniteNumber(g[k]) && g[k]>=0 && g[k]<=100);});
     });
     if(airFlowLive && stoichAirNm3 > 5000){
       var o2In = pv.combAirFlow * 0.2095;
@@ -1748,6 +1767,11 @@
         { name:"Carbon Monoxide", formula:"CO", key:"CO", value:REFORMER_DASH_NCV.CO, unit:"kcal/Nm3" },
         { name:"Carbon Dioxide", formula:"CO2", key:"CO2", value:REFORMER_DASH_NCV.CO2, unit:"kcal/Nm3" },
         { name:"Nitrogen", formula:"N2", key:"N2", value:REFORMER_DASH_NCV.N2, unit:"kcal/Nm3" },
+        { name:"Propylene", formula:"C3H6", key:"C3H6", value:REFORMER_DASH_NCV.C3H6, unit:"kcal/Nm3" },
+        { name:"Isobutane", formula:"i-C4H10", key:"iC4H10", value:REFORMER_DASH_NCV.iC4H10, unit:"kcal/Nm3" },
+        { name:"n-Butane", formula:"n-C4H10", key:"nC4H10", value:REFORMER_DASH_NCV.nC4H10, unit:"kcal/Nm3" },
+        { name:"Isopentane", formula:"i-C5H12", key:"iC5H12", value:REFORMER_DASH_NCV.iC5H12, unit:"kcal/Nm3" },
+        { name:"n-Pentane", formula:"n-C5H12", key:"nC5H12", value:REFORMER_DASH_NCV.nC5H12, unit:"kcal/Nm3" },
         { name:"Naphtha", formula:"Saved basis", key:"naphtha", value:REFORMER_DASH_NAPHTHA_NCV, unit:"kcal/kg" }
       ].forEach(function(item){
         var inputHandler = item.key === "naphtha"
@@ -2418,14 +2442,14 @@ window.__reformerHeatNow = function(){ try{ return calcReformerMetrics(); }catch
 window.__reformerCalcAtSource = function(src){
   try{
     var m = calcReformerMetrics(src);
-    var MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 }, ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0;
+    var MW = gasTable("mw"), ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0;
     for(var ck in ngc){ if(MW[ck] && isFinite(Number(ngc[ck]))){ mw += Number(ngc[ck]) / 100 * MW[ck]; tot += Number(ngc[ck]); } }
     m.ngDensity = tot > 50 ? mw / 22.414 : NaN;
     m.naphthaNCV = REFORMER_DASH_NAPHTHA_NCV;
     return m;
   }catch(e){ return null; }
 };
-window.auraReformerSnapshot = async function(){ try{ await refreshReformerDashboardLite(false); }catch(e){} var m = calcReformerMetrics(); var MW = { CH4:16.043, C2H6:30.07, C3H8:44.097, H2:2.016, CO:28.01, CO2:44.01, N2:28.014 }, ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0; for(var ck in ngc){ if(MW[ck] && isFinite(Number(ngc[ck]))){ mw += Number(ngc[ck]) / 100 * MW[ck]; tot += Number(ngc[ck]); } } m.ngDensity = tot > 50 ? mw / 22.414 : NaN; m.naphthaNCV = REFORMER_DASH_NAPHTHA_NCV; m.data = reformerDashState.data; m.fetchedAt = reformerDashState.lastFetchAt; m.error = reformerDashState.errorMessage; return m; };
+window.auraReformerSnapshot = async function(){ try{ await refreshReformerDashboardLite(false); }catch(e){} var m = calcReformerMetrics(); var MW = gasTable("mw"), ngc = reformerDashState.composition.ng || {}, mw = 0, tot = 0; for(var ck in ngc){ if(MW[ck] && isFinite(Number(ngc[ck]))){ mw += Number(ngc[ck]) / 100 * MW[ck]; tot += Number(ngc[ck]); } } m.ngDensity = tot > 50 ? mw / 22.414 : NaN; m.naphthaNCV = REFORMER_DASH_NAPHTHA_NCV; m.data = reformerDashState.data; m.fetchedAt = reformerDashState.lastFetchAt; m.error = reformerDashState.errorMessage; return m; };
 window.setReformerDashTrendRange = function(rangeKey){
   var cfg = {
     "8h":  { ms: 8 * 3600000,      bucket: 15 * 60000,   title: "Temperature Trends — Last 8 Hours",  sub: "15-minute buckets from Supabase history" },
