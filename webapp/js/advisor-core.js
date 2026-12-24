@@ -249,13 +249,20 @@
     if(o.lowO2 || (number(o.from) && o.from<1.5)) q.push("O2-LOW · Add-Air");
     if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");
     if(!number(row.sc.val)) q.push("S/C unavailable");
-    else if(row.sc.low || row.sc.val<Math.max(2.6,row.sc.min || 0)) q.push("SC-LOW");
+    else if(row.sc.low || row.sc.val<Math.max(2.5,row.sc.min || 0)) q.push("SC-LOW");
     if(anomaly(a.survey.at)) q.push("AI-2901 under review");
     if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
     return q;
   }
+  /* User-provided S/C readings (app_settings kv:auraScProvidedV1, values keyed by shift start). */
+  var scData=null;
+  function scProvided(dt){
+    var v=scData && Object.prototype.hasOwnProperty.call(scData,dt) ? scData[dt] : null;
+    return number(v) && v>1.5 && v<6 ? v : null;
+  }
+  function setScProvided(doc){ scData=doc && doc.values && typeof doc.values==="object" ? doc.values : null; }
   root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,timely:timely,oxygen:oxygen,
-    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check};
+    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,scProvided:scProvided,setScProvided:setScProvided};
 })(typeof window!=="undefined" ? window : module.exports);

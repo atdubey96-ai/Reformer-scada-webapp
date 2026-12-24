@@ -4,7 +4,7 @@ const {engine,profile}=require("./advisor-engine.cjs");
 const {HGU:H}=require("../webapp/js/advisor-core.js");
 require("../webapp/js/advisor-store.js");
 const base="https://blue-field-095a0c410.8.azurestaticapps.net", api="/api/sb/rest/v1/";
-const keys={ledger:"kv:auraLedgerV2",prices:"kv:auraPricesV1",trial:"kv:auraEvent:trial-v178",monitor:"kv:auraMonitorV178"};
+const keys={ledger:"kv:auraLedgerV2",prices:"kv:auraPricesV1",sc:"kv:auraScProvidedV1",trial:"kv:auraEvent:trial-v178",monitor:"kv:auraMonitorV178"};
 async function request(route,opts={}){
   if(!route.startsWith(api)) throw Error("Unexpected destination");
   const r=await fetch(base+route,{...opts,signal:AbortSignal.timeout(30000),redirect:"error",cache:"no-store"});
@@ -68,7 +68,7 @@ async function run(write=false,send=request){
     }
     return v;
   };
-  const state=await query("app_settings?select=key,value&key=in.("+[keys.prices,keys.trial].join(",")+")");
+  const state=await query("app_settings?select=key,value&key=in.("+[keys.prices,keys.trial,keys.sc].join(",")+")");
   const get=k=>state.find(x=>x.key===k)?.value;
   const ledger=await head(),prices=get(keys.prices),trial=get(keys.trial);
   if(!ledger?.rows || !prices || (write && (!trial || trial.model!==H.trialModel))) throw Error("Missing configuration");
@@ -85,6 +85,7 @@ async function run(write=false,send=request){
     return send(route,opts);
   };
   const w=engine({profiles,clean,settings,prices,read});
+  w.HGU.setScProvided(get(keys.sc));
   let saved=ledger;
   for(const p of work){
     const row=await calculate(w,profiles,p);
@@ -130,8 +131,8 @@ async function run(write=false,send=request){
 /* Dry check: recompute every Nth stored shift without writing and report only counts. */
 async function dry(step=10,send=request){
   const query=async r=>(await send(api+r)).json();
-  const state=await query("app_settings?select=key,value&key=in.("+[keys.ledger,keys.prices].join(",")+")");
-  const prices=state.find(x=>x.key===keys.prices)?.value;
+  const state=await query("app_settings?select=key,value&key=in.("+[keys.prices,keys.sc].join(",")+")");
+  const prices=state.find(x=>x.key===keys.prices)?.value, scDoc=state.find(x=>x.key===keys.sc)?.value;
   const reports=await query("scada_reports?select=data_base64&file_name=eq.Burner_SCADA_Report.xlsx&limit=2");
   const {rows,clean,settings}=decode(reports[0]);
   const profiles=rows.map(profile).sort((a,b)=>H.time(a.dt)-H.time(b.dt)).filter(p=>H.time(p.dt)>=H.start);
@@ -140,12 +141,16 @@ async function dry(step=10,send=request){
         (route===api+"rpc/tube_life_hourly" && opts.method==="POST"))) throw Error("Invalid input route");
     return send(route,opts);
   };
-  const w=engine({profiles,clean,settings,prices,read}),c={shifts:0,o2:0,sc:0,o2low:0,holdsOther:0,failed:0};
+  const w=engine({profiles,clean,settings,prices,read}),c={shifts:0,o2:0,sc:0,scProvided:0,scLow:0,cash:0,o2low:0,holdsOther:0,failed:0};
+  w.HGU.setScProvided(scDoc);
   for(let i=profiles.length-1;i>=0;i-=step){
     try{
       const r=await calculate(w,profiles,profiles[i]);c.shifts++;
       if(r.o2 && /^soft[ -]sensor$/i.test(String(r.o2.source)) && Number.isFinite(r.o2.from)) c.o2++;
       if(r.sc && Number.isFinite(r.sc.val)) c.sc++;
+      if(r.sc && r.sc.source==="provided") c.scProvided++;
+      if(r.reasons.includes("SC-LOW")) c.scLow++;
+      if(r.cashEligible) c.cash++;
       if(r.o2 && r.o2.lowO2) c.o2low++;
     }catch(e){c.failed++;}
   }
