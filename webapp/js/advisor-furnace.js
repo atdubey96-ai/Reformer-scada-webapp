@@ -12,7 +12,9 @@
   var SIG_C = 1.0, SIG_R = 1.6, STEP = 25; /* SIG_R=1.6 keeps physical rowC 1.5/3.5 while reaching Rows 5-6 */
   var PRIOR = { beta:18, gamma:1.0, delta:2.5 }; /* delta: +2.5 C TST per t/h naphtha feed */
   var COT_DESIGN_LIMIT = 900, FLUE_DESIGN_LIMIT = 1110;
-  var CH4_LN_SLOPE = -0.022; /* van't Hoff SMR equilibrium baseline at 860 C, 22 kg/cm2g, S/C 3.0 */
+  /* Measured plant response: CH4 slip falls 1.15 % of its value per +1 °C COT (d ln slip/dT) at steady feed and S/C.
+     27 Oct-8 Dec 2026: -0.0116 ± 0.003; 13-24 Dec hourly: -0.0115 ± 0.0013. The equilibrium slope (about -0.022) overstates it. */
+  var PLANT_SLIP_SLOPE = -0.0115;
   var TAGS = {
     cotAB:["GJA.2041ti2503b.pv","GJA.2041ti2501.pv"], cotCD:["GJA.2041ti2503c.pv","GJA.2041ti2502.pv"],
     ch4:"GJA.2041ai2901.pv", o2:"GJA.2041ai2401.pv", o2Lab:"GJA.EXCESS_O2_LAB.pv",
@@ -38,7 +40,8 @@
     /* Theoretical equilibrium dry CH4 %vol at (T, P, S/C): calibrated to HGU naphtha SMR (2.1% @ 860 C, 22 bar, S/C 3.0) */
     var ch4Eq = 2.10 * Math.pow(P / 22.0, 1.35) * Math.pow(3.0 / sc, 1.65) * Math.exp(slope * ((T - 273.15) - 860));
     var dTeq = (isFinite(ch4Pct) && ch4Pct > 0.2 && ch4Eq > 0.05) ? Math.log(ch4Pct / ch4Eq) / (-slope) : NaN;
-    return { slope: slope, ch4Eq: ch4Eq, dTeq: dTeq, scUsed: sc, pUsed: P };
+    /* slope: equilibrium only (ch4Eq, dTeq). plantSlope: use for every slip prediction. */
+    return { slope: slope, plantSlope: PLANT_SLIP_SLOPE, ch4Eq: ch4Eq, dTeq: dTeq, scUsed: sc, pUsed: P };
   };
   /* Row kernel weights (rows 1 = bottom … 6 = top). Process gas flows top → bottom: the lower rows face the outlet and drive COT most;
      the upper rows face the process inlet where the flue gas leaves, so they drive flue exit and the pre-reformer bed. Gaussian kernel on row distance. */
@@ -569,7 +572,7 @@
           scAssumed = !(kpis.sc && isFinite(kpis.sc.cur));
           var smr = window.__foSmrKinetics(mean([cAB, cCD]), 22, !scAssumed ? kpis.sc.cur : 3.0, slip);
           if(slip > 0 && target > 0 && isFinite(cAB) && isFinite(cCD)){
-            dCot = Math.max(-20, Math.min(20, Math.log(target / slip) / smr.slope));
+            dCot = Math.max(-20, Math.min(20, Math.log(target / slip) / smr.plantSlope));
             var cotHi = Math.max(isFinite(cAB) ? cAB : -Infinity, isFinite(cCD) ? cCD : -Infinity), capped = false;
             if(isFinite(cotHi) && cotHi + dCot > COT_DESIGN_LIMIT){ dCot = COT_DESIGN_LIMIT - cotHi; capped = true; } /* never push COT past design */
             var tr = makeRupture(), after = cur.e.peak + model.gamma * dCot;

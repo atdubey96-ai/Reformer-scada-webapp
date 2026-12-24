@@ -2467,8 +2467,8 @@
       var slipNowInit = kp.ch4 ? kp.ch4.cur : (isHist ? NaN : d.methaneSlip);
       var smrKin = typeof window.__foSmrKinetics === "function"
         ? window.__foSmrKinetics((cot.AB + cot.CD) / 2, 22, scAssumed ? 3 : scLive, slipNowInit)
-        : { slope: -0.022, ch4Eq: NaN, dTeq: NaN, scUsed: scLive, pUsed: 22 };
-      var K = Math.abs(smrKin.slope || 0.022);
+        : { slope: -0.022, plantSlope: -0.0115, ch4Eq: NaN, dTeq: NaN, scUsed: scLive, pUsed: 22 };
+      var K = Math.abs(smrKin.plantSlope); /* measured plant slip response, not the equilibrium slope */
       /* 0. TST hard limit: if burner moves alone cannot bring a chamber under 970, lower that chamber's COT */
       /* one common fuel flow controller feeds both chambers, so COT moves together on AB and CD */
       /* a common fuel change moves each chamber's COT by its NG-firing share (burner pattern), R = 1 means average */
@@ -2495,11 +2495,11 @@
       var ngGcalRs = (m && m.ngNCV > 0 && m.ngDensity > 0) ? (pos(p.ng) / 1000 * m.ngDensity / m.ngNCV * 1e6) : (pos(p.ng) / 1000 * 0.75 / 9077 * 1e6);
       var napGcalRs = (m && m.naphthaNCV > 0) ? (pos(p.nap) / 1000 / m.naphthaNCV * 1e6) : (pos(p.nap) / 1000 / 10500 * 1e6);
       var rsPerGcal = (shareNg * ngGcalRs) + ((1 - shareNg) * napGcalRs); /* ₹ per Gcal on selected swing fuel */
-      var mixF = function(a, b){ return (Math.exp(-K * a) + Math.exp(-K * b)) / 2; };
-      function econ(dA, dC){ /* ₹/h net plant-wide effect of a COT change, at the same product H2 make */
+      var mixF = function(a, b, k){ k = k || K; return (Math.exp(-k * a) + Math.exp(-k * b)) / 2; };
+      function econ(dA, dC, k){ /* ₹/h net plant-wide effect of a COT change, at the same product H2 make */
         var o = { dSlip:NaN, feedKg:NaN, feedRs:NaN, fuelGcal:NaN, fuelRs:NaN, ogLostGcal:NaN, net:NaN };
         if(!(slip0 > 0) || !isFinite(feedNow) || !isFinite(cot.AB) || !isFinite(cot.CD)) return o;
-        var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC) / mixF(cot.AB, cot.CD); o.dSlip = s1 - slip0;
+        var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC, k) / mixF(cot.AB, cot.CD, k); o.dSlip = s1 - slip0;
         var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * feedPriceMt / 1000;
         var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), dCH4Kmol = dCH4Nm3 / 22.414;
         var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_ECON;
@@ -2511,7 +2511,9 @@
         o.net = o.feedRs - o.fuelRs; return o; }
       var per1 = econ(1, 1), cotPays = per1.net > 0; /* COT shift from the burner plan: each chamber's change in fired heat (cuts, takes, fuel swaps, NG make-up and off-gas
          redistribution over the common headers) at the furnace's fired heat, divided by the fuel needed per °C COT in one chamber */
-      (function(){ var q0 = pl.p.sideQ0, q1 = pl.p.sideQ1, perC = per1.fuelGcal > 0 ? per1.fuelGcal / 2 : NaN, QT = live && m.totalHeat > 0 ? m.totalHeat : NaN;
+      /* The 0.35 burner-to-COT share below was set with the equilibrium slope, so its heat per °C keeps that slope. */
+      var perEq = econ(1, 1, Math.abs(smrKin.slope || 0.022));
+      (function(){ var q0 = pl.p.sideQ0, q1 = pl.p.sideQ1, perC = perEq.fuelGcal > 0 ? perEq.fuelGcal / 2 : NaN, QT = live && m.totalHeat > 0 ? m.totalHeat : NaN;
         if(q0 && q1 && q0.AB + q0.CD > 0 && isFinite(perC) && isFinite(QT)) ["AB","CD"].forEach(function(sd){ var c0 = pl.p.sideQc0 || q0, c1 = pl.p.sideQc1 || q1, dq = (c1[sd] - c0[sd]) / (q0.AB + q0.CD) * QT; /* row-weighted: firing on the lower (outlet) rows moves COT most */ burn[sd] = Math.max(-8, Math.min(8, 0.35 * dq / perC)); }); /* 0.35: only part of a chamber's shifted heat reaches its own outlet (shared flue, radiant cross-talk); cap ±8 °C per chamber */
         var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0) > Math.abs(gc) && Math.abs(g0 - gc) > 0){ var k = Math.max(0, Math.min(1, (11.4 * Math.sign(g0) - gc) / (g0 - gc))); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C; never amplify burn when |gc| already > 12 */
         /* Zero-mean burn: burner redistribution creates AB/CD differential only; common fuel header holds average COT */

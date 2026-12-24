@@ -455,3 +455,16 @@ test("a provided S/C reading replaces the calculated one only for its own shift"
   assert.equal(w.HGU.scProvided("bad"),null);
   w.HGU.setScProvided(null);assert.equal(w.HGU.scProvided("2026-09-09T14:00"),null);
 });
+
+test("high slip holds a plan only when the plan raises slip, and stays visible as a caution",()=>{
+  const reasons=(slip0,slip1)=>{
+    const row={input:{survey:{map:null,at:H.start},quality:[]},cot:{},o2:{},askMoves:[],forecast:{},current:{n:60},burn:{AB:0,CD:0},sc:{},fuel:{},slip0,slip1};
+    return H.check(row,null);
+  };
+  assert(!reasons(3.8,3.8).includes("CH4 slip"));
+  assert(!reasons(3.8,3.7).includes("CH4 slip"));
+  assert(reasons(3.8,3.85).includes("CH4 slip"));
+  assert(reasons(3.8,null).includes("CH4 slip"));
+  assert(!reasons(3.0,3.2).includes("CH4 slip"));
+  assert(H.slipHigh({slip0:3.8,slip1:3.7}));assert(!H.slipHigh({slip0:3.2,slip1:3.2}));
+});
