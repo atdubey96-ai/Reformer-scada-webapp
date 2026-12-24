@@ -193,6 +193,8 @@
       if (target.indexOf(reason) < 0 && result.holds.indexOf(reason) < 0 && caution.indexOf(reason) < 0)
         target.push(reason);
     });
+    // High slip stays visible even when the plan does not raise it.
+    if (H.slipHigh(r) && !caution.some(function (c) { return /^CH4 slip/.test(c); })) caution.push("CH4 slip > 3.5 %");
     result.steps = steps(result.moves, STEP);
     return result;
   }

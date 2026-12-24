@@ -220,6 +220,14 @@
       return x && (m.open===0 ? +x.slice(1)===0 : x===m.s+String(m.open));
     }).length;
   }
+  function slipHigh(row){
+    var s=number(row.slip1) ? row.slip1 : row.slip0;
+    return number(s) && s>3.5;
+  }
+  /* AI-2901 reads to 0.01 %, so a smaller change is no change. An unknown prediction counts as a rise. */
+  function slipRises(row){
+    return !number(row.slip0) || !number(row.slip1) || row.slip1-row.slip0>0.01;
+  }
   function check(row,plan){
     var a=row.input, from=a.survey.map, to=apply(from,row.askMoves), q=a.quality.slice(), c=row.cot, o=row.o2;
     if(!to || canonical(to)!==canonical(plan)) q.push("Action reconstruction failed");
@@ -242,9 +250,8 @@
     if(number(row.tip) && row.tip>1) q.push("Off-gas pressure");
     if(!number(row.flue1) || row.flue1>1110) q.push("Flue limit or missing");
     if(row.feedMode!=="ng" && (!number(row.bed1) || row.bed1<485)) q.push("Bed limit or missing");
-    // Site normal slip is 2.9-3.4 %; caution only above 3.5 % (user, 21 Dec 2026).
-    var slipNow=number(row.slip1) ? row.slip1 : row.slip0;
-    if(number(slipNow) && slipNow>3.5) q.push("CH4 slip");
+    // Site normal slip is 2.9-3.4 %. Above 3.5 % a plan is held only if it raises slip (user, 24 Dec 2026).
+    if(slipHigh(row) && slipRises(row)) q.push("CH4 slip");
     if(o.untrusted || !number(o.from)) q.push("O2 unavailable");
     if(o.lowO2 || (number(o.from) && o.from<1.5 && !o.lowCalc && o.source==="Lab")) q.push("O2-LOW · Add-Air");
     if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");
@@ -264,5 +271,5 @@
   root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,timely:timely,oxygen:oxygen,
-    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,scProvided:scProvided,setScProvided:setScProvided};
+    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,slipHigh:slipHigh,slipRises:slipRises,scProvided:scProvided,setScProvided:setScProvided};
 })(typeof window!=="undefined" ? window : module.exports);
