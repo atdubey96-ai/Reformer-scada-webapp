@@ -440,7 +440,7 @@
     if(s.burners){
       var walls=[];cols[0]="Wall · row";
       for(j=0;j<24;j++) walls.push(["ABCD".charAt(Math.floor(j/6))+" · "+(j%6+1)].concat(a.map.slice(j*15,j*15+15).map(esc)));
-      out+='<details><summary>Burner status and opening · 360 positions</summary><p>B both fuels · N supplemental fuel · O off-gas · C closed. The number is the recorded opening. Row 1 is the bottom row.</p>'+table(cols,walls)+'</details>';
+      out+='<details><summary>Burner status and opening · 360 positions</summary><p>B both fuels · N NG/naphtha · O off-gas · C closed. The number is the recorded opening. Row 1 is the bottom row.</p>'+table(cols,walls)+'</details>';
     }
     return out;
   }

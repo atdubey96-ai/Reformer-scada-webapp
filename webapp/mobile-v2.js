@@ -1147,7 +1147,7 @@
       +   buildWallMatrixHtml(state.wall)
       +   '<div class="m2-chip-row" style="margin-top:14px;">'
       +     buildChipHtml("Both", counts.B)
-      +     buildChipHtml("NG", counts.N)
+      +     buildChipHtml("NG/naphtha", counts.N)
       +     buildChipHtml("Off gas", counts.O)
       +     buildChipHtml("Cold", counts.C)
       +   '</div>'
@@ -1169,7 +1169,7 @@
   function getDominantStateLabel(counts){
     var order = [
       { key:"B", label:"Both" },
-      { key:"N", label:"NG" },
+      { key:"N", label:"NG/naphtha" },
       { key:"O", label:"Off gas" },
       { key:"C", label:"Cold" }
     ];
@@ -1397,7 +1397,7 @@
   function buildBurnerStateOptionsHtml(selected){
     var options = [
       { value: "B", label: "Both" },
-      { value: "N", label: "NG only" },
+      { value: "N", label: "NG/naphtha only" },
       { value: "O", label: "Off gas" },
       { value: "C", label: "Cold" }
     ];
@@ -1828,7 +1828,7 @@
     if(typeof window.getBurnerStateLabel === "function"){
       return window.getBurnerStateLabel(code);
     }
-    return code === "B" ? "Both" : code === "N" ? "NG only" : code === "O" ? "Off gas" : "Cold";
+    return code === "B" ? "Both" : code === "N" ? "NG/naphtha only" : code === "O" ? "Off gas" : "Cold";
   }
 
   function render(){

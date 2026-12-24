@@ -1868,7 +1868,7 @@ function hmBuildAdjustmentForZone(zoneLabel, vals, hmData, priorityRows, log, hi
     }
 
     if(chosen){
-      var fuelLabel = usedFuel === "offgas" ? "Off-gas" : "NG";
+      var fuelLabel = usedFuel === "offgas" ? "Off-gas" : "NG/naphtha";
       var actionText = (mode === "take" ? plan.actionWord : (plan.stepOpening >= 100 ? plan.actionWord : "Reduce"))
         + " " + fuelLabel + " at Wall " + chosen.wall + " R" + chosen.row + " B" + chosen.burner
         + " to " + plan.targetOpening + "%";
@@ -1892,7 +1892,7 @@ function hmBuildAdjustmentForZone(zoneLabel, vals, hmData, priorityRows, log, hi
   meta += " · High " + highCount + " · Low " + lowCount + " · Stable " + stableCount;
 
   var rule = "Priority rows: " + orderText + ". ";
-  rule += "Low TST adds Off-gas first, then NG fallback. High TST cuts Off-gas first, then NG fallback.";
+  rule += "Low TST adds Off-gas first, then NG/naphtha fallback. High TST cuts Off-gas first, then NG/naphtha fallback.";
 
   var _limRule = (typeof window.tstLimit === "function" ? window.tstLimit() : 970);
   if(!suggestions.length){
@@ -2486,7 +2486,7 @@ function cuboidAiBuildFocusedActions(snapshot, focus, log, hist){
       ? (temp - _limF + (temp > _limF + 10 ? ((temp - (_limF + 10)) * 1.8) : 0))
       : (910 - temp + (temp < 890 ? ((890 - temp) * 1.8) : 0));
     if(chosen){
-      var fuelLabel = fuel === "offgas" ? "Off-gas" : "NG";
+      var fuelLabel = fuel === "offgas" ? "Off-gas" : "NG/naphtha";
       var actionText = (focus.type === "high" && plan.targetOpening > 0 ? "Reduce" : plan.actionWord)
         + " " + fuelLabel + " at Wall " + chosen.wall + " R" + chosen.row + " B" + chosen.burner
         + " to " + plan.targetOpening + "%";

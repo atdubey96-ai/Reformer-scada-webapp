@@ -109,7 +109,7 @@ async function main(){
         assert.match(review,/5 of 5 starting states differ/);
         assert.match(review,/Do not apply/);
         assert.equal(await burner.locator(".brFlag").count(),5);
-        assert.match(review,/Plan used NG full/);
+        assert.match(review,/Plan used NG\/naphtha full/);
         assert.match(review,/Off-gas full/);
       }
       assert.ok(!review.includes("undefined") && !review.includes("NaN"));
