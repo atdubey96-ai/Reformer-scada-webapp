@@ -170,7 +170,9 @@
     if (stats.hot) result.holds.push("TST ≥ " + limit + " °C");
     else if (stats.watch) caution.push("TST watch ≥ 950 °C · recheck hot readings");
     if (stats.n < 60) caution.push("Incomplete TST");
-    if (o.lowO2 || (num(o.from) && o.from < 1.5)) result.holds.push("O₂-LOW · Add-Air · COT increase blocked");
+    // Calculated O2 below 1.5% is a caution to measure, not a hold (user, 24 Dec 2026).
+    if (o.lowO2 || (num(o.from) && o.from < 1.5 && !o.lowCalc && o.source === "Lab")) result.holds.push("O₂-LOW · Add-Air · COT increase blocked");
+    else if (o.lowCalc || (num(o.from) && o.from < 1.5)) caution.push("Low O₂ (calculated " + o.from.toFixed(1) + "%) · please measure");
     if (sc.low || (num(sc.val) && sc.val < Math.max(2.5, sc.min || 0)))
       caution.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
     // O2 is shown as a calculated value until AI-2401 is corrected, not as a caution.

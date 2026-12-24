@@ -78,7 +78,7 @@
     if(r.parts && !d.legacy && r.cashEligible) out+='<p>Conditional cash per operating hour · Feed '+cash(r.parts.feed)+' · Fuel '+cash(r.parts.fuel)+' · Air '+cash(r.parts.air)+' · Total '+cash(r.rsCash)+(r.cashEligible?'':' · Excluded from opportunity')+'</p>';
     if(!d.legacy && r.scenario){
       out+='<h4>Furnace checks</h4>'+table(["Variable","Survey","Scenario","Basis"],[
-        ["O₂ · %vol",f(o.from),f(o.to),o.lowO2?"O2-LOW · Add-Air · verify":o.untrusted?"Unverified":esc(o.source)],
+        ["O₂ · %vol",f(o.from),f(o.to),o.lowO2?"O2-LOW · Add-Air · verify":o.lowCalc?"Low O2, please measure":o.untrusted?"Unverified":esc(o.source)],
         ["Air · FI-2301 · Nm³/h",f(o.airNow),f(o.airTo),o.airDelta<0?"Trim "+f(o.airDelta):o.airDelta>0?"Add-Air +"+f(o.airDelta):o.untrusted?"Unavailable":"Unchanged"],
         [esc(fuel.tag)+" · "+esc(fuel.unit),f(fuel.from),f(fuel.to),"Common header"],
         ["Steam / carbon",f(sc.val),"—",sc.low?"SC-LOW":"Minimum "+f(Math.max(2.5,sc.min || 0))],

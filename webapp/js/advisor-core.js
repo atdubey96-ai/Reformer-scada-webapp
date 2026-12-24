@@ -246,7 +246,7 @@
     var slipNow=number(row.slip1) ? row.slip1 : row.slip0;
     if(number(slipNow) && slipNow>3.5) q.push("CH4 slip");
     if(o.untrusted || !number(o.from)) q.push("O2 unavailable");
-    if(o.lowO2 || (number(o.from) && o.from<1.5)) q.push("O2-LOW · Add-Air");
+    if(o.lowO2 || (number(o.from) && o.from<1.5 && !o.lowCalc && o.source==="Lab")) q.push("O2-LOW · Add-Air");
     if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");
     if(!number(row.sc.val)) q.push("S/C unavailable");
     else if(row.sc.low || row.sc.val<Math.max(2.5,row.sc.min || 0)) q.push("SC-LOW");

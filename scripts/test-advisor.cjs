@@ -111,8 +111,14 @@ test("low oxygen suppresses both COT increases, triggers Add-Air and reconstruct
     kpis:{cotAB:{cur:850},cotCD:{cur:855},feed:{cur:18000},bed:{cur:495},flue:{cur:1030},ch4:{cur:2.2},fuelNap:{cur:1500},tipOg:{cur:0.4}},
     plans:[{p:{actions:[{w:"A",r:1,b:1}],T:survey.t,bed:495,tipK:1,ogK:1,flueShift:0,
       finalMap:survey.map,sideQ0:{AB:100,CD:100},sideQ1:{AB:105,CD:95}}}],surveyHeat:heat};
+  // Calculated (soft-sensor) O2 below 1.5 %: caution only, no hold and no air change (user, 24 Dec 2026).
+  const soft=w.HGU.evaluate(structuredClone(fo));
+  assert(!soft.o2.lowO2);assert(soft.o2.lowCalc);assert.equal(soft.o2.airDelta,0);
+  assert(!soft.reasons.includes("O2-LOW · Add-Air"));
+  // Measured (lab) O2 below 1.5 % still holds the shift and adds air.
+  fo.kpis.o2Lab={cur:1.2,mode:"settled"};
   const r=w.HGU.evaluate(structuredClone(fo));
-  assert(r.o2.lowO2);assert.equal(r.o2.airDelta,8000);assert.equal(r.askMoves.length,0);
+  assert(r.o2.lowO2);assert(r.reasons.includes("O2-LOW · Add-Air"));assert.equal(r.o2.airDelta,8000);assert.equal(r.askMoves.length,0);
   assert(r.cot.a1<=r.cot.a0 && r.cot.c1<=r.cot.c0);assert.equal(r.o2.to,H.oxygen(r.o2.airTo,heat.airBasis));
   assert.equal(r.rsCash,0);audit(r,w.HGU);
   fo.surveyHeat.scRatio=2.45;
@@ -369,7 +375,9 @@ test("burner review compares absolute states with the exact next map and preserv
   assert.equal(a.moves[2].after,"NG ¾ open");
   assert.equal(a.moves[3].location,"D · R6 · B15");
   assert.ok(a.cautions.some(t=>t.includes("SC-LOW")));
-  assert.ok(a.holds.some(t=>t.includes("O₂-LOW")));
+  assert.ok(!a.holds.some(t=>t.includes("O₂-LOW")));
+  assert.ok(a.cautions.some(t=>t.includes("please measure")));
+  assert.ok(H.burners.inspect({...d,row:{...row,o2:{from:1.3,source:"Lab"}}},{}).holds.some(t=>t.includes("O₂-LOW")));
   assert.ok(a.cautions.includes("TST margin unproven"));
   assert.ok(!a.holds.some(t=>t.includes("SC-LOW")));
   assert.equal(JSON.stringify(d),saved);

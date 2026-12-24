@@ -245,13 +245,21 @@
         "Limit reached",
         "red"
       );
-    if (o.lowO2 || (num(o.from) && o.from < 1.5))
+    if (o.lowO2 || (num(o.from) && o.from < 1.5 && !o.lowCalc && o.source === "Lab"))
       add(
         "oxygenLow",
         "Review O₂-LOW · Add-Air",
         "Positive COT changes are blocked. Follow the site procedure.",
         "O₂ below 1.5%",
         "red"
+      );
+    else if (o.lowCalc || (num(o.from) && o.from < 1.5))
+      add(
+        "oxygenMeasure",
+        "Low O₂, please measure",
+        "Calculated O₂ is " + number(o.from, 1) + "%. Measure O₂ before any air cut. Air cuts are not advised until then.",
+        "Calculated O₂ below 1.5%",
+        "gold"
       );
     if (sc.low || (num(sc.val) && sc.val < Math.max(2.5, sc.min || 0)))
       add(
