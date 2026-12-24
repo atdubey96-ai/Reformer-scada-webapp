@@ -57,9 +57,7 @@ async function main(){
       assert(await page.locator("#auraPsa2Unit").isDisabled());
       const read=()=>page.evaluate(()=>document.querySelector("#v3AdvRoot")?.textContent || document.querySelector("#auraPrescriptionSummary").textContent);
       assert.match(await read(),/Information only/);
-      const top=await page.evaluate(()=>HGU.view.dashboard());
-      assert.match(top,/Since 5 Sep 2026/); assert.match(top,/232 scenarios/);
-      assert.match(top,/4\.65 °C/);assert.match(top,/243 pairs/);
+      assert.equal(await page.locator("#v3Overview .hgu-summary").count(),0);
       const action=key=>page.locator('[data-rx="'+key+'"]').first().dispatchEvent("click",{timeout:4000});
       // The Advisor can repaint between a locator lookup and a dispatched change.
       // Look up the current control and dispatch in the same browser task.
@@ -147,7 +145,7 @@ async function main(){
       assert.match(await read(),/Modelled cash/);
       await action("tab:performance");
       const totals=page.locator("#v3AdvRoot .rxTotals");
-      assert.match(await totals.textContent(),/Verified cash savingsPending.*Modelled savings.*96,766.*372\.88 h.*Non-cash/);
+      assert.match(await totals.textContent(),/Verified cash savingsPending.*Modelled savings.*96,766.*372\.88 h.*Non-cash.*Historical forecast.*°C.*IST/);
       assert.match(await read(),/Below target/);
       assert.match(await read(),/13 surveys at or above 970 °C.*2 missed warnings.*2 without a range.*1 unpaired/);
       assert.equal(await page.locator("details[data-rx-detail=records][open]").count(),0);

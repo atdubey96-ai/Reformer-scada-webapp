@@ -1164,6 +1164,8 @@
       m = ui.compact;
     if (!rows.length) return empty("No shift records in this period.");
     var t = H.performance.summarize(rows),
+      last = rows[rows.length - 1],
+      ahead = last.forecast,
       cmp = C.accuracy(b.rows, rows),
       baseline = t.pairs ? t.baseError / t.pairs : null,
       goal = num(baseline) ? 0.9 * baseline : null;
@@ -1190,7 +1192,11 @@
       (t.frozen ? t.frozen + " on-time pairs" : "Historical replay") +
       "</b><span>" +
       t.surveys +
-      ' surveys</span><span class="space"></span>' +
+      " surveys · " +
+      t.missing +
+      " missing slots · through " +
+      ist(last.at) +
+      ' IST</span><span class="space"></span>' +
       t.pairs +
       (m ? " pairs" : " forecast comparisons") +
       "</div>";
@@ -1209,11 +1215,16 @@
           num(verified) ? cash(verified) : full ? "Pending" : "See ledger",
           num(verified) ? "Reviewed months only" : evidenceNote
         ],
-        ["Modelled savings", cash(t.scenarios ? t.net : null), t.scenarios + " shift scenarios"],
+        ["Modelled savings", cash(t.scenarios ? t.net : null), t.scenarios + " shift scenarios · unverified"],
         [
           m ? "Potential life saved" : "Potential tube life saved",
           life(t.lifeN ? t.life : null),
           "Non-cash estimate"
+        ],
+        [
+          last.at + H.step <= Date.now() ? "Historical forecast" : "Next shift forecast",
+          ahead ? number(ahead.peak, 2) + " °C" : "—",
+          ahead ? "Peak TST · " + ist(ahead.target) + " IST" + (last.prospective ? " · frozen" : " · replay") : "Awaiting TST"
         ]
       ]
         .map(function (it) {

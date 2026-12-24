@@ -211,10 +211,6 @@
         card("Peak error · MAE",num(mae(t))?f(mae(t))+" °C":"—",t.pairs+" pairs · target "+(t.pairs?f(0.9*t.baseError/t.pairs)+" °C":"pending")))+
       '<small>'+t.blocked+' scenarios have recorded warnings or an instrument anomaly. These figures do not establish achieved savings.'+(stale?' Latest survey is historical. No current shift forecast.':'')+'</small></div>';
   }
-  function dashboard(){
-    if(!window.__sharedKvReady || typeof cuboidAiBuildProfileFromEntry!=="function") return "";
-    var d=data();return d.curEntry?headline(book(d)):"";
-  }
   function forecastPanel(s,y){
     var a=s && s.forecast;
     if(!a) return '<p>Forecast unavailable for this shift. Check the TST survey and duplicate times.</p>';
@@ -644,5 +640,5 @@
   function engineering(section,d){return '<div class="hgu-panel">'+banner(d)+details(d,section)+'</div>';}
   H.view={engineering:engineering,book:book,performanceEvidence:performanceEvidence,download:download,exportPerformance:exportPerformance,escape:esc,point:point,ist:ist,
     refresh:refresh,events:function(){return {items:evidence.slice(),ready:loaded && !truncated,status:evidenceStatus};},
-    dashboard:dashboard,admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
+    admin:admin,data:data,body:body,classic:classic,load:function(){if(!loaded && !evidenceStatus) refresh();},health:health};
 })(window.HGU);
