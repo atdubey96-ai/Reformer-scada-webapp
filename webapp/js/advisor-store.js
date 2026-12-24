@@ -20,11 +20,17 @@
   /* Send only the new shifts; the server appends them under a row lock. Sending the whole
      ledger made each save slower than the database time limit once it passed ~2 MB. */
   function append(add,transport){
-    var send=transport || fetch, query=url+"?key=eq."+key+"&select=value,updated_at";
+    var send=transport || fetch, head="/api/sb/rest/v1/rpc/advisor_ledger_head";
+    /* Read only the ledger index (row dates and receipt times, ~10 KB). The whole ledger is
+       several MB and a full read can exceed the database time limit. */
     function read(){
-      return send(query,{cache:"no-store"}).then(json).then(function(rows){
-        if(!Array.isArray(rows) || rows.length!==1 || !rows[0].updated_at) throw new Error("Shared ledger unavailable");
-        return rows[0].value;
+      return send(head,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"}).then(json).then(function(h){
+        if(!h || typeof h!=="object" || !h.index || typeof h.index!=="object") throw new Error("Shared ledger unavailable");
+        var db={};
+        Object.keys(h).forEach(function(k){ if(k!=="index") db[k]=h[k]; });
+        db.rows={};
+        Object.keys(h.index).forEach(function(k){ db.rows[k]={receivedAt:h.index[k]}; });
+        return db;
       });
     }
     return read().then(function(db){
