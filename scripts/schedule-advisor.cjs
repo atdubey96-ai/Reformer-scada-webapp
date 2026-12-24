@@ -160,12 +160,15 @@ if(require.main===module){
     return;
   }
   const write=process.argv[2]==="--append";
+  // Code location only (file:line), never values.
+  const where=e=>{const f=/\(?([^()\s]*?([\w.-]+\.(?:c?js)):(\d+)):\d+\)?/.exec(String(e && e.stack || "").split("\n")[1] || "");return f?" at "+f[2]+":"+f[3]:"";};
+  const ok=/^(Ledger row missing|Unexpected destination|Invalid shift|Report missing)$/;
   // Keep diagnostic payloads in memory on the runner. Only the success status is public.
   const result=console.log; console.error=console.warn=console.log=()=>{};
   run(write).then(()=>result(write?"Advisor cycle completed":"Read-only cycle completed"))
     .catch(e=>{
       // Only fixed, value-free messages are printed; anything else stays generic.
       const m=String(e && e.message || "");
-      const safe=/^(Relay error \d{3}|Ledger HTTP \d{3}|Write conflict\. Refresh and retry\.|Shared ledger unavailable|Ledger save unconfirmed|Invalid export|Incomplete engine run|Missing [a-z ]+|Invalid [a-z ]+|Ambiguous [a-z ]+|Newer release|Unconfirmed check|Check ledger version)$/.test(m);
-      result("Advisor cycle failed. Check relay, receipt migration, workbook and application version. Reason: "+(safe?m:(e && e.name || "other")));process.exitCode=1;});
+      const safe=/^(Relay error \d{3}|Ledger HTTP \d{3}|Write conflict\. Refresh and retry\.|Shared ledger unavailable|Ledger save unconfirmed|Invalid export|Incomplete engine run|Missing [a-z ]+|Invalid [a-z ]+|Ambiguous [a-z ]+|Newer release|Unconfirmed check|Check ledger version)$/.test(m) || ok.test(m);
+      result("Advisor cycle failed. Check relay, receipt migration, workbook and application version. Reason: "+(safe?m:(e && e.name || "other")+where(e)));process.exitCode=1;});
 }
