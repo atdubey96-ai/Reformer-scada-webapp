@@ -2760,6 +2760,19 @@
     var ks = []; zis.forEach(function(zi){ for(var i = 0; i < 15; i++) if(!FIL.ph || FIL.ph === i + 1) ks.push(zi * 15 + i); });
     var hot = ks.slice().sort(function(a, b){ return u[b] - u[a]; }).slice(0, 3), cols = ["#f87171","#fb923c","#a78bfa"];
     var W = 520, Hh = 220, t0 = START, t1 = H[H.length - 1].t, X = function(t){ return 44 + (t - t0) / Math.max(1, t1 - t0) * (W - 54); };
+    /* Date marks along the time axis: start, evenly spaced IST dates, and the end date. */
+    function dateAxis(){
+      function d(t){ return new Date(t).toLocaleDateString("en-GB", { day:"numeric", month:"short", timeZone:"Asia/Kolkata" }); }
+      var DAY = 86400000, span = Math.max(DAY, t1 - t0), step = Math.max(1, Math.ceil(span / DAY / 6)) * DAY, out = "", lastX = -1e9;
+      var first = Math.ceil((t0 + 19800000) / DAY) * DAY - 19800000;
+      function mark(t, anchor){ var x = X(t); if(Math.abs(x - lastX) < 46 && anchor !== "end") return; lastX = x;
+        out += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="12" y2="' + (Hh - 22) + '" stroke="rgba(148,163,184,.10)"/>' +
+          '<text x="' + x.toFixed(1) + '" y="' + (Hh - 5) + '" class="tlu-ax" text-anchor="' + anchor + '">' + esc(d(t)) + '</text>'; }
+      mark(t0, "start");
+      for(var t = first + step; t < t1 - step / 2; t += step) mark(t, "middle");
+      mark(t1, "end");
+      return out;
+    }
     function svg(isT){ var vals = []; ks.forEach(function(k){ H.forEach(function(p){ vals.push(isT ? p.T[k] : p.u[k] * 100); }); }); vals = vals.filter(isFinite);
       var lo = isT ? Math.min(Math.min.apply(null, vals), 940) - 5 : 0, hi = isT ? Math.max(Math.max.apply(null, vals), LIM) + 5 : Math.max(Math.max.apply(null, vals), 1e-6);
       var Y = function(v){ return Hh - 22 - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - 34); };
@@ -2771,7 +2784,7 @@
         if(isT) H.forEach(function(p){ if(isFinite(p.T[k])){ pts.push(X(p.t0).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); pts.push(X(p.t).toFixed(1) + "," + Y(p.T[k]).toFixed(1)); } });
         else { pts.push(X(t0).toFixed(1) + "," + Y(0).toFixed(1)); H.forEach(function(p){ pts.push(X(p.t).toFixed(1) + "," + Y(p.u[k] * 100).toFixed(1)); }); }
         out += '<polyline fill="none" stroke="' + c + '" stroke-width="' + w + '" points="' + pts.join(" ") + '"><title>' + esc(lbl(k)) + ' · used ' + f(u[k] * 100, 3) + ' % · TST now ' + f(R.Tl[k], 0) + ' °C</title></polyline>'; });
-      out += '<text x="44" y="' + (Hh - 5) + '" class="tlu-ax">19 Nov</text><text x="' + (W - 54) + '" y="' + (Hh - 5) + '" class="tlu-ax">' + new Date(t1).toLocaleDateString("en-GB", { day:"2-digit", month:"short" }) + '</text></svg>';
+      out += dateAxis() + '</svg>';
       return out; }
     var leg = hot.map(function(k, j){ return '<span><i style="background:' + cols[j] + '"></i>' + esc(lbl(k)) + ' ' + f(u[k] * 100, 2) + '%</span>'; }).join("") + (ks.length > 3 ? '<span><i style="background:rgba(148,163,184,.6)"></i>other ' + (ks.length - 3) + ' peep holes (hover a line)</span>' : '');
     box.innerHTML = '<div class="tlu-g"><div><div class="tlu-s">Cumulative life used (%)</div>' + svg(false) + '</div><div><div class="tlu-s">TST at each survey (°C)</div>' + svg(true) + '</div></div><div class="tlu-lg">' + leg + '</div>'; }
