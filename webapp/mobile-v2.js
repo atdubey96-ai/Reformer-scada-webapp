@@ -2564,7 +2564,10 @@
       var analyzer=kp.o2 && kp.o2.mode==="settled" ? kp.o2.cur : null;
       var source=H.number(lab) ? "Lab" : m && m.o2SoftValid ? "Soft sensor" : "Unverified";
       var o2=H.number(lab)?lab:m && m.o2SoftValid?H.oxygen(airNow,m.airBasis):NaN;
-      var low=[o2,analyzer,sample.o2].filter(function(v){return H.number(v) && v>=0 && v<o2LowLim;});
+      // Only measured or lab O2 holds the shift. Calculated (soft-sensor) O2 below the limit is a
+      // caution to measure, and while O2 is only calculated no air cut is advised (user, 24 Dec 2026).
+      var low=[lab,analyzer,sample.o2].filter(function(v){return H.number(v) && v>=0 && v<o2LowLim;});
+      var o2Measured=source==="Lab", o2LowCalc=!low.length && !o2Measured && H.number(o2) && o2>=0 && o2<o2LowLim;
       var o2LowAlert=low.length>0, o2Untrusted=!!(noDcs || p.o2Mode==="bypass" || !H.number(o2) || !m || !m.o2SoftValid);
       if(o2LowAlert || scLowAlert || scAssumed || o2Untrusted){
         // Reject the redistribution as a unit. Clamping one chamber alone would
@@ -2581,7 +2584,7 @@
       var airTo=airNow,o2To=o2,airDelta=0,desired=null, saved=0,rsFuel=0;
       if(!o2Untrusted && isFinite(airNow)){
         if(o2LowAlert) desired=Math.max(2.5,o2LowLim+0.8);
-        else if(!scLowAlert && !scAssumed && o2>p.o2t+0.05){
+        else if(o2Measured && !scLowAlert && !scAssumed && o2>p.o2t+0.05){
           desired=Math.max(o2LowLim,p.o2t,o2-Math.max(0,(cap-peakF)/O2_TST));
         }
         if(H.number(desired)){
@@ -2613,7 +2616,7 @@
         burn:burn,dc:dc,airEffect:airEffect,bed1:bedF,flue1:kp.flue ? kp.flue.cur+pl.p.flueShift+window.__foBedFit.fluePerCot*avgDc : null,
         tip:kp.tipOg ? kp.tipOg.cur*pl.p.ogK : null,tipK:pl.p.tipK,kinetics:scAssumed ? null : smrKin,
         fuel:fuel,cot:{a0:cot.AB,c0:cot.CD,a1:cot.AB+burn.AB+dc.AB,c1:cot.CD+burn.CD+dc.CD},
-        o2:{from:o2,to:o2To,source:source,untrusted:o2Untrusted,lowO2:o2LowAlert,airNow:airNow,airTo:airTo,airDelta:airDelta},
+        o2:{from:o2,to:o2To,source:source,untrusted:o2Untrusted,lowO2:o2LowAlert,lowCalc:o2LowCalc,measured:o2Measured,airNow:airNow,airTo:airTo,airDelta:airDelta},
         sc:{val:scLive,low:scLowAlert,min:scMinLim,source:m && m.scSource || "calculated",calc:m && H.number(m.scCalc) ? m.scCalc : null},dcs:!noDcs,burners:sample.map?"rec":"nr",safetyForced:safetyForced};
       if(!sample.map){record.askMoves=[]; record.finalMap=null;}
       record.reasons=H.check(record,record.finalMap);
