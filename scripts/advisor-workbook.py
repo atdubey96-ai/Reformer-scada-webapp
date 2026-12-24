@@ -22,6 +22,12 @@ def read_report(blob):
         if ws.max_row > 20000 or ws.max_column > 120:
             raise ValueError("Unexpected worksheet size")
         head, *rows = ws.values
+        # Since v169 the site also writes four DCS columns after "Pre-reformer Outlet". The advisor
+        # reads the TST and burner columns by their older positions, so drop those four when present.
+        extra = ("Combustion Air Flow (Nm3/h)", "Process Steam Flow (kg/h)", "Stack Temp (degC)", "Comb. Air Inlet Temp (degC)")
+        if tuple(head[18:22]) == extra:
+            head = head[:18] + head[22:]
+            rows = [r[:18] + r[22:] for r in rows]
         if (head[0] != "Date/Time" or head[15] != "NG Fuel Flow (Nm3/h)" or
             list(head[18:78]) != [f"{n} PH{i}" for n in ("AB Bot","CD Bot","AB Top","CD Top") for i in range(1,16)]
             or list(head[78:81]) != ["Burner Snapshot JSON","Burner Opening Snapshot JSON","Burners Recorded"]
