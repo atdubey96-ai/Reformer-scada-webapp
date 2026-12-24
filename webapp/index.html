@@ -32,8 +32,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon-192.svg">
-<link rel="stylesheet" href="./mobile-v2.css?v=206">
-<link rel="stylesheet" href="./css/advisor.css?v=206">
+<link rel="stylesheet" href="./mobile-v2.css?v=207">
+<link rel="stylesheet" href="./css/advisor.css?v=207">
 <style id="mobile-v2-boot-style">
 html[data-scada-auth-boot="1"] #loginScreen{
   display:none !important;
@@ -182,10 +182,10 @@ html[data-scada-auth-boot="1"] #loginScreen{
     mem[k] = o; if(loaded) flushSoon(); }
   function split(full){ var key = String(full).slice(P.length), i = key.indexOf(":"); return { k:i < 0 ? key : key.slice(0, i), sub:i < 0 ? null : key.slice(i + 1) }; }
   function pull(first){
-    var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraLedgerV2,kv:auraMonitorV178),key.like.kv:auraTicksV1:*)";
-    return fetch(URL0 + "?" + activeFilter + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
-      .then(function(res){ if(!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
-      .then(function(rows){ var m = {};
+    var activeFilter = "or=(key.in.(kv:auraPlanLogV1,kv:auraPricesV1,kv:auraMonitorV178),key.like.kv:auraTicksV1:*)";
+    return Promise.all([fetch(URL0 + "?" + activeFilter + "&select=key,value", { headers:{ "Accept":"application/json" }, cache:"no-store" })
+      .then(function(res){ if(!res.ok) throw new Error("HTTP " + res.status); return res.json(); }), loadLedger()])
+      .then(function(both){ var rows = both[0].concat(both[1] ? [{ key:"kv:auraLedgerV2", value:both[1] }] : []), m = {};
         (rows || []).forEach(function(row){ var x = split(row.key);
           if(OBJ[x.k] && x.sub != null){ if(first) delete dirty[row.key]; m[x.k] = m[x.k] || {}; if(!isDel(row.value)) m[x.k][x.sub] = row.value; }
           else if(WHOLE[x.k] && x.sub == null){
@@ -201,9 +201,37 @@ html[data-scada-auth-boot="1"] #loginScreen{
         var old = mem.auraLedgerV2, next = m.auraLedgerV2;
         if(old && (!next || ledgerVer(old)>ledgerVer(next) || (old.revision || 0)>(next.revision || 0) ||
           Object.keys(old.rows || {}).some(function(k){return !(next.rows && next.rows[k]);}))) m.auraLedgerV2=old;
-        var changed = J(m) !== J(mem); mem = m; loaded = true; window.__sharedKvReady = true; if(first && kvResolve){ kvResolve(true); kvResolve = null; } flushSoon();
+        var changed = J(m) !== J(mem); mem = m; loaded = true; window.__sharedKvReady = true; window.__sharedKvError = null; if(first && kvResolve){ kvResolve(true); kvResolve = null; } flushSoon();
         if(changed || first){ try{ if(window.auraRenderLedger) window.auraRenderLedger(); }catch(e){} try{ if(first && window.renderAdjustmentFromOptimiser) window.renderAdjustmentFromOptimiser(); }catch(e){} } })
-      .catch(function(e){ console.warn("[shared store] load failed", e); if(!loaded) setTimeout(function(){ pull(true); }, 15000); }); }
+      .catch(function(e){ console.warn("[shared store] load failed", e); window.__sharedKvError = String(e && e.message || e);
+        if(!loaded){ try{ if(window.auraRenderLedger) window.auraRenderLedger(); }catch(_){} setTimeout(function(){ pull(true); }, 15000); } }); }
+  /* The ledger is several MB, too big for some networks in one response. Read its index (row dates
+     and receipt times), then fetch only rows this browser lacks, 40 at a time. Rows are frozen, so a
+     row is fetched again only when its receipt time changes (a rebuild). */
+  var RPC = "/api/sb/rest/v1/rpc/";
+  function rpc(fn, body){
+    return fetch(RPC + fn, { method:"POST", headers:{ "Content-Type":"application/json", "Accept":"application/json" }, cache:"no-store", body:J(body || {}) })
+      .then(function(res){ if(!res.ok) throw new Error("HTTP " + res.status); return res.json(); });
+  }
+  function loadLedger(){
+    return rpc("advisor_ledger_head").then(function(head){
+      if(!head || typeof head !== "object" || !head.index) return null;
+      var have = (mem.auraLedgerV2 && mem.auraLedgerV2.rows) || {}, rows = {}, need = [];
+      Object.keys(head.index).forEach(function(k){
+        var o = have[k];
+        if(o && J(o.receivedAt == null ? 0 : o.receivedAt) === J(head.index[k])) rows[k] = o; else need.push(k);
+      });
+      function next(i){
+        if(i >= need.length){ var v = {}; Object.keys(head).forEach(function(k){ if(k !== "index") v[k] = head[k]; }); v.rows = rows; return v; }
+        var part = need.slice(i, i + 40);
+        return rpc("advisor_ledger_rows", { keys:part }).then(function(got){
+          part.forEach(function(k){ if(!got || !got[k]) throw new Error("Ledger row missing"); rows[k] = got[k]; });
+          return next(i + 40);
+        });
+      }
+      return next(0);
+    });
+  }
   function flushSoon(){ if(timer || !Object.keys(dirty).length) return; timer = setTimeout(flush, 800); }
   function flush(){ timer = null; var d = dirty, now = new Date().toISOString(); dirty = {};
     var rows = Object.keys(d).map(function(k){ return { key:k, value:d[k], updated_at:now }; }); if(!rows.length) return;
@@ -242,22 +270,22 @@ window.tstLimit = function(){
 <script src="./vendor/pdf.min.js"></script>
 <script src="./vendor/three.min.js"></script>
 
-<link rel="stylesheet" href="./css/scada-core.css?v=206">
-<script src="./js/advisor-core.js?v=206"></script>
-<script src="./js/advisor-model.js?v=206"></script>
-<script src="./js/advisor-store.js?v=206"></script>
-<script src="./js/advisor-balance.js?v=206"></script>
-<script src="./js/advisor-history.js?v=206"></script>
-<script src="./js/advisor-performance.js?v=206"></script>
-<script src="./js/advisor-view.js?v=206"></script>
-<script src="./js/auth-core.js?v=206"></script>
+<link rel="stylesheet" href="./css/scada-core.css?v=207">
+<script src="./js/advisor-core.js?v=207"></script>
+<script src="./js/advisor-model.js?v=207"></script>
+<script src="./js/advisor-store.js?v=207"></script>
+<script src="./js/advisor-balance.js?v=207"></script>
+<script src="./js/advisor-history.js?v=207"></script>
+<script src="./js/advisor-performance.js?v=207"></script>
+<script src="./js/advisor-view.js?v=207"></script>
+<script src="./js/auth-core.js?v=207"></script>
 <style id="global-font-times-new-roman-2026">
 html, body, body *, body *::before, body *::after, svg text{
   font-family:"Times New Roman", Times, serif !important;
 }
 </style>
-<link rel="stylesheet" href="./css/scada-panels.css?v=206">
-<link rel="stylesheet" href="./v3-shell.css?v=206">
+<link rel="stylesheet" href="./css/scada-panels.css?v=207">
+<link rel="stylesheet" href="./v3-shell.css?v=207">
 <style>
 @media (min-width:901px){
   body[data-v3-shell="1"] .app-header,
@@ -2956,7 +2984,7 @@ html.v3-booting body>*:not(#loginScreen){visibility:hidden !important;opacity:0 
       </div>
       </div>
       <div class="cuboid-followup-stack">
-        <script src="./js/advisor-furnace.js?v=206"></script>
+        <script src="./js/advisor-furnace.js?v=207"></script>
         <!-- ===== Reformer Tube Remaining Life (creep, API 530 Larson-Miller + Robinson life fraction) ===== -->
 <!-- AURA Reformer: one integrated model (study -> plan -> burner management), goals in strict priority order -->
 <style>
@@ -4555,7 +4583,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
   </button>
 </div>
 
-<script src="./js/scada-engine.js?v=206"></script>
+<script src="./js/scada-engine.js?v=207"></script>
 
 <!-- ====================================================
      ALL PEEP HOLE TST DATA MODAL
@@ -4776,7 +4804,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v206";
+      var swBuild = "v207";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});
@@ -5283,9 +5311,9 @@ body.light-theme .btab-alarm-count{
   }
 }
 </style>
-<script src="./js/energy-balance.js?v=206"></script>
-<script src="./js/jobs-engine.js?v=206"></script>
-<script src="./mobile-v2.js?v=206"></script>
+<script src="./js/energy-balance.js?v=207"></script>
+<script src="./js/jobs-engine.js?v=207"></script>
+<script src="./mobile-v2.js?v=207"></script>
 <!-- ====================================================
      UI2 DESKTOP SHELL (presentation only, Dec 2026)
      Desktop ≥901px only. No data logic: reuses existing handlers
@@ -6463,12 +6491,12 @@ body.light-theme .btab-alarm-count{
   setInterval(tickOpUx, 4000);
 })();
 </script>
-<script src="./v3-shell.js?v=206" defer></script>
-<script src="./v3-tubelife.js?v=206" defer></script>
-<link rel="stylesheet" href="./css/advisor-console.css?v=206">
-<script src="./js/advisor-charts.js?v=206" defer></script>
-<script src="./js/advisor-burners.js?v=206" defer></script>
-<script src="./js/advisor-console.js?v=206" defer></script>
-<script src="./v3-advisor.js?v=206" defer></script>
+<script src="./v3-shell.js?v=207" defer></script>
+<script src="./v3-tubelife.js?v=207" defer></script>
+<link rel="stylesheet" href="./css/advisor-console.css?v=207">
+<script src="./js/advisor-charts.js?v=207" defer></script>
+<script src="./js/advisor-burners.js?v=207" defer></script>
+<script src="./js/advisor-console.js?v=207" defer></script>
+<script src="./v3-advisor.js?v=207" defer></script>
 </body>
 </html>
