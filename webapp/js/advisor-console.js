@@ -74,8 +74,15 @@
     return btn(cmd, label + icon("right", 14), "link");
   }
   // Until the shared ledger has loaded, a missing row means "not loaded yet", not "no plan".
-  function ledgerReady() {
-    return typeof window === "undefined" || !!window.__sharedKvReady;
+  // A shift still queued in the background load counts as loading, and is fetched first.
+  function ledgerReady(dt) {
+    if (typeof window === "undefined") return true;
+    if (!window.__sharedKvReady) return false;
+    if (dt && window.__sharedKvLedgerPending && window.__sharedKvLedgerPending(dt)) {
+      if (window.__sharedKvLedgerWant) window.__sharedKvLedgerWant(dt);
+      return false;
+    }
+    return true;
   }
   var TAGS_LIVE = Date.parse("2026-12-13T00:00:00+05:30");
   function calcO2(o) {
@@ -284,7 +291,7 @@
         "Incomplete",
         "gold"
       );
-    if (!d.row.model && ledgerReady())
+    if (!d.row.model && ledgerReady(d.dt))
       add("plan", "Check the saved shift record", "Waiting for the first calculation.", "Pending", "gold");
     // AI-2401 reads high. Show the calculated O2 as information until the analyser is
     // corrected; never as an error (user, 21 Dec 2026).
@@ -750,7 +757,7 @@
       : bad || a.holds.length
         ? "Burner adjustments on hold"
         : !d.row.model
-          ? ledgerReady() ? "Waiting for a burner plan" : "Loading saved burner plans"
+          ? ledgerReady(d.dt) ? "Waiting for a burner plan" : "Loading saved burner plans"
           : n
             ? k > 1
               ? "Step 1 of " + k + " · " + first + " burner moves now"
@@ -765,7 +772,7 @@
     var description = bad
       ? esc(issue) + ". <b>Do not apply this plan.</b>"
       : !d.row.model
-        ? ledgerReady()
+        ? ledgerReady(d.dt)
           ? "No saved calculation for this survey."
           : window.__sharedKvError
             ? "Saved plans could not be loaded yet. Retrying."
