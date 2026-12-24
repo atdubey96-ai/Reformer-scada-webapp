@@ -2417,7 +2417,7 @@
 (function(){
   var PK = "auraPricesV1", MODEL_VER = "scada-burner-v182";
   var FIELDS = { ng:"auraPriceNg", nap:"auraPriceNap", retube:"auraPriceRetube", o2t:"auraTargetO2", o2Low:"auraO2Low", scMin:"auraScMin", hours:"auraHours", tipNg:"auraTipNg", tipNap:"auraTipNap", tipOg:"auraTipOg", bedMin:"auraBedMin", slipMax:"auraSlipMax" };
-  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.8, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
+  var DEF = { ng:38927, nap:45562, o2t:3.5, o2Low:1.5, scMin:2.6, psa2Unit:"nm3", o2Mode:"auto", swingFuel:"naphtha", slipMax:2.3, goLiveDate:"2026-09-05", hours:8000, bedMin:485, retube:43.2 }; /* retube: 240 tubes × ₹18 lakh */ /* NG 16-May-25, naphtha (EPP) current fortnight, ₹/MT */
   function loadP(){ var p = null; try{ p = JSON.parse(localStorage.getItem(PK) || "null"); }catch(e){ p = null; } p = p || {}; Object.keys(DEF).forEach(function(k){ if(p[k] == null) p[k] = DEF[k]; }); p.psa2Unit="nm3"; return p; }
   function liveIssueStart(){ var p = loadP(); var d = String(p.goLiveDate || "2026-09-05").slice(0, 10); return (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "2026-09-05") + "T00:00"; }
   function pos(v){ var n = Number(v); return v !== "" && v != null && isFinite(n) && n > 0 ? n : NaN; }
@@ -2559,7 +2559,7 @@
       var pkF = { AB:pk.AB + g * dc.AB, CD:pk.CD + g * dc.CD }, peakF = Math.max(pkF.AB, pkF.CD);
       var bedF = bedPlan + BEDF * (burn.AB + dc.AB + burn.CD + dc.CD) / 2;
       var airNow=m && m.airFlowLive ? Math.round(m.airNm3h) : NaN;
-      var o2LowLim=Math.max(1.5,pos(p.o2Low) || 1.5), scMinLim=Math.max(2.8,pos(p.scMin) || 2.8);
+      var o2LowLim=Math.max(1.5,pos(p.o2Low) || 1.5), scMinLim=Math.max(2.6,pos(p.scMin) || 2.6);
       var scLowAlert=!scAssumed && scLive<scMinLim, lab=kp.o2Lab && kp.o2Lab.mode==="settled" ? kp.o2Lab.cur : null;
       var analyzer=kp.o2 && kp.o2.mode==="settled" ? kp.o2.cur : null;
       var source=H.number(lab) ? "Lab" : m && m.o2SoftValid ? "Soft sensor" : "Unverified";

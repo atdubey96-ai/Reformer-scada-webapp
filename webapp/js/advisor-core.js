@@ -249,7 +249,7 @@
     if(o.lowO2 || (number(o.from) && o.from<1.5)) q.push("O2-LOW · Add-Air");
     if(o.airDelta && Math.abs(o.airDelta)>8000) q.push("Air cap");
     if(!number(row.sc.val)) q.push("S/C unavailable");
-    else if(row.sc.low || row.sc.val<2.8) q.push("SC-LOW");
+    else if(row.sc.low || row.sc.val<Math.max(2.6,row.sc.min || 0)) q.push("SC-LOW");
     if(anomaly(a.survey.at)) q.push("AI-2901 under review");
     if(!number(row.fuel.to) || row.fuel.to<0) q.push("Fuel unverified");
     return q;

@@ -253,11 +253,11 @@
         "O₂ below 1.5%",
         "red"
       );
-    if (sc.low || (num(sc.val) && sc.val < Math.max(2.8, sc.min || 0)))
+    if (sc.low || (num(sc.val) && sc.val < Math.max(2.6, sc.min || 0)))
       add(
         "steam",
         "Review the steam-to-carbon ratio",
-        number(sc.val, 2) + " is below the minimum of " + number(Math.max(2.8, sc.min || 0), 2) + ".",
+        number(sc.val, 2) + " is below the minimum of " + number(Math.max(2.6, sc.min || 0), 2) + ".",
         "Below minimum",
         "red"
       );
@@ -343,7 +343,7 @@
         var kind = "list";
         if (it.id === "steam" && num(sc.val)) {
           name = "Check steam-to-carbon ratio";
-          desc = "Minimum " + number(Math.max(2.8, sc.min || 0), 2);
+          desc = "Minimum " + number(Math.max(2.6, sc.min || 0), 2);
           status = '<span class="rxRead low">' + number(sc.val, 2) + "<small>Low</small></span>";
           kind = "settings";
         }

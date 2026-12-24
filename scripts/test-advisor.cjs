@@ -112,8 +112,10 @@ test("low oxygen suppresses both COT increases, triggers Add-Air and reconstruct
   assert(r.o2.lowO2);assert.equal(r.o2.airDelta,8000);assert.equal(r.askMoves.length,0);
   assert(r.cot.a1<=r.cot.a0 && r.cot.c1<=r.cot.c0);assert.equal(r.o2.to,H.oxygen(r.o2.airTo,heat.airBasis));
   assert.equal(r.rsCash,0);audit(r,w.HGU);
-  fo.surveyHeat.scRatio=2.7;
+  fo.surveyHeat.scRatio=2.55;
   assert(w.HGU.evaluate(fo).reasons.includes("SC-LOW"));
+  fo.surveyHeat.scRatio=2.7;
+  assert(!w.HGU.evaluate(fo).reasons.includes("SC-LOW")); // limit 2.6 (user, 24 Dec 2026)
 });
 test("only timely unedited submissions can qualify and matching positions do not assert issue",()=>{
   const x=H.profile(data().profiles[0]),y={...x,dt:dt(time+H.step),at:time+H.step,map:x.map.slice()};
@@ -355,7 +357,7 @@ test("burner review compares absolute states with the exact next map and preserv
   const x=H.profile(data().profiles[0]),finalMap=x.map.slice();
   finalMap[0]="O100";finalMap[1]="N100";finalMap[359]="C0";finalMap[2]="N75";
   const row={model:H.model,input:{survey:x},askMoves:H.changes(x.map,finalMap,weights),finalMap,
-    sc:{val:2.7},o2:{from:1.3},reasons:["TST margin unproven"]};
+    sc:{val:2.55},o2:{from:1.3},reasons:["TST margin unproven"]};
   const d={row,x,y:{at:x.at+H.step,map:finalMap}},saved=JSON.stringify(d);
   const a=H.burners.inspect(d,{});
   assert.deepEqual(a.issues,[]);
