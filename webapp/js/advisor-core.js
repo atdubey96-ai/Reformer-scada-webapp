@@ -233,7 +233,7 @@
     }
     if(row.askMoves.length>6) q.push("Move budget");
     if(!number(row.peak1) || !number(row.forecast.margin) || row.peak1+row.forecast.margin>=row.limit) q.push("TST margin unproven");
-    if(row.current.watch) q.push("Repeat pyrometer check");
+    // A reading at or above 950 °C is a reminder to recheck (shown as a caution), not a block (user, 24 Dec 2026).
     if(row.current.hot) q.push("TST limit");
     if(row.current.n!==60) q.push("Incomplete TST");
     if(!number(c.a1) || !number(c.c1) || c.a1>900 || c.c1>900) q.push("COT limit or missing");
