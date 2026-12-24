@@ -13,8 +13,8 @@ const ROWS           = 6;
 const BURNERS        = 15;
 const TEXT_MAP       = {B:"#000",N:"#000",O:"#000",C:"#fff"};
 const BURNER_STATE_META = {
-  B:{short:"B", label:"Both (NG + FO)"},
-  N:{short:"N", label:"NG Only"},
+  B:{short:"B", label:"Both (NG/naphtha + off-gas)"},
+  N:{short:"N", label:"NG/naphtha Only"},
   O:{short:"O", label:"Off Gas"},
   C:{short:"C", label:"None / Cold"}
 };
@@ -1649,7 +1649,7 @@ function ensureBurnerCellEditor(){
       + '<div class="burner-cell-editor-label">Burner State</div>'
       + '<div class="burner-cell-editor-state-grid">'
         + '<button type="button" class="burner-cell-editor-state-btn" data-burner-editor-state="B" data-state="B"><span class="burner-cell-editor-state-code">B</span><span class="burner-cell-editor-state-name">Both</span></button>'
-        + '<button type="button" class="burner-cell-editor-state-btn" data-burner-editor-state="N" data-state="N"><span class="burner-cell-editor-state-code">N</span><span class="burner-cell-editor-state-name">NG</span></button>'
+        + '<button type="button" class="burner-cell-editor-state-btn" data-burner-editor-state="N" data-state="N"><span class="burner-cell-editor-state-code">N</span><span class="burner-cell-editor-state-name" title="NG/naphtha">NG/Nap</span></button>'
         + '<button type="button" class="burner-cell-editor-state-btn" data-burner-editor-state="O" data-state="O"><span class="burner-cell-editor-state-code">O</span><span class="burner-cell-editor-state-name">Off Gas</span></button>'
         + '<button type="button" class="burner-cell-editor-state-btn" data-burner-editor-state="C" data-state="C"><span class="burner-cell-editor-state-code">C</span><span class="burner-cell-editor-state-name">Cold</span></button>'
       + '</div>'
@@ -1800,7 +1800,7 @@ function ensureCuboidBurnerEditor(){
       + '<div class="burner-cell-editor-label">Burner State</div>'
       + '<div class="burner-cell-editor-state-grid">'
         + '<button type="button" class="burner-cell-editor-state-btn" data-cuboid-burner-state="B" data-state="B"><span class="burner-cell-editor-state-code">B</span><span class="burner-cell-editor-state-name">Both</span></button>'
-        + '<button type="button" class="burner-cell-editor-state-btn" data-cuboid-burner-state="N" data-state="N"><span class="burner-cell-editor-state-code">N</span><span class="burner-cell-editor-state-name">NG</span></button>'
+        + '<button type="button" class="burner-cell-editor-state-btn" data-cuboid-burner-state="N" data-state="N"><span class="burner-cell-editor-state-code">N</span><span class="burner-cell-editor-state-name" title="NG/naphtha">NG/Nap</span></button>'
         + '<button type="button" class="burner-cell-editor-state-btn" data-cuboid-burner-state="O" data-state="O"><span class="burner-cell-editor-state-code">O</span><span class="burner-cell-editor-state-name">Off Gas</span></button>'
         + '<button type="button" class="burner-cell-editor-state-btn" data-cuboid-burner-state="C" data-state="C"><span class="burner-cell-editor-state-code">C</span><span class="burner-cell-editor-state-name">Cold</span></button>'
       + '</div>'
@@ -2398,7 +2398,7 @@ function render(){
       tr.innerHTML=`<th>R${ri+1}</th>`;
       const rowHead=tr.querySelector("th");
       if(rowHead) rowHead.setAttribute("data-row-head", String(ri));
-      const STATE_LABEL={B:"Both (NG+FO)",N:"NG Only",O:"Off Gas",C:"Cold"};
+      const STATE_LABEL={B:"Both (NG/naphtha + off-gas)",N:"NG/naphtha Only",O:"Off Gas",C:"Cold"};
       row.forEach((cell,ci)=>{
         const td=document.createElement("td");
         td.setAttribute("data-row", String(ri));
@@ -2472,7 +2472,7 @@ function imbalanceSeverity(imb){
 }
 
 function getImbalanceInfo(N, O, imb, sev, wallName){
-  var counts = "NG-only " + N + ", off-gas-only " + O + ".";
+  var counts = "NG/naphtha-only " + N + ", off-gas-only " + O + ".";
   if(sev === "normal"){
     return {
       direction: "Gap ≤ 5",
@@ -2486,7 +2486,7 @@ function getImbalanceInfo(N, O, imb, sev, wallName){
     : sev === "major" ? "Review flame patterns and tube temperatures immediately per site procedure."
     : "Check live burner status and tube temperatures per site procedure.";
   return {
-    direction: N > O ? "More NG-only" : "More off-gas-only",
+    direction: N > O ? "More NG/naphtha-only" : "More off-gas-only",
     dirColor: N > O ? "#fde047" : "#fb923c",
     desc: (sev === "critical" ? "CRITICAL: " : "") + wallName + " has a " + level + " imbalance of " + imb + " burners. " + counts,
     action: review + " Counts alone do not justify burner changes. Respect active holds."
@@ -2597,7 +2597,7 @@ function buildAnalyticsBlockHtml(displayName, B, N, O, C, imb, sc, direction, di
       <div class="chart-wrap chart-wrap-pie">
         <div class="ab-chart-totals">
           <span class="ab-pill ab-both">Both: <b>${B}</b></span>
-          <span class="ab-pill ab-ng">NG: <b>${N}</b></span>
+          <span class="ab-pill ab-ng">NG/naphtha: <b>${N}</b></span>
           <span class="ab-pill ab-og">Off Gas: <b>${O}</b></span>
           <span class="ab-pill ab-cold">Cold: <b>${C}</b></span>
         </div>
@@ -2610,7 +2610,7 @@ function createAnalyticsPieChart(canvas, B, N, O, C){
   return new Chart(canvas,{
     type:"pie",
     data:{
-      labels:["Both","NG","Off Gas","Cold"],
+      labels:["Both","NG/naphtha","Off Gas","Cold"],
       datasets:[{
         data:[B,N,O,C],
         backgroundColor:buildAnalyticsPieSliceGradient,
@@ -2651,7 +2651,7 @@ function createAnalyticsSummaryChart(canvas, wallLabels, cntBoth, cntNG, cntOG, 
     data:{
       labels: wallLabels,
       datasets:[
-        {label:"NG", data:cntNG, backgroundColor:"#f59e0b"},
+        {label:"NG/naphtha", data:cntNG, backgroundColor:"#f59e0b"},
         {label:"Off Gas", data:cntOG, backgroundColor:"#22c55e"},
         {label:"Both", data:cntBoth, backgroundColor:"#3b82f6"},
         {label:"None", data:cntCold, backgroundColor:"#64748b"}
@@ -7283,7 +7283,7 @@ function rebuildFreqAlarms(){
     var mLabel = months[parseInt(a.monthStr.slice(5))-1]+" "+a.monthStr.slice(0,4);
     var title  = "Wall "+a.wall+" R"+a.row+" B"+a.burner+" — High Frequency Cleaning";
     var desc   = "Burner B"+a.burner+" on Wall "+a.wall+", Row "+a.row+" has "+a.count+" cleaning entries in "+mLabel+", which is above allowed monthly frequency. This usually points to recurring fouling, unstable combustion, or fuel-quality/supply issues.";
-    var action = "Check tip/nozzle condition, verify NG and Off-gas pressure stability, confirm filter health, and inspect flame quality at the peep hole. If repeated cleaning continues, schedule burner tip/nozzle replacement.";
+    var action = "Check tip/nozzle condition, verify NG/naphtha and Off-gas pressure stability, confirm filter health, and inspect flame quality at the peep hole. If repeated cleaning continues, schedule burner tip/nozzle replacement.";
     pushAlarm("freq", "warning", "Wall "+a.wall, title, desc, action);
   });
 }

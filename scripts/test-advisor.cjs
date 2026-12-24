@@ -371,8 +371,8 @@ test("burner review compares absolute states with the exact next map and preserv
   const a=H.burners.inspect(d,{});
   assert.deepEqual(a.issues,[]);
   assert.equal(a.matches,4);
-  assert.equal(a.moves[0].actual,"NG full");assert.equal(a.moves[0].after,"Off-gas full");
-  assert.equal(a.moves[2].after,"NG ¾ open");
+  assert.equal(a.moves[0].actual,"NG/naphtha full");assert.equal(a.moves[0].after,"Off-gas full");
+  assert.equal(a.moves[2].after,"NG/naphtha ¾ open");
   assert.equal(a.moves[3].location,"D · R6 · B15");
   assert.ok(a.cautions.some(t=>t.includes("SC-LOW")));
   assert.ok(!a.holds.some(t=>t.includes("O₂-LOW")));
@@ -410,7 +410,7 @@ test("a conflicting start, stale final map or missing map cannot get a match",()
   d.x={...x,map:x.map.slice()};d.x.map[0]="C0";
   const a=H.burners.inspect(d,{});
   assert.equal(a.mismatches,1);
-  assert.equal(a.moves[0].actual,"Cold");assert.equal(a.moves[0].before,"NG full");
+  assert.equal(a.moves[0].actual,"Cold");assert.equal(a.moves[0].before,"NG/naphtha full");
   assert.equal(a.matches,null);
   d.x.map=null;
   assert.equal(H.burners.inspect(d,{}).matches,null);

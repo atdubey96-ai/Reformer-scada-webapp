@@ -41,7 +41,7 @@ Single-page app at `webapp/index.html` (~47,589 lines). Tabs are switched via `s
 - **Read/Write flow:** Browser calls `/api/scada/report/latest` (GET latest `Burner_SCADA_Report.xlsx` ordered by `created_at.desc`) and `/api/scada/report` (POST/PUT with insert → upsert `on_conflict=file_name` → patch fallback). Same-origin `/api/sb/rest/v1/<table>` relays direct REST reads/writes to Supabase when the office proxy blocks `*.supabase.co`.
 
 ### Workbook Sheets (`exportToExcel`, `webapp/index.html:31533-31713`)
-1. `Burner Data` — 360 rows (`Wall`, `Row`, `Burner`, `Value`, `Opening (%)`) for walls `A..D` × rows `R1..R6` (`R1` = bottom) × burners `B1..B15`. States: `B` (Both NG+FO), `N` (NG Only), `O` (Off Gas), `C` (Cold/None); Opening `0..100` step `25` (`C` → `0`).
+1. `Burner Data` — 360 rows (`Wall`, `Row`, `Burner`, `Value`, `Opening (%)`) for walls `A..D` × rows `R1..R6` (`R1` = bottom) × burners `B1..B15`. States: `B` (Both: NG/naphtha + off-gas), `N` (NG/naphtha only; one shared burner), `O` (Off Gas), `C` (Cold/None); Opening `0..100` step `25` (`C` → `0`).
 2. `Cleaning Wall A`, `Cleaning Wall B`, `Cleaning Wall C`, `Cleaning Wall D`, `Cleaning History`, `Tip Damage Log`.
 3. `Temp Data` — **all TST surveys** (1 row per survey):
    - Cols 0–1: `Date/Time` (`YYYY-MM-DDTHH:MM`, local IST, no TZ suffix), `Shift` (`Morning` | `Evening` | `Night`).
