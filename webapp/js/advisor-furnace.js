@@ -546,9 +546,16 @@
         kpis.bed=H.number(survey.bed) && survey.bed>=350 && survey.bed<=650 ?
           {cur:survey.bed,mode:"survey minimum",at:at,n:1,unit:"°C"}:null;
         if(!kpis.bed && (typeof getActiveReformerHguMode!=="function" || getActiveReformerHguMode()!=="ng")) sample.issues.push("Measured bed minimum missing");
-        var surveyHeat=fromKpis(sample.values,at), scAssumed=!(surveyHeat && H.number(surveyHeat.scRatio));
+        var surveyHeat=fromKpis(sample.values,at);
+        // A user-provided S/C reading for this shift is used first; the calculated value is kept alongside.
+        var scGiven=H.scProvided ? H.scProvided(currentProfile.dt) : null;
+        if(surveyHeat && scGiven!==null){
+          surveyHeat.scCalc=H.number(surveyHeat.scRatio) ? surveyHeat.scRatio : null;
+          surveyHeat.scRatio=scGiven; surveyHeat.scSource="provided";
+        }
+        var scAssumed=!(surveyHeat && H.number(surveyHeat.scRatio));
         var noDcs=!!sample.issues.length;
-        if(!scAssumed) kpis.sc={cur:surveyHeat.scRatio,mode:"settled",at:at};
+        if(!scAssumed) kpis.sc={cur:surveyHeat.scRatio,mode:surveyHeat.scSource==="provided"?"provided":"settled",at:at};
         if(!noDcs) fw=H.weights(currentProfile,surveyHeat) || fw;
         if(!fw) sample.issues.push("Unmeasured header weights");
         FUEL_W=fw || fallback; survey.weights=fw;

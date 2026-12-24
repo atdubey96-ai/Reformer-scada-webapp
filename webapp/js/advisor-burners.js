@@ -171,7 +171,7 @@
     else if (stats.watch) caution.push("TST watch ≥ 950 °C · recheck hot readings");
     if (stats.n < 60) caution.push("Incomplete TST");
     if (o.lowO2 || (num(o.from) && o.from < 1.5)) result.holds.push("O₂-LOW · Add-Air · COT increase blocked");
-    if (sc.low || (num(sc.val) && sc.val < Math.max(2.6, sc.min || 0)))
+    if (sc.low || (num(sc.val) && sc.val < Math.max(2.5, sc.min || 0)))
       caution.push("SC-LOW" + (num(sc.val) ? " " + sc.val.toFixed(2) : ""));
     // O2 is shown as a calculated value until AI-2401 is corrected, not as a caution.
     // Process steam was only logged from 13 Dec; earlier shifts are not flagged.

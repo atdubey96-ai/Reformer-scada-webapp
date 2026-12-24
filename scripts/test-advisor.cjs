@@ -115,10 +115,10 @@ test("low oxygen suppresses both COT increases, triggers Add-Air and reconstruct
   assert(r.o2.lowO2);assert.equal(r.o2.airDelta,8000);assert.equal(r.askMoves.length,0);
   assert(r.cot.a1<=r.cot.a0 && r.cot.c1<=r.cot.c0);assert.equal(r.o2.to,H.oxygen(r.o2.airTo,heat.airBasis));
   assert.equal(r.rsCash,0);audit(r,w.HGU);
-  fo.surveyHeat.scRatio=2.55;
+  fo.surveyHeat.scRatio=2.45;
   assert(w.HGU.evaluate(fo).reasons.includes("SC-LOW"));
-  fo.surveyHeat.scRatio=2.7;
-  assert(!w.HGU.evaluate(fo).reasons.includes("SC-LOW")); // limit 2.6 (user, 24 Dec 2026)
+  fo.surveyHeat.scRatio=2.55;
+  assert(!w.HGU.evaluate(fo).reasons.includes("SC-LOW")); // limit 2.5 (user, 24 Dec 2026)
 });
 test("only timely unedited submissions can qualify and matching positions do not assert issue",()=>{
   const x=H.profile(data().profiles[0]),y={...x,dt:dt(time+H.step),at:time+H.step,map:x.map.slice()};
@@ -360,7 +360,7 @@ test("burner review compares absolute states with the exact next map and preserv
   const x=H.profile(data().profiles[0]),finalMap=x.map.slice();
   finalMap[0]="O100";finalMap[1]="N100";finalMap[359]="C0";finalMap[2]="N75";
   const row={model:H.model,input:{survey:x},askMoves:H.changes(x.map,finalMap,weights),finalMap,
-    sc:{val:2.55},o2:{from:1.3},reasons:["TST margin unproven"]};
+    sc:{val:2.45},o2:{from:1.3},reasons:["TST margin unproven"]};
   const d={row,x,y:{at:x.at+H.step,map:finalMap}},saved=JSON.stringify(d);
   const a=H.burners.inspect(d,{});
   assert.deepEqual(a.issues,[]);
@@ -438,4 +438,12 @@ test("PSA-2 heavier gases close the element balance and old analyses without the
   const psa2={H2:58.3,CH4:26.65,C2H6:6.87,C3H6:4.69,iC4H10:1.63,nC4H10:1.16,iC5H12:0.47,nC5H12:0.23,C3H8:0,CO:0,CO2:0,N2:0};
   const g=H.balance && H.balance.gas ? H.balance.gas(psa2) : null;
   if(H.balance && H.balance.gas){ assert(g); assert(H.balance.gas({CH4:100,C2H6:0,C3H8:0,H2:0,CO:0,CO2:0,N2:0})); }
+});
+test("a provided S/C reading replaces the calculated one only for its own shift",()=>{
+  const w=engine(data());
+  w.HGU.setScProvided({values:{"2026-09-09T14:00":2.52,"bad":9}});
+  assert.equal(w.HGU.scProvided("2026-09-09T14:00"),2.52);
+  assert.equal(w.HGU.scProvided("2026-09-09T22:00"),null);
+  assert.equal(w.HGU.scProvided("bad"),null);
+  w.HGU.setScProvided(null);assert.equal(w.HGU.scProvided("2026-09-09T14:00"),null);
 });
