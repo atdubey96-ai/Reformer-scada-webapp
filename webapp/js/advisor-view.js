@@ -81,7 +81,7 @@
         ["O₂ · %vol",f(o.from),f(o.to),o.lowO2?"O2-LOW · Add-Air · verify":o.untrusted?"Unverified":esc(o.source)],
         ["Air · FI-2301 · Nm³/h",f(o.airNow),f(o.airTo),o.airDelta<0?"Trim "+f(o.airDelta):o.airDelta>0?"Add-Air +"+f(o.airDelta):o.untrusted?"Unavailable":"Unchanged"],
         [esc(fuel.tag)+" · "+esc(fuel.unit),f(fuel.from),f(fuel.to),"Common header"],
-        ["Steam / carbon",f(sc.val),"—",sc.low?"SC-LOW":"Minimum 2.8"],
+        ["Steam / carbon",f(sc.val),"—",sc.low?"SC-LOW":"Minimum "+f(Math.max(2.6,sc.min || 0))],
         ["Off-gas tip pressure",f(r.input.tags.tipOg && r.input.tags.tipOg.cur),f(r.tip),"Maximum 1.0"],
         ["Peak screening margin · °C","—",f(forecast.margin),"Larger of 90% half-width and twice RMS error of A"],
         ["TST exceedance risk","—",num(forecast.risk)?f(100*forecast.risk,1)+"%":"—","A · "+f(forecast.n)+" previous residuals"]
@@ -416,7 +416,7 @@
     return s.tst.watch?"Watch":"Below watch";
   }
   function importDetail(s){
-    var t=s.tst, a=s.x, sc=num(s.sc)?(s.sc<2.8?"Below 2.8 · verify basis":"At or above 2.8"):"Missing feed or steam";
+    var t=s.tst, a=s.x, sc=num(s.sc)?(s.sc<2.6?"Below 2.6 · verify basis":"At or above 2.6"):"Missing feed or steam";
     var warning=t.hot?"TST limit reached":t.watch?"TST watch":t.n?"Recorded values below watch":"No TST";
     var out='<div class="hgu-status'+(t.hot?' hgu-hot':'')+'"><b>'+ist(s.at)+' – '+ist(s.at+H.step)+' IST · '+warning+'</b>'+
       '<div>'+assessment(s)+' · '+(a?"Survey stamp "+rawTime(a.at):"Check survey records")+' · '+(s.burners?"360 burner positions":"Burner map unavailable")+
@@ -448,7 +448,7 @@
     var rows=archive.rows.filter(function(s){
       if(filter==="hot") return s.tst.hot;
       if(filter==="gaps") return !s.joined || s.tst.n<60;
-      if(filter==="low") return s.tst.n && num(s.sc) && s.sc<2.8;
+      if(filter==="low") return s.tst.n && num(s.sc) && s.sc<2.6;
       return true;
     });
     return '<p>'+rows.length+' shifts · choose a start time for details</p>'+table(
@@ -475,13 +475,13 @@
       card("Peaks ≥970 °C",count(function(s){return s.tst.hot;})+" shifts",count(function(s){return s.event==="Missed";})+" missed · "+
         count(function(s){return s.event==="No interval";})+" without interval · "+count(function(s){return s.tst.hot && !num(s.pred);})+" unpaired"));
     out+='<p>Of '+count(function(s){return s.tst.n && num(s.sc);})+' TST shifts with a feed and steam reading, '+
-      count(function(s){return s.tst.n && num(s.sc) && s.sc<2.8;})+' have estimated S/C below 2.8. These estimates cannot establish an instantaneous breach.</p>';
+      count(function(s){return s.tst.n && num(s.sc) && s.sc<2.6;})+' have estimated S/C below 2.6. These estimates cannot establish an instantaneous breach.</p>';
     out+='<p>A miss means the forecast upper bound was below 970 °C and measured TST reached 970 °C or higher. Target error is 10% below the three-shift median.</p><details><summary>Historical forecast basis</summary><p>Counts show availability. The trial reference uses earlier shifts only. Adaptive forecasts appear in Prediction analysis and Economics &amp; ledger.</p></details>';
     out+='<div class="hgu-import-selection"><label>Review shift · IST <select data-import-select>'+
       rows.slice().reverse().map(function(s){return '<option value="'+s.at+'"'+(s.at===picked?' selected':'')+'>'+ist(s.at)+'</option>';}).join("")+
       '</select></label><div data-import-detail>'+importDetail(cur)+'</div></div>';
     out+='<h4>Shift register</h4><label>Show <select data-import-filter>'+
-      [["all","All shifts"],["hot","Peak ≥970 °C"],["gaps","Missing or partial inputs"],["low","TST with estimated S/C below 2.8"]].map(function(a){
+      [["all","All shifts"],["hot","Peak ≥970 °C"],["gaps","Missing or partial inputs"],["low","TST with estimated S/C below 2.6"]].map(function(a){
         return '<option value="'+a[0]+'"'+(filter===a[0]?' selected':'')+'>'+a[1]+'</option>';
       }).join("")+'</select></label><div data-import-table>'+importTable()+'</div>';
     return out;
