@@ -50,9 +50,27 @@ async function calculate(w,profiles,p,now=Date.now){
 }
 async function run(write=false,send=request){
   const query=async r=>(await send(api+r)).json();
-  const state=await query("app_settings?select=key,value&key=in.("+[keys.ledger,keys.prices,keys.trial].join(",")+")");
+  const rpc=async(fn,body)=>(await send(api+"rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body || {})})).json();
+  /* The ledger is several MB; a full read can pass the database time limit. Read its index
+     (dates and receipt times), and fetch full rows only where scoring needs them. */
+  const head=async()=>{
+    const h=await rpc("advisor_ledger_head");
+    if(!h || !h.index || typeof h.index!=="object") throw Error("Shared ledger unavailable");
+    const v={...h,rows:{}};delete v.index;
+    for(const k of Object.keys(h.index)) v.rows[k]={receivedAt:h.index[k]};
+    return v;
+  };
+  const fetchRows=async(v,dts)=>{
+    const need=dts.filter(k=>Object.hasOwn(v.rows,k));
+    for(let i=0;i<need.length;i+=40){
+      const part=need.slice(i,i+40),got=await rpc("advisor_ledger_rows",{keys:part});
+      for(const k of part){ if(!got?.[k]) throw Error("Ledger row missing"); v.rows[k]=got[k]; }
+    }
+    return v;
+  };
+  const state=await query("app_settings?select=key,value&key=in.("+[keys.prices,keys.trial].join(",")+")");
   const get=k=>state.find(x=>x.key===k)?.value;
-  const ledger=get(keys.ledger),prices=get(keys.prices),trial=get(keys.trial);
+  const ledger=await head(),prices=get(keys.prices),trial=get(keys.trial);
   if(!ledger?.rows || !prices || (write && (!trial || trial.model!==H.trialModel))) throw Error("Missing configuration");
   if(write && +(ledger.model || "").split("-v")[1]>+H.model.split("-v")[1]) throw Error("Newer release");
   const reports=await query("scada_reports?select=data_base64&file_name=eq.Burner_SCADA_Report.xlsx&limit=2");
@@ -74,11 +92,12 @@ async function run(write=false,send=request){
   }
   if(write && work.length){
     // Read back server-assigned receipt times before scoring, including conflict retries.
-    const frozen=await query("app_settings?select=value&key=eq."+keys.ledger);
-    saved=frozen[0]?.value;
-    if(!saved || work.some(p=>!saved.rows?.[p.dt]?.receivedAt)) throw Error("Missing server receipt");
+    saved=await head();
+    if(work.some(p=>!saved.rows?.[p.dt]?.receivedAt)) throw Error("Missing server receipt");
   }
   const current=profiles.filter(p=>H.time(p.dt)<=now).at(-1);
+  // Scoring reads the full rows of the trial period only.
+  await fetchRows(saved,profiles.filter(p=>H.time(p.dt)<=now && H.time(p.dt)>=trial?.start).map(p=>p.dt));
   const h=w.HGU;
   const inputs=profiles.filter(p=>H.time(p.dt)<=now && H.time(p.dt)>=trial?.start).map(p=>{
     const row=saved.rows[p.dt],x=h.profile(p);

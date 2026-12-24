@@ -60,7 +60,10 @@ test("append sends only new shifts, keeps original rows, rejects downgrade",asyn
   let db={model:H.model,revision:0,rows:{old:{value:1}}},stamp=new Date(time).toISOString(),sent=[];
   const send=async(url,opt)=>{
     let ret;
-    if(opt.method==="POST"){
+    if(url.endsWith("/rpc/advisor_ledger_head")){
+      const index={};for(const k of Object.keys(db.rows)) index[k]=db.rows[k].receivedAt ?? 1;
+      ret={model:db.model,revision:db.revision,index};
+    } else if(opt.method==="POST"){
       assert(url.endsWith("/rpc/append_advisor_shifts"));
       const add=JSON.parse(opt.body).add;sent.push(Object.keys(add));let n=0;
       for(const k of Object.keys(add)) if(!(k in db.rows)){db.rows[k]=add[k];n++;}
@@ -77,7 +80,7 @@ test("append sends only new shifts, keeps original rows, rejects downgrade",asyn
   assert.equal(sent.length,2);assert.equal(back.rows[one].rewrite,undefined);
   assert.equal(db.rows[one].rewrite,undefined);assert.deepEqual(db.rows.old,{value:1});
   assert.throws(()=>H.store.merge({model:"scada-burner-v999",rows:{}},{}));
-  let fails=2;const flaky=async(url,opt)=>{if(opt.method==="POST" && fails-->0) throw Error("Relay error 500");return send(url,opt);};
+  let fails=2;const flaky=async(url,opt)=>{if(url.endsWith("/append_advisor_shifts") && fails-->0) throw Error("Relay error 500");return send(url,opt);};
   H.store.retry(3,1);const three=dt(time+2*H.step);
   const r=await H.store.append({[three]:{model:H.model}},flaky);
   assert.equal(fails,-1);assert(r.rows[three]);H.store.retry(4,5000);
