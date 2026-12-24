@@ -13,6 +13,22 @@
     return fuel + " " + ({ 25: "¼", 50: "½", 75: "¾" }[open] || String(open / 100)) + " open";
   }
 
+  // Plain valve instruction: which valve (NG / off-gas) and its opening before -> after.
+  function action(s0, o0, s, open) {
+    function valves(k, v) {
+      return { NG: k === "N" || k === "B" ? v : 0, "off-gas": k === "O" || k === "B" ? v : 0 };
+    }
+    var a = valves(s0, o0), b = valves(s, open), change = [], keep = [];
+    ["NG", "off-gas"].forEach(function (k) {
+      if (a[k] !== b[k]) {
+        var verb = b[k] === 0 ? "Close" : a[k] === 0 ? "Open" : b[k] > a[k] ? "Increase" : "Reduce";
+        change.push(verb + " " + k + " valve " + a[k] + "% → " + b[k] + "%");
+      } else if (b[k] > 0) keep.push("keep " + k + " valve at " + b[k] + "%");
+    });
+    if (!change.length) return "No change";
+    return change.join(", ") + (keep.length ? "; " + keep.join(", ") : "");
+  }
+
   function validMove(m) {
     return (
       !!m &&
@@ -129,6 +145,7 @@
         actual: state(map && map[index]),
         before: state(before),
         after: state(after),
+        action: action(m.s0, m.o0, m.s, m.open),
         next: state(nextMap && nextMap[index]),
         different: different,
         reason: direction(m)
@@ -204,5 +221,5 @@
     return reason;
   }
 
-  H.burners = { inspect: inspect, steps: steps, isHold: isHold, plain: plain, STEP: STEP };
+  H.burners = { inspect: inspect, action: action, steps: steps, isHold: isHold, plain: plain, STEP: STEP };
 })(typeof window !== "undefined" ? window.HGU : require("./advisor-core.js").HGU);

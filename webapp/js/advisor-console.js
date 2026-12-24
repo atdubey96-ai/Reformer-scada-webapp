@@ -588,7 +588,7 @@
       "</div>";
 
     function changeRows(moves) {
-      var head = [m ? "Wall · R · B" : "Wall · Row · Burner", "Survey", title];
+      var head = [m ? "Wall · R · B" : "Wall · Row · Burner"].concat(conflict ? [] : ["What to do"], ["Survey", title]);
       if (y.dt) head.push("+8 h");
       if (!m) head.push(d.legacy ? "Change type" : "Purpose");
       return table(
@@ -599,7 +599,7 @@
           var from = move.actual;
           if (move.different || move.actual === "—")
             from += '<small class="brFlag">Plan used ' + move.before + "</small>";
-          var line = [id, from, "<b>" + move.after + "</b>"];
+          var line = [id].concat(conflict ? [] : ["<b>" + esc(move.action) + "</b>"], [from, "<b>" + move.after + "</b>"]);
           if (y.dt) line.push(move.next);
           if (m) line[0] += "<small>" + move.reason + "</small>" + context;
           else line.push(move.reason + context);
@@ -800,7 +800,7 @@
     var message = bad ? "Do not apply this plan" : "Information only · No work order";
     var comparison = a.moves.length
       ? table(
-          (bad ? [] : ["Step"]).concat(["Wall · Row · Burner", "Survey", bad ? "Plan assumed" : "Saved scenario"]),
+          (bad ? [] : ["Step"]).concat(["Wall · Row · Burner"], bad ? [] : ["What to do"], ["Survey", bad ? "Plan assumed" : "Saved scenario"]),
           (bad ? a.moves : [].concat.apply([], a.steps)).map(function (m) {
             var step = bad
               ? []
@@ -812,8 +812,7 @@
                       })
                   )
                 ];
-            return step.concat([
-              "<b>" + esc(m.location) + "</b>",
+            return step.concat(["<b>" + esc(m.location) + "</b>"], bad ? [] : ["<b>" + esc(m.action) + "</b>"], [
               esc(m.actual),
               '<span class="' +
                 (m.different ? "brFlag" : "") +
