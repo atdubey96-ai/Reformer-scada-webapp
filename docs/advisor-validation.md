@@ -13,6 +13,9 @@ The Console displays information only. No record generated here can be issued to
 - The forecast margin holds a plan only if it raises predicted peak TST, raises COT or cuts air. A plan that keeps or lowers the peak needs to stay below 970 °C.
 - Heat can move between AB and CD. The search uses the calculated COT effect, keeps the COT gap within 12 °C (or the present gap), and includes the effect on TST.
 - Heat moved to the lower rows may raise average COT. The record then shows the fuel cut that would hold COT, as a range. This is trial information. It never enters the fuel target or the cash totals until a plant trial proves it.
+- Operators enter a measured dry O2 with its sample time under Energy Balance, Calculated O2. It is stored in `plant_data_history` as tag `GJA.EXCESS_O2_LAB.pv`. A shift uses the latest sample taken in the 2 h before it. A second entry for the same sample time replaces the first. The air target then starts from the measured value: the fuel O2 demand is adjusted so the air balance agrees with the sample. Calculated O2 alone never gives an air cut.
+- COT rises and air cuts are sized to keep the full forecast margin below 970 °C. Without a margin there is no COT rise and no air cut.
+- The cost of a COT change is taken at the same H2 make. It covers process gas heating and the methane no longer in the off-gas. It has no separate reforming heat, because the feed saved removes about the same heat, and no H2 credit in the off-gas. The burner-to-COT response keeps its own calibration.
 
 ## Data and permissions
 

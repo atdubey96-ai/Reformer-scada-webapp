@@ -2474,7 +2474,9 @@
       /* a common fuel change moves each chamber's COT by its NG-firing share (burner pattern), R = 1 means average */
       var R = pl.p.fuelSplit || { AB:1, CD:1 }; R.AB = R.AB > 0.2 ? R.AB : 0.2; R.CD = R.CD > 0.2 ? R.CD : 0.2;
       var addF = function(x){ dc.AB += x * R.AB; dc.CD += x * R.CD; };
-      var roomF = function(){ return Math.min((cap - (pk.AB + g * dc.AB)) / (g * R.AB), (cap - (pk.CD + g * dc.CD)) / (g * R.CD), (COTLIM - (cot.AB + burn.AB + dc.AB)) / R.AB, (COTLIM - (cot.CD + burn.CD + dc.CD)) / R.CD); };
+      /* COT rises and air cuts keep the full forecast margin, so each step is sized to fit it instead of holding the whole plan. */
+      var guard = Math.min(cap, H.guardedPeak(LIM, fo.forecast && fo.forecast.margin));
+      var roomF = function(){ return Math.min((guard - (pk.AB + g * dc.AB)) / (g * R.AB), (guard - (pk.CD + g * dc.CD)) / (g * R.CD), (COTLIM - (cot.AB + burn.AB + dc.AB)) / R.AB, (COTLIM - (cot.CD + burn.CD + dc.CD)) / R.CD); };
       var need = Math.max((pk.AB - LIM) / (g * R.AB), (pk.CD - LIM) / (g * R.CD));
       if(need > 0){ addF(-Math.min(25, Math.ceil(need))); /* TST is the hard limit: up to 25 °C, still moved 2 °C at a time */ why.AB = why.CD = "TST"; }
       /* 3a. CH4 slip: close the AB/CD COT gap at the same total fuel (colder chamber dominates the mixed slip) */
@@ -2501,8 +2503,8 @@
         if(!(slip0 > 0) || !isFinite(feedNow) || !isFinite(cot.AB) || !isFinite(cot.CD)) return o;
         var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC, k) / mixF(cot.AB, cot.CD, k); o.dSlip = s1 - slip0;
         var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * feedPriceMt / 1000;
-        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), need = H.cotFuel(procMassKgh, dT, dCH4Nm3, PSA_REC);
-        /* Lost PSA off-gas NCV: CH4 converted (8570 kcal/Nm3) minus unrecovered H2 (4*(1-PSA_REC)*2580 kcal/Nm3) must be replaced by paid fuel */
+        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), need = H.cotFuel(procMassKgh, dT, dCH4Nm3);
+        /* Same H2 make: paid fuel covers process gas heating and the off-gas methane that is no longer there */
         o.ogLostGcal = need.offgas;
         o.fuelGcal = need.process + o.ogLostGcal;
         o.fuelRs = o.fuelGcal * rsPerGcal;
@@ -2519,18 +2521,20 @@
       window.__auraEcon = { per1:per1, rsPerGcal:rsPerGcal, feedNow:feedNow, slip0:slip0 };
       /* 3b. CH4 slip: raise COT only when it pays net cash AND fits inside tube-life room (step <= 4 °C/shift); lower it only if that saves money AND keeps CH4 slip <= SLIP_MAX */
       var cb = fo.cotBox, bedPlan = isFinite(pl.p.bed) ? pl.p.bed : (kp.bed ? kp.bed.cur : NaN), BEDF = (window.__foBedFit && isFinite(window.__foBedFit.bedf)) ? window.__foBedFit.bedf : 0.051;
-      if(!scAssumed && cb && isFinite(cb.dCot) && !why.AB && !why.CD){
-        if(cb.dCot >= 1 || cotPays){
+      /* A rise that pays does not need a slip target. The target is missing when the DCS window has no 30-day median. */
+      var slipStep = cb && isFinite(cb.dCot) ? cb.dCot : 0;
+      if(!scAssumed && !why.AB && !why.CD){
+        if(slipStep >= 1 || cotPays){
           if(!cotPays){
             notes.push("COT rise skipped: each +1 °C would lose ₹ " + f(-per1.net, 0) + "/h (fuel + off-gas cost > naphtha saved).");
           } else {
             var room0 = roomF();
-            var tgtUp = cb.dCot >= 1 ? Math.min(4, cb.dCot) : 4;
+            var tgtUp = slipStep >= 1 ? Math.min(4, slipStep) : 4;
             var up0 = Math.floor(Math.min(tgtUp, room0)); /* one step per shift: next survey confirms TST before the next step */
-            if(up0 >= 1){ addF(up0); } else notes.push("COT rise held: it would shorten tube life (higher priority), although each +1 °C would save ₹ " + f(per1.net, 0) + "/h net.");
+            if(up0 >= 1){ addF(up0); } else notes.push("COT rise held: it would use the TST margin or shorten tube life (higher priority), although each +1 °C would save ₹ " + f(per1.net, 0) + "/h net.");
           }
-        } else if(cb.dCot <= -1){
-          var dn = Math.ceil(Math.max(cb.dCot, -4));
+        } else if(slipStep <= -1){
+          var dn = Math.ceil(Math.max(slipStep, -4));
           var ecDn = econ(dn, dn);
           var slipAfterDn = (isFinite(slip0) && isFinite(ecDn.dSlip)) ? (slip0 + ecDn.dSlip) : NaN;
           if(isFinite(slipAfterDn) && slipAfterDn > SLIP_MAX){
@@ -2543,7 +2547,9 @@
           }
         }
       }
+      var over = function(){ return Math.max(pk.AB + g * dc.AB, pk.CD + g * dc.CD) > guard; }, exact = { AB:dc.AB, CD:dc.CD };
       dc.AB = Math.round(dc.AB); dc.CD = Math.round(dc.CD);
+      if(exact.AB > 0 && exact.CD > 0 && over()){ dc.AB = Math.floor(exact.AB); dc.CD = Math.floor(exact.CD); } /* rounding up must not use the margin */
       /* COT hard limit after the burner shift: if a chamber would pass COTLIM, take the common fuel down */
       var overC = Math.max((cot.AB + burn.AB + dc.AB - COTLIM) / R.AB, (cot.CD + burn.CD + dc.CD - COTLIM) / R.CD);
       if(overC > 0){ addF(-Math.ceil(overC)); dc.AB = Math.round(dc.AB); dc.CD = Math.round(dc.CD); notes.push("COT kept at or below " + COTLIM + " °C: the burner moves alone would push a chamber over it, so the fuel set point comes down."); }
@@ -2556,11 +2562,13 @@
       var analyzer=kp.o2 && kp.o2.mode==="settled" ? kp.o2.cur : null;
       var source=H.number(lab) ? "Lab" : m && m.o2SoftValid ? "Soft sensor" : "Unverified";
       var o2=H.number(lab)?lab:m && m.o2SoftValid?H.oxygen(airNow,m.airBasis):NaN;
+      /* With a measured O2 the air target comes from the measured value, not from the calculated one. */
+      var basis=m ? (H.number(lab)?H.anchor(airNow,m.airBasis,lab):m.airBasis) : null;
       // Only measured or lab O2 holds the shift. Calculated (soft-sensor) O2 below the limit is a
       // caution to measure, and while O2 is only calculated no air cut is advised (user, 24 Dec 2026).
       var low=[lab,analyzer,sample.o2].filter(function(v){return H.number(v) && v>=0 && v<o2LowLim;});
       var o2Measured=source==="Lab", o2LowCalc=!low.length && !o2Measured && H.number(o2) && o2>=0 && o2<o2LowLim;
-      var o2LowAlert=low.length>0, o2Untrusted=!!(noDcs || p.o2Mode==="bypass" || !H.number(o2) || !m || !m.o2SoftValid);
+      var o2LowAlert=low.length>0, o2Untrusted=!!(noDcs || p.o2Mode==="bypass" || !H.number(o2) || !m || (H.number(lab) ? !basis : !m.o2SoftValid));
       if(o2LowAlert || scLowAlert || scAssumed || o2Untrusted){
         // Reject the redistribution as a unit. Clamping one chamber alone would
         // display COT values that the exported pattern cannot produce.
@@ -2577,12 +2585,12 @@
       if(!o2Untrusted && isFinite(airNow)){
         if(o2LowAlert) desired=Math.max(2.5,o2LowLim+0.8);
         else if(o2Measured && !scLowAlert && !scAssumed && o2>p.o2t+0.05){
-          desired=Math.max(o2LowLim,p.o2t,o2-Math.max(0,(cap-peakF)/O2_TST));
+          desired=Math.max(o2LowLim,p.o2t,o2-Math.max(0,(guard-peakF)/O2_TST));
         }
         if(H.number(desired)){
-          var candidate=H.airTarget(airNow,desired,m.airBasis);
+          var candidate=H.airTarget(airNow,desired,basis);
           if(H.number(candidate) && (o2LowAlert?candidate>airNow:candidate<airNow)){
-            airTo=candidate; airDelta=airTo-airNow; o2To=H.oxygen(airTo,m.airBasis);
+            airTo=candidate; airDelta=airTo-airNow; o2To=H.oxygen(airTo,basis);
           }
         }
       }
@@ -2618,7 +2626,7 @@
         heatShift:heatShift,stepPeak:pl.p.stepPeaks || [],burn:burn,dc:dc,airEffect:airEffect,bed1:bedF,flue1:kp.flue ? kp.flue.cur+pl.p.flueShift+window.__foBedFit.fluePerCot*avgDc : null,
         tip:kp.tipOg ? kp.tipOg.cur*pl.p.ogK : null,tipK:pl.p.tipK,kinetics:scAssumed ? null : smrKin,
         fuel:fuel,cot:{a0:cot.AB,c0:cot.CD,a1:cot.AB+burn.AB+dc.AB,c1:cot.CD+burn.CD+dc.CD},
-        o2:{from:o2,to:o2To,source:source,untrusted:o2Untrusted,lowO2:o2LowAlert,lowCalc:o2LowCalc,measured:o2Measured,airNow:airNow,airTo:airTo,airDelta:airDelta},
+        o2:{from:o2,to:o2To,source:source,untrusted:o2Untrusted,lowO2:o2LowAlert,lowCalc:o2LowCalc,measured:o2Measured,sampleAt:o2Measured?kp.o2Lab.at:null,calc:m && m.o2SoftValid?H.oxygen(airNow,m.airBasis):null,airNow:airNow,airTo:airTo,airDelta:airDelta},
         sc:{val:scLive,low:scLowAlert,min:scMinLim,source:m && m.scSource || "calculated",calc:m && H.number(m.scCalc) ? m.scCalc : null},dcs:!noDcs,burners:sample.map?"rec":"nr",safetyForced:safetyForced};
       if(!sample.map){record.askMoves=[]; record.finalMap=null;}
       record.reasons=H.check(record,record.finalMap);

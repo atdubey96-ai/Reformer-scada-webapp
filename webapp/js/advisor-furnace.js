@@ -238,7 +238,8 @@
     var h2 = 4 * rec * slip * (1 - Math.exp(-k)) / 84, saved = feed * h2 / (1 + h2);
     var des = typeof getActiveReformerHguMode === "function" && getActiveReformerHguMode() === "ng" ? 24485 : 26000;
     var ch4 = saved * 100000 / des / (4 * rec), steam = heat.procSteam > 0 ? heat.procSteam : 3 * feed;
-    var fuel = H.cotFuel(feed + steam, 1, ch4, rec), perChamber = (fuel.process + fuel.offgas) / 2;
+    /* Response calibration that belongs with the 0.35 share. It is not the cost of a COT change (H.cotFuel). */
+    var perChamber = (((feed + steam) * 0.7 + ch4 / 22.414 * 49280) / 1e6 / 0.88 + ch4 * (8570 - 4 * (1 - rec) * 2580) / 1e6) / 2;
     return perChamber > 0 ? { gcal:0.35 * heat.totalHeat, cot:0.35 * heat.totalHeat / perChamber, a:a, c:c } : null;
   }
   function optimise(cur, model, dCot, w, px){
@@ -515,8 +516,13 @@
         return rows.length>=1000 && offset<9000 ? page(offset+1000,all) : all;
       });
     }
-    return page(0,[]).then(function(rows){
-      var sample=H.settled(rows,TAGS,RANGE,at);
+    var dcs={}; Object.keys(TAGS).forEach(function(k){if(k!=="o2Lab") dcs[k]=TAGS[k];});
+    var labUrl="/api/sb/rest/v1/plant_data_history?select=id,tag_id,value,recorded_at,source&tag_id=eq."+TAGS.o2Lab+
+      "&recorded_at=gte."+new Date(at-7200000).toISOString()+"&recorded_at=lte."+new Date(at).toISOString()+"&order=recorded_at.desc,id.desc&limit=50";
+    var lab=fetch(labUrl,{cache:"no-store"}).then(function(r){if(!r.ok) throw new Error("O2");return r.json();});
+    return Promise.all([page(0,[]),lab]).then(function(got){
+      var rows=got[0], sample=H.settled(rows,dcs,RANGE,at), measured=H.labSample(got[1],at);
+      if(measured) sample.values.o2Lab=measured;
       if(rows.length>=10000) sample.issues.push("Truncated window");
       return sample;
     }).catch(function(){return {values:{},issues:["DCS window unavailable"]};});
