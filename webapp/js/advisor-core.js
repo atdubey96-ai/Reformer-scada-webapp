@@ -128,6 +128,38 @@
     var a=(b.need+target*b.offset/100)/(0.2095-target/100);
     return Math.min(air+8000,Math.max(air-8000,Math.round(a)));
   }
+  /* Fuel O2 demand that makes the air balance agree with a measured dry O2 at the same air flow. The calculated
+     O2 is a small difference between metered air and fuel, so a measured value corrects it before an air target. */
+  function anchor(air,b,measured){
+    if(!b || !number(air) || !number(b.offset) || air+b.offset<=0 || !number(measured) || measured<0 || measured>=20.95) return null;
+    return {need:air*0.2095-measured/100*(air+b.offset),offset:b.offset};
+  }
+  /* Measured O2: operator entry stored as tag GJA.EXCESS_O2_LAB.pv with the sample time. A shift uses the latest
+     sample taken in the 2 h before it. A second entry for the same sample time replaces the first. */
+  var LAB_TAG="GJA.EXCESS_O2_LAB.pv", LAB_WINDOW=2*3600000;
+  function labSample(rows,at){
+    var best=null;
+    (rows || []).forEach(function(r){
+      var t=time(r.recorded_at), v=read(r.value), id=read(r.id) || 0;
+      if(r.tag_id!==LAB_TAG || !number(t) || t>at || t<at-LAB_WINDOW || v===null || v<0 || v>15) return;
+      if(!best || t>best.at || (t===best.at && id>best.id)) best={cur:v,at:t,id:id,n:1,mode:"settled",source:r.source};
+    });
+    return best;
+  }
+  /* The shift start a sample feeds, or null when it is more than 2 h before the next start (06, 14, 22 IST). */
+  function labShift(t){
+    var first=time("2026-09-05T06:00"), next=first+Math.ceil((t-first)/STEP)*STEP;
+    return next-t<=LAB_WINDOW ? next : null;
+  }
+  function labEntry(value,t,now,by){
+    var v=read(value);
+    if(v===null || v<0 || v>15) return {error:"Enter O2 between 0 and 15 % (dry)."};
+    if(!number(t)) return {error:"Enter the sample time."};
+    if(t>now+60000) return {error:"The sample time is in the future."};
+    if(now-t>86400000) return {error:"The sample is more than 24 h old."};
+    return {row:{tag_id:LAB_TAG,label:"Measured O2 (dry, reformer exit)",unit:"%Vol",value:v,recorded_at:new Date(t).toISOString(),
+      synced_at:new Date(t).toISOString(),pushed_at:new Date(now).toISOString(),source:"operator_entry"+(by ? ":"+by : "")}};
+  }
   function anomaly(at){
     return at>=time("2026-10-04T00:00") && at<time("2026-10-09T00:00");
   }
@@ -238,11 +270,14 @@
     var guarded=!number(row.peak0) || p1>row.peak0+0.01 || dc.AB>0 || dc.CD>0 || o.airDelta<0;
     return guarded && (!number(m) || p1+m>=row.limit);
   }
-  /* Paid fuel (Gcal/h) for a COT change of dT °C with ch4 Nm3/h less methane left in the off-gas. */
-  function cotFuel(massKgh,dT,ch4,rec){
-    var kmol=ch4/22.414;
-    return {process:(massKgh*0.7*dT+kmol*49280)/1e6/0.88,offgas:ch4*(8570-4*(1-rec)*2580)/1e6};
+  /* Paid fuel (Gcal/h) for a COT change of dT °C at the SAME H2 make, with ch4 Nm3/h less methane in the off-gas.
+     The feed is cut to hold H2, so the reforming heat of the extra methane is offset by the feed no longer reformed,
+     and the H2 lost to the off-gas does not change. Only process gas heating and the lost methane need paid fuel. */
+  function cotFuel(massKgh,dT,ch4){
+    return {process:massKgh*0.7*dT/1e6/0.88,offgas:ch4*8570/1e6};
   }
+  /* Highest peak TST a plan with a COT rise or air cut may predict: the full forecast margin below the limit. */
+  function guardedPeak(limit,margin){ return number(margin) ? limit-margin-0.1 : -Infinity; }
   /* Split a plan into steps of `size`. Each step pairs cuts near the hottest tubes with takes near
      the coolest tubes, so heat and COT stay about level. Later steps follow the next TST check. */
   function planSteps(moves,size){
@@ -317,5 +352,5 @@
   root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,timely:timely,oxygen:oxygen,
-    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,marginHold:marginHold,cotFuel:cotFuel,maxMoves:MAX_MOVES,stepMoves:STEP_MOVES,planSteps:planSteps,planned:planned,nearest:nearest,slipHigh:slipHigh,slipRises:slipRises,scProvided:scProvided,setScProvided:setScProvided};
+    airTarget:airTarget,anchor:anchor,labTag:LAB_TAG,labSample:labSample,labShift:labShift,labEntry:labEntry,guardedPeak:guardedPeak,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,marginHold:marginHold,cotFuel:cotFuel,maxMoves:MAX_MOVES,stepMoves:STEP_MOVES,planSteps:planSteps,planned:planned,nearest:nearest,slipHigh:slipHigh,slipRises:slipRises,scProvided:scProvided,setScProvided:setScProvided};
 })(typeof window!=="undefined" ? window : module.exports);

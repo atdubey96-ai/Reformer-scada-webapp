@@ -2162,6 +2162,7 @@
   function renderO2Pane(){
     var kpiRoot = getReformerDashEl("refdash-kpi-o2");
     if(!kpiRoot) return;
+    prepareO2Form();
     var pv = reformerDashState.data || makeEmptyData();
     var m = calcReformerMetrics();
     var ai = isFiniteNumber(pv.excessO2) ? pv.excessO2 : null;
@@ -2227,6 +2228,61 @@
         buildHeatDutyCalcRow("O2 priority", "Lab O2 tag → calculated O2 (if valid) → manual lab value → AI-2401", srcLabel, "var(--refdash-text)")
       ].join("");
     }
+  }
+  /* Measured O2 entry. Saved as tag GJA.EXCESS_O2_LAB.pv with the sample time; the advisor reads it for the next shift. */
+  var o2Readings = null, O2_URL = "/api/sb/rest/v1/plant_data_history";
+  function o2Clock(t){ return new Date(t).toLocaleString("en-IN", { timeZone:"Asia/Kolkata", day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", hour12:false }); }
+  function o2Use(t){
+    var shift = window.HGU.labShift(t);
+    return shift ? o2Clock(shift) + " shift" : "Record only (more than 2 h before a shift)";
+  }
+  function o2Message(text, bad){
+    var el = getReformerDashEl("refdash-o2-message");
+    if(el){ el.textContent = text; el.style.color = bad ? "var(--refdash-accent-2)" : "var(--refdash-green)"; }
+  }
+  function renderO2Readings(){
+    var table = getReformerDashEl("refdash-o2-readings");
+    if(!table) return;
+    var seen = {}, rows = (o2Readings || []).filter(function(r){ var k = r.recorded_at; if(seen[k]) return false; seen[k] = true; return true; }).slice(0, 5);
+    table.innerHTML = !rows.length ? '<tbody><tr><td class="refdash-text">No measured O2 saved in the last 30 days.</td></tr></tbody>'
+      : '<thead><tr><th>Sample time</th><th class="refdash-right">Measured O2</th><th>Used for</th><th>Entered by</th></tr></thead><tbody>' + rows.map(function(r){
+        var by = String(r.source || "").split(":")[1] || "—";
+        return '<tr><td class="refdash-text">' + o2Clock(r.recorded_at) + '</td><td class="refdash-right refdash-text refdash-strong">' + formatValue(Number(r.value), 2) + ' %</td><td class="refdash-text">'
+          + o2Use(Date.parse(r.recorded_at)) + '</td><td class="refdash-text">' + escapeO2Html(by) + '</td></tr>';
+      }).join("") + '</tbody>';
+  }
+  function loadO2Readings(){
+    return fetch(O2_URL + "?select=id,value,recorded_at,source&tag_id=eq." + window.HGU.labTag + "&recorded_at=gte." + new Date(Date.now() - 30 * 86400000).toISOString() + "&order=recorded_at.desc,id.desc&limit=30", { cache:"no-store" })
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function(rows){ o2Readings = rows; renderO2Readings(); })
+      .catch(function(){ o2Readings = null; o2Message("Saved readings could not be loaded. Check the connection.", true); });
+  }
+  window.saveMeasuredO2 = function(event){
+    if(event) event.preventDefault();
+    var value = getReformerDashEl("refdash-o2-value"), when = getReformerDashEl("refdash-o2-time"), button = getReformerDashEl("refdash-o2-save");
+    if(!value || !when || button.disabled) return false;
+    var t = window.HGU.time(when.value), entry = window.HGU.labEntry(value.value, t, Date.now(), typeof getLoggedInEmpId === "function" ? getLoggedInEmpId() : "");
+    if(entry.error){ o2Message(entry.error, true); return false; }
+    button.disabled = true; o2Message("Saving…");
+    fetch(O2_URL, { method:"POST", headers:{ "Content-Type":"application/json", Prefer:"return=minimal" }, body:JSON.stringify(entry.row) })
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); })
+      .then(function(){
+        var shift = window.HGU.labShift(t), late = shift && Date.now() > shift + 10 * 60000;
+        o2Message("Saved " + formatValue(entry.row.value, 2) + " % at " + o2Clock(t) + ". " + (!shift ? "It is a record only, because it is more than 2 h before a shift."
+          : late ? "The " + o2Clock(shift) + " shift may already be calculated, and a saved shift does not change." : "The advisor will use it for the " + o2Clock(shift) + " shift."));
+        value.value = "";
+        return loadO2Readings();
+      })
+      .catch(function(){ o2Message("Not saved. Check the connection and try again.", true); })
+      .then(function(){ button.disabled = false; });
+    return false;
+  };
+  function prepareO2Form(){
+    var when = getReformerDashEl("refdash-o2-time");
+    if(!when || when.dataset.ready) return;
+    when.dataset.ready = "1";
+    when.value = new Date(Date.now() + 19800000).toISOString().slice(0, 16);
+    loadO2Readings();
   }
   function escapeO2Html(t){ return String(t).replace(/[&<>"']/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
 

@@ -257,7 +257,7 @@
       add(
         "oxygenMeasure",
         "Low O₂, please measure",
-        "Calculated O₂ is " + number(o.from, 1) + "%. Measure O₂ before any air cut. Air cuts are not advised until then.",
+        "Calculated O₂ is " + number(o.from, 1) + "%. Measure O₂ and enter it under Energy Balance, Calculated O2. Air cuts are not advised until then.",
         "Calculated O₂ below 1.5%",
         "gold"
       );
@@ -305,13 +305,17 @@
     // corrected; never as an error (user, 21 Dec 2026).
     add(
       "oxygen",
-      "Flue O₂ · calculated",
-      calcO2(o) !== null
+      o.measured ? "Flue O₂ · measured" : "Flue O₂ · calculated",
+      o.measured
+        ? "Operator reading of " + number(o.from, 1) + "%" +
+          (num(o.calc) ? ". The calculated value was " + number(o.calc, 1) + "%." : ".") +
+          (o.airDelta < 0 ? " Air can be cut by " + number(-o.airDelta, 0) + " Nm³/h." : "")
+        : calcO2(o) !== null
         ? "Calculated from air and fuel flow. Shown until the AI-2401 analyser is corrected."
         : d.x.at < TAGS_LIVE
           ? "No air-flow reading within 3 h of this shift (air-flow history has a gap from 4 to 13 Dec)."
           : "No calculated value for this shift.",
-      "Calculated",
+      o.measured ? "Measured" : "Calculated",
       "blue"
     );
     // Process steam (FIC-2402) and air flow were only logged from 13 Dec; earlier shifts are not flagged.
@@ -362,8 +366,8 @@
           kind = "thermo";
         }
         if (it.id === "oxygen") {
-          var calc = calcO2(d.row.o2 || {});
-          status = '<span class="rxRead">' + (calc === null ? "—" : number(calc, 1) + " %") + "<small>Calculated</small></span>";
+          var ox = d.row.o2 || {}, calc = ox.measured ? ox.from : calcO2(ox);
+          status = '<span class="rxRead">' + (calc === null ? "—" : number(calc, 1) + " %") + "<small>" + (ox.measured ? "Measured" : "Calculated") + "</small></span>";
           kind = "waves";
         }
         return btn(

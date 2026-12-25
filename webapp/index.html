@@ -4313,6 +4313,26 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
       <div id="refdash-pane-o2" class="refdash-pane">
         <div id="refdash-kpi-o2" class="refdash-card-grid refdash-card-grid-4"></div>
         <div id="refdash-o2-status" class="refdash-info-bar refdash-mono"></div>
+        <section class="refdash-panel">
+          <div class="refdash-section-head">
+            <span class="refdash-section-bar refdash-accent"></span>
+            <div>
+              <h3 class="refdash-section-title">Enter measured O2</h3>
+              <p class="refdash-section-sub">Dry O2 from a portable analyser at the reformer exit, not at the stack. Sample in the 2 h before 06:00, 14:00 or 22:00 and save by 10 minutes past the hour.</p>
+            </div>
+          </div>
+          <form id="refdash-o2-form" onsubmit="return window.saveMeasuredO2(event)" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+            <label style="flex:1 1 150px;max-width:220px;">Measured O2 (% dry)
+              <input type="number" id="refdash-o2-value" class="refdash-comp-input refdash-mono" min="0" max="15" step="0.01" inputmode="decimal" required style="width:100%;box-sizing:border-box;">
+            </label>
+            <label style="flex:1 1 190px;max-width:260px;">Sample time (IST)
+              <input type="datetime-local" id="refdash-o2-time" class="refdash-comp-input refdash-mono" required style="width:100%;box-sizing:border-box;">
+            </label>
+            <button type="submit" id="refdash-o2-save" class="refdash-comp-save-btn refdash-mono">Save reading</button>
+          </form>
+          <p id="refdash-o2-message" role="status" style="margin:10px 0 0;"></p>
+          <div class="refdash-table-wrap"><table id="refdash-o2-readings" class="refdash-table refdash-mono"></table></div>
+        </section>
         <div class="refdash-grid refdash-grid-2">
           <section class="refdash-panel">
             <div class="refdash-section-head">
@@ -4837,7 +4857,7 @@ body.light-theme #auraReformerWidget .au-btn-rebuild{background:#f1f5f9;color:#0
         });
       }).catch(function(){});
 
-      var swBuild = "v217";
+      var swBuild = "v218";
       navigator.serviceWorker.register("./sw.js?v=" + encodeURIComponent(swBuild), { scope: swScope, updateViaCache: "none" }).then(function(reg){
         if(reg.waiting){
           reg.waiting.postMessage({type:"SKIP_WAITING"});

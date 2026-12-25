@@ -118,8 +118,8 @@ test("low oxygen suppresses both COT increases, triggers Add-Air and reconstruct
   // Measured (lab) O2 below 1.5 % still holds the shift and adds air.
   fo.kpis.o2Lab={cur:1.2,mode:"settled"};
   const r=w.HGU.evaluate(structuredClone(fo));
-  assert(r.o2.lowO2);assert(r.reasons.includes("O2-LOW · Add-Air"));assert.equal(r.o2.airDelta,8000);assert.equal(r.askMoves.length,0);
-  assert(r.cot.a1<=r.cot.a0 && r.cot.c1<=r.cot.c0);assert.equal(r.o2.to,H.oxygen(r.o2.airTo,heat.airBasis));
+  assert(r.o2.lowO2);assert(r.reasons.includes("O2-LOW · Add-Air"));assert(r.o2.airDelta>0 && r.o2.airDelta<=8000);assert.equal(r.askMoves.length,0);
+  assert(r.cot.a1<=r.cot.a0 && r.cot.c1<=r.cot.c0);assert(Math.abs(r.o2.to-2.5)<0.001,"air target follows the measured O2");
   assert.equal(r.rsCash,0);audit(r,w.HGU);
   fo.surveyHeat.scRatio=2.45;
   assert(w.HGU.evaluate(fo).reasons.includes("SC-LOW"));
@@ -497,4 +497,57 @@ test("high slip holds a plan only when the plan raises slip, and stays visible a
   assert(reasons(3.8,null).includes("CH4 slip"));
   assert(!reasons(3.0,3.2).includes("CH4 slip"));
   assert(H.slipHigh({slip0:3.8,slip1:3.7}));assert(!H.slipHigh({slip0:3.2,slip1:3.2}));
+});
+test("a measured O2 re-anchors the air balance and picks the latest sample in the 2 h before the shift",()=>{
+  const b={need:27000,offset:-5000},air=130000,x=H.anchor(air,b,5);
+  assert(Math.abs(H.oxygen(air,x)-5)<1e-9);assert(H.oxygen(air,b)<1);
+  assert(H.airTarget(air,3.5,x)<air);assert(H.airTarget(air,3.5,b)>air);assert.equal(H.anchor(air,b,null),null);
+  const at=H.time("2026-12-20T06:00"),row=(m,value,id)=>({id,tag_id:H.labTag,value,recorded_at:new Date(at+m*60000).toISOString()});
+  assert.equal(H.labSample([row(-121,4,1),row(5,4,2)],at),null);
+  assert.equal(H.labSample([row(-60,4,1),row(-30,5,2),row(-30,4.6,3)],at).cur,4.6,"a correction replaces the first entry");
+  assert.equal(H.labSample([{...row(-30,4,1),tag_id:"other"}],at),null);
+  assert.equal(H.labShift(at-60000),at);assert.equal(H.labShift(at),at);assert.equal(H.labShift(at+60000),null);
+});
+test("a measured O2 entry needs a value, a past sample time and a believable range",()=>{
+  const now=H.time("2026-12-20T05:50"),t=now-600000;
+  for(const v of ["",null,-1,15.1,"x"]) assert(H.labEntry(v,t,now).error);
+  assert(H.labEntry(4,NaN,now).error);assert(H.labEntry(4,now+120000,now).error);assert(H.labEntry(4,now-90000000,now).error);
+  const e=H.labEntry("4.2",t,now,"123").row;
+  assert.equal(e.value,4.2);assert.equal(Date.parse(e.recorded_at),t);assert.equal(e.source,"operator_entry:123");
+});
+test("COT cost at the same H2 make has no reforming heat or off-gas H2 credit",()=>{
+  const c=H.cotFuel(80000,1,30);
+  assert(Math.abs(c.process-80000*0.7/1e6/0.88)<1e-12);assert(Math.abs(c.offgas-30*8570/1e6)<1e-12);
+  assert.equal(H.guardedPeak(970,13),970-13-0.1);assert.equal(H.guardedPeak(970,null),-Infinity);
+});
+test("a measured high O2 gives an air cut that keeps the full TST margin",()=>{
+  const fixture=data(),p=fixture.profiles[0];
+  for(const k in p.zones) p.zones[k].values=p.zones[k].values.map(()=>930);
+  const w=engine(fixture),survey=w.HGU.profile(p);
+  const heat={totalHeat:70,ngHeat:12,napHeat:16,gasOK:true,o2SoftSkewed:false,o2SoftValid:true,stackTempLive:true,stackTemp:160,cpFlueStack:0.247,
+    airFlowLive:true,airNm3h:130000,airBasis:{need:25000,offset:-5000},scRatio:3,ngDensity:0.74,ngNCV:9000,naphthaNCV:10500};
+  const run=(o2,margin)=>w.HGU.evaluate(structuredClone({survey,surveyDt:p.dt,cur:{T:survey.t},gamma:0.75,beta:17,forecast:{margin},fuelW:weights,
+    kpis:{cotAB:{cur:850},cotCD:{cur:855},feed:{cur:18000},bed:{cur:495},flue:{cur:1030},ch4:{cur:2.2},fuelNap:{cur:1500},tipOg:{cur:0.4},...(o2===null?{}:{o2Lab:{cur:o2,at:time,mode:"settled"}})},
+    plans:[{p:{actions:[],T:survey.t,bed:495,tipK:1,ogK:1,flueShift:0,finalMap:survey.map,sideQ0:{AB:100,CD:100},sideQ1:{AB:100,CD:100}}}],surveyHeat:heat}));
+  const cut=run(5,13);
+  assert(cut.o2.airDelta<0 && cut.o2.airDelta>=-8000 && cut.o2.to>=3.5);assert(cut.o2.measured && cut.o2.calc<cut.o2.from);
+  assert(cut.peak1+13<970 && !cut.reasons.includes("TST margin unproven"));
+  assert.equal(run(5,null).o2.airDelta,0,"no margin, no air cut");
+  const tight=run(5,39);assert(tight.peak1+39<970);assert(tight.o2.airDelta>cut.o2.airDelta);
+  assert.equal(run(null,13).o2.airDelta,0,"calculated O2 never cuts air");
+});
+test("a COT rise appears only when it pays, at the full TST margin, and never on naphtha at saved prices",()=>{
+  const go=(swing,margin)=>{
+    const fixture=data(),p=fixture.profiles[0];fixture.prices={...fixture.prices,ng:38927,nap:45562,swingFuel:swing};
+    for(const k in p.zones) p.zones[k].values=p.zones[k].values.map(()=>940);
+    const w=engine(fixture),survey=w.HGU.profile(p);
+    const heat={totalHeat:70,ngHeat:12,napHeat:16,gasOK:true,o2SoftSkewed:false,o2SoftValid:true,procSteam:52000,
+      airFlowLive:true,airNm3h:130000,airBasis:{need:24000,offset:-5000},scRatio:3,ngDensity:0.82,ngNCV:9070,naphthaNCV:10500};
+    return w.HGU.evaluate({survey,surveyDt:p.dt,cur:{T:survey.t},gamma:0.6,beta:17,forecast:{margin},fuelW:weights,
+      kpis:{cotAB:{cur:858},cotCD:{cur:855},feed:{cur:18600},bed:{cur:495},flue:{cur:1030},ch4:{cur:3.5},fuelNap:{cur:3500},fuelNg:{cur:800},tipOg:{cur:0.4}},
+      plans:[{p:{actions:[],T:survey.t,bed:495,tipK:1,ogK:1,flueShift:0,finalMap:survey.map,sideQ0:{AB:100,CD:100},sideQ1:{AB:100,CD:100}}}],surveyHeat:heat});
+  };
+  assert.deepEqual(go("naphtha",13).dc,{AB:0,CD:0});
+  const up=go("ng",13);assert(up.dc.AB>0 && up.dc.AB<=4);assert(up.peak1+13<970);assert(up.slip1<up.slip0);
+  assert.equal(go("ng",null).dc.AB,0);assert.equal(go("ng",30).dc.AB,0);
 });
