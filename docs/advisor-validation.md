@@ -9,6 +9,11 @@ The Console displays information only. No record generated here can be issued to
 - The spatial response is pooled. Independent burner gains cannot be identified from these survey maps. The 90% band uses prior absolute peak errors. The scenario screen uses at least twice the reference RMS error. This does not establish a validated scenario confidence interval.
 - Watch the weekly completeness counts, error, coverage, missed limit events, and exact matches in Model health. Engineering review requires four healthy weeks, historical and prospective skill, and independent plant validation. There is no automatic promotion.
 
+- A plan can change up to 12 burners, in two steps of 6 with a TST check between them. A plan is held if step 1 alone would raise peak TST.
+- The forecast margin holds a plan only if it raises predicted peak TST, raises COT or cuts air. A plan that keeps or lowers the peak needs to stay below 970 °C.
+- Heat can move between AB and CD. The search uses the calculated COT effect, keeps the COT gap within 12 °C (or the present gap), and includes the effect on TST.
+- Heat moved to the lower rows may raise average COT. The record then shows the fuel cut that would hold COT, as a range. This is trial information. It never enters the fuel target or the cash totals until a plant trial proves it.
+
 ## Data and permissions
 
 The Scheduled advisor workflow checks the central workbook at 06:02, 06:10 and 06:16 IST, then at the same offsets after 14:00 and 22:00. It also checks hourly at minute 43 IST for late submissions. GitHub can delay jobs. The last completed check is visible in Model health. An overdue indicator appears after two hours. If delayed, run Scheduled advisor from the main branch. A repeated run skips saved shifts. Each execution appends up to six missing surveys, newest first. It writes no process setpoints.

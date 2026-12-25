@@ -2483,7 +2483,7 @@
          minus extra reforming/sensible heat at fixed 88% overall thermal efficiency (crediting convection HP steam recovery)
          AND minus net lost PSA off-gas CH4 NCV (8,570 kcal/Nm3) replaced by paid NG/Naphtha. */
       var feedMode = (typeof window.getActiveReformerHguMode === "function" ? String(window.getActiveReformerHguMode() || "naphtha").toLowerCase() : "naphtha");
-      var FEED_DES = (feedMode === "ng") ? 24485 : 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84, CP_PROC = 0.7, DH_REF = 49280;
+      var FEED_DES = (feedMode === "ng") ? 24485 : 26000, H2_DES = 100000, SLIP_DES = 2.3, H2CO = 84;
       var SLIP_MAX = Math.min(SLIP_DES,pos(p.slipMax) || SLIP_DES);
       var feedPriceMt = feedMode === "ng" ? pos(p.ng) : pos(p.nap);
       var swingFuel = String(p.swingFuel || "naphtha").toLowerCase();
@@ -2501,25 +2501,15 @@
         if(!(slip0 > 0) || !isFinite(feedNow) || !isFinite(cot.AB) || !isFinite(cot.CD)) return o;
         var s1 = slip0 * mixF(cot.AB + dA, cot.CD + dC, k) / mixF(cot.AB, cot.CD, k); o.dSlip = s1 - slip0;
         var h2frac = 4 * PSA_REC * (slip0 - s1) / H2CO; o.feedKg = feedNow * h2frac / (1 + h2frac); o.feedRs = o.feedKg * feedPriceMt / 1000;
-        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), dCH4Kmol = dCH4Nm3 / 22.414;
-        var radFuelGcal = (procMassKgh * CP_PROC * dT + dCH4Kmol * DH_REF) / 1e6 / ETA_ECON;
+        var dT = (dA + dC) / 2, h2Nm3 = o.feedKg * H2_DES / FEED_DES, dCH4Nm3 = h2Nm3 / (4 * PSA_REC), need = H.cotFuel(procMassKgh, dT, dCH4Nm3, PSA_REC);
         /* Lost PSA off-gas NCV: CH4 converted (8570 kcal/Nm3) minus unrecovered H2 (4*(1-PSA_REC)*2580 kcal/Nm3) must be replaced by paid fuel */
-        var netOgLossPerNm3 = 8570 - 4 * (1 - PSA_REC) * 2580;
-        o.ogLostGcal = (dCH4Nm3 * netOgLossPerNm3) / 1e6;
-        o.fuelGcal = radFuelGcal + o.ogLostGcal;
+        o.ogLostGcal = need.offgas;
+        o.fuelGcal = need.process + o.ogLostGcal;
         o.fuelRs = o.fuelGcal * rsPerGcal;
         o.net = o.feedRs - o.fuelRs; return o; }
-      var per1 = econ(1, 1), cotPays = per1.net > 0; /* COT shift from the burner plan: each chamber's change in fired heat (cuts, takes, fuel swaps, NG make-up and off-gas
-         redistribution over the common headers) at the furnace's fired heat, divided by the fuel needed per °C COT in one chamber */
-      /* The 0.35 burner-to-COT share below was set with the equilibrium slope, so its heat per °C keeps that slope. */
-      var perEq = econ(1, 1, Math.abs(smrKin.slope || 0.022));
-      (function(){ var q0 = pl.p.sideQ0, q1 = pl.p.sideQ1, perC = perEq.fuelGcal > 0 ? perEq.fuelGcal / 2 : NaN, QT = live && m.totalHeat > 0 ? m.totalHeat : NaN;
-        if(q0 && q1 && q0.AB + q0.CD > 0 && isFinite(perC) && isFinite(QT)) ["AB","CD"].forEach(function(sd){ var c0 = pl.p.sideQc0 || q0, c1 = pl.p.sideQc1 || q1, dq = (c1[sd] - c0[sd]) / (q0.AB + q0.CD) * QT; /* row-weighted: firing on the lower (outlet) rows moves COT most */ burn[sd] = Math.max(-8, Math.min(8, 0.35 * dq / perC)); }); /* 0.35: only part of a chamber's shifted heat reaches its own outlet (shared flue, radiant cross-talk); cap ±8 °C per chamber */
-        var g0 = (cot.AB + burn.AB) - (cot.CD + burn.CD), gc = (cot.AB - cot.CD); if(Math.abs(g0) > 12 && Math.abs(g0) > Math.abs(gc) && Math.abs(g0 - gc) > 0){ var k = Math.max(0, Math.min(1, (11.4 * Math.sign(g0) - gc) / (g0 - gc))); burn.AB *= k; burn.CD *= k; } /* AB/CD COT gap kept within 12 °C; never amplify burn when |gc| already > 12 */
-        /* Zero-mean burn: burner redistribution creates AB/CD differential only; common fuel header holds average COT */
-        var halfBurn = Math.round((burn.AB - burn.CD) / 2);
-        burn.AB = halfBurn;
-        burn.CD = -halfBurn; })();
+      var per1 = econ(1, 1), cotPays = per1.net > 0;
+      /* The optimiser works out the chamber COT shift, because it also moves TST. The common fuel holds average COT. */
+      if(pl.p.burn){ burn.AB = pl.p.burn.AB; burn.CD = pl.p.burn.CD; }
       var gap = (cot.AB + burn.AB) - (cot.CD + burn.CD); /* gap left after the burner moves */
       if(!why.AB && !why.CD && isFinite(gap) && Math.abs(gap) >= 6){
         var hot = gap > 0 ? "AB" : "CD", cool = gap > 0 ? "CD" : "AB", x = Math.abs(gap) / 2;
@@ -2577,7 +2567,7 @@
         if(o2LowAlert || scLowAlert){
           pl.p.actions=[]; pl.p.moves=[]; pl.p.finalMap=sample.map; pl.p.ogK=1; pl.p.tipK=1;
           pl.p.flueShift=0; pl.p.makeup={}; pl.p.T=T1=T0.slice();
-          burn.AB=burn.CD=0; bedPlan=kp.bed ? kp.bed.cur : NaN;
+          burn.AB=burn.CD=0; pl.p.burn=null; pl.p.stepPeaks=[]; bedPlan=kp.bed ? kp.bed.cur : NaN;
         }
         dc.AB=Math.min(0,dc.AB); dc.CD=Math.min(0,dc.CD);
       }
@@ -2610,12 +2600,22 @@
       var ng=swingFuel==="ng", fuel0=ng?(kp.fuelNg?kp.fuelNg.cur:NaN):(kp.fuelNap?Math.max(0,kp.fuelNap.cur-500):NaN);
       var ncv=m && (ng?m.ngNCV:m.naphthaNCV);
       var fuelDelta=ncv>0 && isFinite(ec.fuelGcal)?Math.round((ec.fuelGcal-saved)*1e6/ncv):NaN;
+      /* Heat moved to lower (outlet) rows raises average COT at the same fuel, so fuel can be cut to hold COT; heat
+         moved up needs extra fuel. The gain is not proven on the plant: it never enters fuel.to, parts or rsCash.
+         low = heat the predicted flue temperature change can supply, high = the 0.35 burner-to-COT share. */
+      var heatShift=null, hu=fo.px && fo.px.heatUnit;
+      if(hu && pl.p.burn && sample.map && (pl.p.actions || []).length && ncv>0 && Math.abs(pl.p.burn.avg)>=0.1){
+        var q0=pl.p.sideQc0, q1=pl.p.sideQc1, qs=pl.p.sideQ0, sign=pl.p.burn.avg>0 ? 1 : -1;
+        var high=Math.abs(hu.gcal*(q1.AB+q1.CD-q0.AB-q0.CD)/(qs.AB+qs.CD));
+        var flueGcal=m.flueGasKgh*m.cpFlueExit*-(pl.p.flueShift || 0)/1e6*sign, low=H.number(flueGcal) ? Math.min(high,Math.max(0,flueGcal)) : 0;
+        heatShift={cot:pl.p.burn.avg,fuelLow:-sign*low*1e6/ncv,fuelHigh:-sign*high*1e6/ncv,rsLow:sign*low*rsPerGcal,rsHigh:sign*high*rsPerGcal,trial:true};
+      }
       // Header redistribution changes pressure, not commanded net fuel flow.
       var fuel={tag:ng?"FIC-6311":"FI-6301",unit:ng?"Nm³/h":"kg/h",from:fuel0,to:fuel0+fuelDelta,delta:fuelDelta};
       var record={model:MODEL_VER,v:3,mode:"information",issued:false,issuedAt:null,input:input,limit:LIM,
         forecast:fo.forecast,current:current,predicted:predicted,scenario:TF,finalMap:pl.p.finalMap,askMoves:pl.p.actions || [],
         swingFuel:swingFuel,feedMode:feedMode,feed0:feedNow,peak0:current.peak,peak1:predicted.peak,slip0:slip0,slip1:slipAfter,
-        burn:burn,dc:dc,airEffect:airEffect,bed1:bedF,flue1:kp.flue ? kp.flue.cur+pl.p.flueShift+window.__foBedFit.fluePerCot*avgDc : null,
+        heatShift:heatShift,stepPeak:pl.p.stepPeaks || [],burn:burn,dc:dc,airEffect:airEffect,bed1:bedF,flue1:kp.flue ? kp.flue.cur+pl.p.flueShift+window.__foBedFit.fluePerCot*avgDc : null,
         tip:kp.tipOg ? kp.tipOg.cur*pl.p.ogK : null,tipK:pl.p.tipK,kinetics:scAssumed ? null : smrKin,
         fuel:fuel,cot:{a0:cot.AB,c0:cot.CD,a1:cot.AB+burn.AB+dc.AB,c1:cot.CD+burn.CD+dc.CD},
         o2:{from:o2,to:o2To,source:source,untrusted:o2Untrusted,lowO2:o2LowAlert,lowCalc:o2LowCalc,measured:o2Measured,airNow:airNow,airTo:airTo,airDelta:airDelta},

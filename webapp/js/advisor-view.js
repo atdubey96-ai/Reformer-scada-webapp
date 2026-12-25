@@ -81,6 +81,7 @@
         ["O₂ · %vol",f(o.from),f(o.to),o.lowO2?"O2-LOW · Add-Air · verify":o.lowCalc?"Low O2, please measure":o.untrusted?"Unverified":esc(o.source)],
         ["Air · FI-2301 · Nm³/h",f(o.airNow),f(o.airTo),o.airDelta<0?"Trim "+f(o.airDelta):o.airDelta>0?"Add-Air +"+f(o.airDelta):o.untrusted?"Unavailable":"Unchanged"],
         [esc(fuel.tag)+" · "+esc(fuel.unit),f(fuel.from),f(fuel.to),"Common header"],
+        ["Fuel change to hold COT after the heat shift","—",r.heatShift?f(r.heatShift.fuelLow,0)+" to "+f(r.heatShift.fuelHigh,0):"—","Trial only · not in cash"],
         ["Steam / carbon",f(sc.val),"—",sc.low?"SC-LOW":"Minimum "+f(Math.max(2.5,sc.min || 0))],
         ["Off-gas tip pressure",f(r.input.tags.tipOg && r.input.tags.tipOg.cur),f(r.tip),"Maximum 1.0"],
         ["Peak screening margin · °C","—",f(forecast.margin),"Larger of 90% half-width and twice RMS error of A"],
