@@ -628,7 +628,9 @@
     var changes = n
       ? (!conflict && plan.length > 1
           ? '<p class="brStep"><b>Step 1 of ' + plan.length + "</b> · do these " + plan[0].length +
-            " moves now, then re-survey</p>"
+            " moves now, then check TST" +
+            (num((r.stepPeak || [])[0]) ? " (model peak " + number(r.stepPeak[0]) + " °C)" : "") +
+            ". Start step 2 only if the peak has not risen.</p>"
           : "") +
         changeRows(plan[0]) +
         plan
@@ -641,7 +643,7 @@
               '<details class="brMore"><summary>' +
               (conflict
                 ? "Show " + g.length + " more recorded positions"
-                : "Step " + (i + 2) + " of " + plan.length + " · " + g.length + " moves · after the re-survey") +
+                : "Step " + (i + 2) + " of " + plan.length + " · " + g.length + " moves · after the TST check") +
               "</summary>" +
               changeRows(g) +
               "</details>"
@@ -710,6 +712,7 @@
     if (num(x.ab) && num(x.cd) && (x.ab !== cot.a0 || x.cd !== cot.c0) && r.model)
       note += " Survey COT AB / CD " + dual(x.ab, x.cd) + " °C.";
     var values = table(["Full plan", basis, title, "+8 h"], effects, "brEffects");
+    var shiftNote = conflict ? "" : heatShift(r, ng);
     var totals = "";
     if (!d.preview && s && (num(s.net) || num(s.life))) {
       totals =
@@ -733,9 +736,47 @@
       values +
       '<div class="brNote">' +
       esc(note) +
-      "</div></div></div>" +
+      "</div>" +
+      shiftNote +
+      "</div></div>" +
       totals +
       "</section>"
+    );
+  }
+  // Fuel effect of moving heat between rows. Trial information only, always outside the cash totals.
+  function heatShift(r, ng) {
+    var h = r.heatShift,
+      cot = r.cot || {};
+    if (!h || !num(h.fuelHigh) || !num(cot.a0) || !num(cot.c0)) return "";
+    var unit = ng ? " Nm³/h" : " kg/h",
+      down = h.cot > 0;
+    var text = down
+      ? "Heat moved to the lower rows may raise average COT by about " +
+        number(h.cot) +
+        " °C. If it does, cut fuel in small steps until COT is back to " +
+        number(cot.a1) +
+        " / " +
+        number(cot.c1) +
+        " °C (AB / CD). Model range " +
+        number(-h.fuelLow, 0) +
+        " to " +
+        number(-h.fuelHigh, 0) +
+        unit +
+        ", worth " +
+        cash(h.rsLow) +
+        " to " +
+        cash(h.rsHigh) +
+        "/h."
+      : "Heat moved to the upper rows may lower average COT by about " +
+        number(-h.cot) +
+        " °C. Holding COT may need up to " +
+        number(h.fuelHigh, 0) +
+        unit +
+        " more fuel.";
+    return (
+      '<div class="brNote" data-heat-shift><b>Fuel change from the heat shift · trial only.</b> ' +
+      esc(text) +
+      " Not counted in cash until a plant trial proves it.</div>"
     );
   }
   function fold(id, title, body, expanded) {
@@ -787,7 +828,7 @@
             : "Reading the saved shift records."
         : a.holds.length
           ? esc(a.holds.join(" · "))
-          : (k > 1 ? "Do Step 1, re-survey, then the next step. " : "") +
+          : (k > 1 ? "Do Step 1, check TST, then the next step. " : "") +
             (cautions.length ? "<b>Cautions:</b> " + esc(cautions.join(" · ")) : "Review only. No work order issued.");
     var label = n ? "Review " + n + (n === 1 ? " burner" : " burners") : "Review plan";
     return (

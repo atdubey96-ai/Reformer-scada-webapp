@@ -65,41 +65,10 @@
     return "Fuel mix changed";
   }
 
-  var STEP = 6;
+  var STEP = H.stepMoves;
 
   function isHold(reason, limit) {
     return /^TST limit$/.test(reason) || /^TST ≥/.test(reason) || /O[2₂]-LOW/.test(reason);
-  }
-
-  // Split a plan into steps of six. Each step pairs cuts near the hottest tubes with takes near
-  // the coolest tubes, so heat and COT stay about level. Later steps follow the next survey.
-  function steps(moves, size) {
-    var cuts = [], takes = [], other = [], out = [];
-    moves.forEach(function (m) {
-      (m.delta < 0 ? cuts : m.delta > 0 ? takes : other).push(m);
-    });
-    function hot(a, b) {
-      return (num(b.local) ? b.local : -1e9) - (num(a.local) ? a.local : -1e9);
-    }
-    cuts.sort(hot);
-    other.sort(hot);
-    takes.sort(function (a, b) {
-      return (num(a.local) ? a.local : 1e9) - (num(b.local) ? b.local : 1e9);
-    });
-    var half = Math.ceil(size / 2);
-    while (cuts.length || takes.length || other.length) {
-      var step = [];
-      var nc = Math.min(cuts.length, half),
-        nt = Math.min(takes.length, size - nc);
-      if (nt < half) nc = Math.min(cuts.length, size - nt);
-      for (var i = 0; i < Math.max(nc, nt); i++) {
-        if (i < nc) step.push(cuts.shift());
-        if (i < nt) step.push(takes.shift());
-      }
-      while (step.length < size && other.length) step.push(other.shift());
-      out.push(step);
-    }
-    return out;
   }
 
   function inspect(d, shift) {
@@ -132,7 +101,7 @@
       // This is temperature context, not a claim of a one-burner causal effect.
       var side = /[AB]/.test(m.w) ? "AB" : "CD",
         upper = m.r > 2;
-      var point = (side === "AB" ? 0 : 30) + (upper ? 15 : 0) + m.b - 1;
+      var point = H.nearest(m);
       var local = x.t[point];
       var fire0 = m.s0 === "C" ? 0 : m.o0,
         fire1 = m.s === "C" ? 0 : m.open;
@@ -195,7 +164,7 @@
     });
     // High slip stays visible even when the plan does not raise it.
     if (H.slipHigh(r) && !caution.some(function (c) { return /^CH4 slip/.test(c); })) caution.push("CH4 slip > 3.5 %");
-    result.steps = steps(result.moves, STEP);
+    result.steps = H.planSteps(result.moves, STEP);
     return result;
   }
 
@@ -225,5 +194,5 @@
     return reason;
   }
 
-  H.burners = { inspect: inspect, action: action, steps: steps, isHold: isHold, plain: plain, STEP: STEP };
+  H.burners = { inspect: inspect, action: action, steps: H.planSteps, isHold: isHold, plain: plain, STEP: STEP };
 })(typeof window !== "undefined" ? window.HGU : require("./advisor-core.js").HGU);

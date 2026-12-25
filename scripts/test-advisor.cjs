@@ -399,6 +399,36 @@ test("only the TST hard limit and O2-LOW hold a plan; long plans split into pair
   assert.equal(new Set([].concat(...st)).size,24);
   assert.deepEqual(B.steps([],6),[]);
 });
+test("the TST margin holds only plans that add heat; 970 °C stays the limit",()=>{
+  const row=(peak0,peak1,more)=>({peak0,peak1,limit:970,forecast:{margin:15},dc:{AB:0,CD:0},o2:{airDelta:0},...more});
+  assert.equal(H.marginHold(row(964,960)),false);assert.equal(H.marginHold(row(960,960)),false);
+  assert.equal(H.marginHold(row(956,958)),true);assert.equal(H.marginHold(row(940,945)),false);
+  assert.equal(H.marginHold(row(964,960,{dc:{AB:1,CD:1}})),true);
+  assert.equal(H.marginHold(row(964,960,{o2:{airDelta:-2000}})),true);
+  assert.equal(H.marginHold(row(985,970)),true);assert.equal(H.marginHold(row(960,null)),true);
+  // No proven margin yet (warm-up): a cooler plan may go, a hotter one may not.
+  assert.equal(H.marginHold(row(960,955,{forecast:{}})),false);assert.equal(H.marginHold(row(950,951,{forecast:{}})),true);
+});
+test("plans may use 12 moves and 12 °C between chambers, and heat-shift fuel never enters cash",async()=>{
+  assert.equal(H.maxMoves,12);assert.equal(H.stepMoves,6);
+  const fixture=data(),p=fixture.profiles[0],w=engine(fixture),at=H.time("2026-12-15T06:00");
+  p.dt=p.entry.dt=dt(at);p.zones.abBot.values[7]=962;
+  for(const [k,i,v] of [["abBot",3,958],["abTop",11,957],["cdBot",9,955]]) p.zones[k].values[i]=v;
+  Object.assign(p.process,{preRefMin:492,methaneSlip:3.2,flueGas:980,hguLoad:70});
+  Object.assign(p.entry,{psa1Og:35000,psa2Og:2000,naphthaFuel:4400,naphthaTipP:900});
+  const tag={fic2405:[18600,"KG/HR"],fic2402:[61700,"KG/HR"],fi2301:[132000,"NM3/HR"],fi6301:[4400,"KG/HR"],fic6311:[900,"NM3/HR"],
+    fic2904:[35000,"NM3/HR"],fic3009:[2000,"KG/HR"],ai2901:[3.2,"V/V %"],ti2503b:[862,"DEGC"],ti2503c:[854,"DEGC"],
+    ti2408:[980,"DEGC"],ti2412:[492,"DEGC"],ti2302:[160,"DEGC"],tic2308:[580,"DEGC"]};
+  fixture.dcs[at]=Object.entries(tag).flatMap(([id,[v,u]])=>[1,17].map(n=>imported(id,at-n*60000,v,"PC1",u)));
+  w.__foAt=at;await w.furnaceOptRun(p,[]);
+  const r=w.HGU.evaluate(w.__furnaceOptLast);audit(r,w.HGU);
+  assert(r.askMoves.length>6 && r.askMoves.length<=12,String(r.askMoves.length));
+  assert.equal(r.stepPeak.length,2);assert(Math.abs(r.stepPeak[1]-r.peak1)<1e-6);
+  assert.notEqual(r.burn.AB,0);assert.equal(r.burn.AB+r.burn.CD,0);
+  assert(Math.abs(r.cot.a1-r.cot.c1)<=12);assert(r.peak1<r.peak0);
+  assert(r.heatShift && r.heatShift.trial);assert(Math.abs(r.heatShift.fuelHigh)>=Math.abs(r.heatShift.fuelLow));
+  assert(Math.abs(r.rsCash)<1e-6);assert.equal(r.fuel.to,r.fuel.from);
+});
 test("a conflicting start, stale final map or missing map cannot get a match",()=>{
   const x=H.profile(data().profiles[0]),finalMap=x.map.slice();
   finalMap[0]="N0";

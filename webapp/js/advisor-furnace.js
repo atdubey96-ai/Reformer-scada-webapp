@@ -26,6 +26,7 @@
   };
   var RANGE = { cot:[750,950], ch4:[0.3,10], o2:[0.3,15], o2Lab:[0.3,15], flue:[800,1200], feed:[5000,30000], psa1:[5000,60000], procSteam:[5000,120000], combAirFlow:[20000,250000], combAirTemp:[50,750], stackTemp:[80,450], offgas:[0,6000], bed:[350,650], tipOg:[0,6], tipNg:[0,6], tipNap:[0,6] };
   /* pre-reformer bed (naphtha mode): heated by reformer flue gas. Auto-fitted from 120d DCS (empirical HGU-3 prior 0.126 x 0.404 = 0.051) */
+  var LOWER_ROW_GAIN = 0.5; /* objective points per °C average COT; peak TST counts 1 point per °C */
   var BED_MIN = 485, BED_PER_FLUE = 0.126, FLUE_PER_COT = 0.404, FLUE_PER_UPPER = 60;
   window.__foBedFit = { bedPerFlue: BED_PER_FLUE, fluePerCot: FLUE_PER_COT, bedf: BED_PER_FLUE * FLUE_PER_COT };
   /* SMR Equilibrium Kinetics (CH4 + H2O <=> CO + 3H2, dH = 206.2 kJ/mol):
@@ -226,6 +227,20 @@
     var peak = Math.max.apply(null, vals), lo = Math.min.apply(null, vals), rate = vals.reduce(function(s, t){ return s + 1 / tr(t); }, 0) / vals.length;
     var LIM = tubeLimit().lim; return { peak:peak, lo:lo, sd:sd(vals), rate:rate, life:tr(peak) / (8760 * 0.96), cold:vals.reduce(function(s, t){ return s + Math.max(0, 905 - t); }, 0), over:vals.reduce(function(s, t){ return s + Math.max(0, t - LIM); }, 0), nOver:vals.filter(function(t){ return t > LIM; }).length }; }
   function upperShare(ff){ var u = 0, t = 0; ["A","B","C","D"].forEach(function(w){ for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var v = ff[w][r][b].v; t += v; u += v * ROW_TOP_W[r]; } }); return t > 0 ? u / t : 0; }
+  /* COT change (°C) per unit of row-weighted firing moved. 0.35: only part of a chamber's shifted heat reaches
+     its own outlet (shared flue, radiant cross-talk). Set with the equilibrium slope. Not yet proven by a plant trial. */
+  function heatShiftUnit(heat,kpis){
+    function cur(k){ return kpis[k] ? kpis[k].cur : NaN; }
+    var feed = cur("feed"), slip = cur("ch4"), a = cur("cotAB"), c = cur("cotCD");
+    if(!heat || !(heat.totalHeat > 0) || !(feed > 1000) || !(slip > 0) || !isFinite(a) || !isFinite(c)) return null;
+    var k = Math.abs(window.__foSmrKinetics((a + c) / 2, 22, H.number(heat.scRatio) ? heat.scRatio : 3, slip).slope);
+    var rec = heat.psaH2Recovery > 0.5 ? heat.psaH2Recovery : 0.89;
+    var h2 = 4 * rec * slip * (1 - Math.exp(-k)) / 84, saved = feed * h2 / (1 + h2);
+    var des = typeof getActiveReformerHguMode === "function" && getActiveReformerHguMode() === "ng" ? 24485 : 26000;
+    var ch4 = saved * 100000 / des / (4 * rec), steam = heat.procSteam > 0 ? heat.procSteam : 3 * feed;
+    var fuel = H.cotFuel(feed + steam, 1, ch4, rec), perChamber = (fuel.process + fuel.offgas) / 2;
+    return perChamber > 0 ? { gcal:0.35 * heat.totalHeat, cot:0.35 * heat.totalHeat / perChamber, a:a, c:c } : null;
+  }
   function optimise(cur, model, dCot, w, px){
     px = px || {};
     function sideQ(ff){ var q = { AB:0, CD:0 }; ["A","B","C","D"].forEach(function(w){ var sd = (w === "A" || w === "B") ? "AB" : "CD"; for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = ff[w][r][b]; if(x.s !== "C" && x.v > 0) q[sd] += x.v; } }); return q; } /* fired heat per chamber, burner units */
@@ -245,11 +260,26 @@
     function ogK(ff){ var a = ogArea(ff); return a > 0 && OG_A0 > 0 ? Math.pow(OG_A0 / a, 2) : 1; }
     function ogOk(ff, kBefore){ if(!isFinite(px.tipOg)) return ogK(ff) <= Math.max(1.3, kBefore); var t = px.tipOg * ogK(ff); return t <= Math.max(OGMAX, px.tipOg * kBefore) + 1e-9; }
     function tipOk(k){ var kk = Math.max(tipK, k); if(isFinite(tipMaxNg) && isFinite(px.tipNg) && px.tipNg * kk * kk > tipMaxNg) return false; if(isFinite(tipMaxNap) && isFinite(px.tipNap) && px.tipNap * kk * kk > tipMaxNap) return false; return true; }
-    var searchMap=f, refs=bindField(f);
-    function temps(ff){ var H = heatField(ff,ff===searchMap?refs:null), T = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++){ var t0 = cur.T[zi][ph]; if(!isFinite(t0)){ T.push(NaN); continue; }
-      T.push(t0 + model.beta * (H[zi][ph] - cur.H[zi][ph]) + model.gamma * dCot); } }); return T; }
+    /* Chamber COT shift from the burner pattern. The common fuel controller holds the average COT, so AB and CD
+       move by equal and opposite amounts; the average is the fuel cut (or extra fuel) needed to hold COT. */
+    var QC0 = sideQc(cur.f), unit = px.heatUnit;
+    function chamber(ff){
+      if(!unit) return { AB:0, CD:0, avg:0 };
+      var q = sideQc(ff), s = unit.cot / (Q0.AB + Q0.CD);
+      var a = Math.max(-8, Math.min(8, (q.AB - QC0.AB) * s)), c = Math.max(-8, Math.min(8, (q.CD - QC0.CD) * s));
+      var half = Math.round(5 * (a - c)) / 10;
+      return { AB:half, CD:-half, avg:(a + c) / 2 };
+    }
+    /* AB/CD COT gap: never past 12 °C (or the present gap) and never past the 900 °C COT limit. */
+    function gapOf(b){ return unit ? Math.abs((unit.a + b.AB) - (unit.c + b.CD)) : 0; }
+    function gapOk(b){ return !unit || (!b.AB || (gapOf(b) <= Math.max(12, Math.abs(unit.a - unit.c)) && Math.max(unit.a + b.AB, unit.c + b.CD) <= COT_DESIGN_LIMIT)); }
+    var searchMap=f, refs=bindField(f), side;
+    function temps(ff){ side = chamber(ff); var H = heatField(ff,ff===searchMap?refs:null), T = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++){ var t0 = cur.T[zi][ph]; if(!isFinite(t0)){ T.push(NaN); continue; }
+      T.push(t0 + model.beta * (H[zi][ph] - cur.H[zi][ph]) + model.gamma * (dCot + (z.ch === "ab" ? side.AB : side.CD))); } }); return T; }
     /* strict goal order: TST limit (hard) > tube life (peak + creep rate) > pre-reformer bed >= 485 > uniformity. Same total duty, so slip/fuel are handled after. */
-    function J(T){ var e = evalT(T); return 1000 * e.over + 30 * Math.log(e.rate) / Math.LN2 + 1.0 * e.peak + 40 * bedDef(f) + 0.3 * e.sd + 0.1 * e.cold; }
+    /* Last goals: keep the AB/CD COT gap near 5 °C, and prefer heat on the lower rows, which holds COT on less fuel. */
+    function J(T){ var e = evalT(T); if(!gapOk(side) || (bedDef(f) > 0 && bedOf(f) < bed0 - 1e-9)) return Infinity; return 0.3 * Math.max(0, gapOf(side) - 5) - LOWER_ROW_GAIN * side.avg + 1000 * e.over + 30 * Math.log(e.rate) / Math.LN2 + 1.0 * e.peak + 40 * bedDef(f) + 0.3 * e.sd + 0.1 * e.cold; }
+    function sameChamber(d, u){ return (d.w === "A" || d.w === "B") === (u.w === "A" || u.w === "B"); }
     var hs={};
     try{ if(typeof loadCleaningHistory==="function") hs=loadCleaningHistory() || {}; }catch(e){}
     function CLEAN(c){
@@ -260,10 +290,10 @@
       });
     }
     var T = temps(f), best = J(T), makeup = {}, bedOf0 = bedOf(f), swaps = [];
-    var original=H.pack(cur.f);
+    var original=H.pack(cur.f), Tstart=T.slice();
     for(var it = 0; it < (evalT(T).over > 0 ? 250 : 60); it++){
       // Each iteration changes at most two positions. Keep room for a full pair.
-      if(it && H.changes(original,H.pack(f),FUEL_W).length>=5) break;
+      if(it && H.changes(original,H.pack(f),FUEL_W).length>=H.maxMoves-1) break;
       var flat = []; ZONES.forEach(function(z, zi){ for(var ph = 1; ph <= 15; ph++) flat.push({ zi:zi, ph:ph, t:T[zi * 15 + ph - 1] }); });
       flat = flat.filter(function(x){ return isFinite(x.t); }).sort(function(a, b){ return b.t - a.t; });
       function near(list){ var seen = {}, out = []; list.forEach(function(x){ K[x.zi][x.ph].forEach(function(c){ if(c.k < (c.r >= 5 ? 0.12 : 0.25)) return; var key = c.w + c.r + "-" + c.b; if(seen[key]) return; seen[key] = 1; out.push(c); }); }); return out; }
@@ -275,7 +305,7 @@
       downs.forEach(function(d){
         if(f[d.w][d.r][d.b].s !== "N") return; /* only NG burners may be pinched in 25% steps */
         ups.forEach(function(u){
-        if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; /* same chamber: keep side duty & COT */
+        if(!unit && !sameChamber(d, u)) return; /* AB <-> CD only when its COT effect can be calculated */
         if(d.w === u.w && d.r === u.r && d.b === u.b) return;
         var fd = f[d.w][d.r][d.b], fu = f[u.w][u.r][u.b];
         if(fd.s !== "N" || fu.s !== "N") return;
@@ -298,7 +328,7 @@
          - Paired full NG move: Cut hot NG (100% -> 0% off) + Take on cool Closed (Closed -> NG 100%) or cool Off-gas (Off-gas -> Both 100%). */
       var swapC = null, coolNear = near(flat.slice(-12));
       downs.forEach(function(d){ var fd = f[d.w][d.r][d.b]; if(!(fd.s === "B" || fd.s === "N")) return;
-        coolNear.forEach(function(u){ if((d.w === "A" || d.w === "B") !== (u.w === "A" || u.w === "B")) return; var fu = f[u.w][u.r][u.b];
+        coolNear.forEach(function(u){ if(!unit && !sameChamber(d, u)) return; var fu = f[u.w][u.r][u.b];
           if(fu === fd) return;
           // A swap keeps each physical opening. Either destination carrying off-gas must be fully open.
           if(fu.s !== "C" && FUEL_W[fu.s] < FUEL_W[fd.s] &&
@@ -357,7 +387,7 @@
     var rebuilt=H.apply(initial,actions);
     if(!rebuilt || rebuilt.join(",")!==finalMap.join(",")) throw new Error("Incomplete burner export");
     var normalized=normalizeHeaders(initial,rebuilt,FUEL_W);
-    f=normalized.f; T=temps(f); makeup={furnace:normalized.scale};
+    f=normalized.f; T=temps(f); var burn=side; makeup={furnace:normalized.scale};
     tipK=normalized.scale;
     /* why tubes are still over the limit: count burners facing each one that could still be cut */
     var LIMs = tubeLimit().lim, stuck = [];
@@ -367,7 +397,12 @@
       stuck.push({ idx:zi * 15 + ph - 1, label:z.label + " PH" + ph, t:t, face:face.length, cuttable:lit, offgas:og, off:off, rowLim:rowLim }); } });
     return { finalMap:finalMap, actions:actions, moves:actions.map(function(m){
       return {w:m.w,r:m.r,b:m.b,s:m.s0,sTo:m.s,from:m.o0,to:m.open,cat:m.cat};
-    }), swaps:swaps, stuck:stuck, T:T, e:evalT(T), makeup:makeup,
+    }), burn:burn, stepPeaks:H.planned(actions,Tstart).reduce(function(out,step){
+      // Predicted peak after each step, rebuilt from the survey map the same way as the full plan.
+      out.done=out.done.concat(step);
+      out.peaks.push(evalT(temps(normalizeHeaders(initial,H.apply(initial,out.done),FUEL_W).f)).peak);
+      return out;
+    },{done:[],peaks:[]}).peaks, swaps:swaps, stuck:stuck, T:T, e:evalT(T), makeup:makeup,
       bed:bedOf(f), bed0:bed0, upper0:U0, upper:upperShare(f), flueShift:FLUE_PER_UPPER * (upperShare(f) - U0), tipK:tipK, ogK:ogK(f), ogMax:OGMAX, sideQ0:Q0, sideQ1:sideQ(f), sideQc0:sideQc(cur.f), sideQc1:sideQc(f), fuelSplit:(function(){ /* how a common NG/naphtha fuel change splits between chambers: NG-gun heat share of each chamber's firing */
         var q = { AB:{ n:0, t:0 }, CD:{ n:0, t:0 } }; ["A","B","C","D"].forEach(function(w){ var sd = (w === "A" || w === "B") ? "AB" : "CD"; for(var r = 1; r <= 6; r++) for(var b = 1; b <= 15; b++){ var x = f[w][r][b]; if(x.s === "C" || !(x.v > 0)) continue; q[sd].t += x.v; if(x.s === "N") q[sd].n += x.v; else if(x.s === "B") q[sd].n += x.v * (FUEL_W.N / FUEL_W.B); } });
         var all = (q.AB.n + q.CD.n) / Math.max(1e-9, q.AB.t + q.CD.t), o = {}; ["AB","CD"].forEach(function(sd){ o[sd] = all > 0 && q[sd].t > 0 ? (q[sd].n / q[sd].t) / all : 1; }); return o; })() };
@@ -579,7 +614,7 @@
             cotBox = { slip:slip, target:target, cotAB:cAB, cotCD:cCD, cotStar:mean([cAB, cCD]) + dCot, dCot:dCot, capped:capped, lifeBefore:cur.e.life, lifeAfter:tr(after) / (8760 * 0.96), smr:smr, scAssumed:scAssumed };
           }
         }
-        var ap = auraP(), px = { at:at,bed:kpis && kpis.bed ? kpis.bed.cur : NaN, tipNg:kpis && kpis.tipNg ? kpis.tipNg.cur : NaN, tipNap:kpis && kpis.tipNap ? kpis.tipNap.cur : NaN, tipOg:kpis && kpis.tipOg ? kpis.tipOg.cur : NaN,
+        var ap = auraP(), px = { heatUnit:noDcs ? null : heatShiftUnit(surveyHeat,kpis), at:at,bed:kpis && kpis.bed ? kpis.bed.cur : NaN, tipNg:kpis && kpis.tipNg ? kpis.tipNg.cur : NaN, tipNap:kpis && kpis.tipNap ? kpis.tipNap.cur : NaN, tipOg:kpis && kpis.tipOg ? kpis.tipOg.cur : NaN,
           tipMaxNg:Number(ap.tipNg) > 0 ? Number(ap.tipNg) : NaN, tipMaxNap:Number(ap.tipNap) > 0 ? Number(ap.tipNap) : NaN };
         var plans = [{ name:"Priority plan", sub:"TST → tube life → bed → uniformity", w:{} }]
           .map(function(pl){ pl.p = optimise(cur, model, 0, pl.w, px); /* burner moves at constant duty; COT, chamber balance and O2 are set after, in goal order */ pl.score = pl.p.e.peak + 2 * pl.p.e.sd; return pl; });

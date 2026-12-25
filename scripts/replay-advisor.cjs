@@ -16,12 +16,12 @@ function audit(r,H){
     assert(r.reasons.includes("O2-LOW · Add-Air"));
   }
   if(!x.map){ assert(!r.askMoves.length);return; }
-  assert(r.askMoves.length<=6,x.dt+" move count");
+  assert(r.askMoves.length<=H.maxMoves,x.dt+" move count");
   for(const m of r.askMoves) if(m.s==="O" || m.s==="B") assert.equal(m.open,100,x.dt+" off-gas opening");
   const rebuilt=H.apply(x.map,r.askMoves);
   assert.deepEqual(rebuilt,r.finalMap);
   const temps=H.reconstruct(x.map,rebuilt,weights,x.t,beta);
-  const result=temps.map((v,i)=>v===null?null:v+gamma*r.dc[i<30?"AB":"CD"]+r.airEffect);
+  const result=temps.map((v,i)=>v===null?null:v+gamma*(r.dc[i<30?"AB":"CD"]+r.burn[i<30?"AB":"CD"])+r.airEffect);
   for(let i=0;i<60;i++) assert(result[i]===r.scenario[i] || Math.abs(result[i]-r.scenario[i])<1e-7,x.dt+" location "+i);
   assert(Math.abs(H.peak(result)-r.peak1)<1e-7);
   assert.equal(H.stats(result,970).hot,r.predicted.hot);

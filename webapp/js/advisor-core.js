@@ -7,6 +7,8 @@
   var STEP = 28800000, DAY = 3 * STEP, Z = ["abBot","abTop","cdBot","cdTop"];
   var BREAK = Date.parse("2026-10-27T00:00:00+05:30");
   var MODEL = "scada-burner-v182";
+  /* Up to 12 burner changes, done as two steps of 6 with a TST check between them (user, 25 Dec 2026). */
+  var MAX_MOVES = 12, STEP_MOVES = 6;
   /* Before 13 Dec the DCS history is 8-hourly (core tags 03:12/11:12/19:12 IST, air/steam/stack
      07:38/15:38/23:38 IST). Those shifts use the nearest reading within 3 h of the shift. */
   var TAGS_LIVE = Date.parse("2026-12-13T00:00:00+05:30"), HIST = 3 * 3600000;
@@ -228,6 +230,48 @@
   function slipRises(row){
     return !number(row.slip0) || !number(row.slip1) || row.slip1-row.slip0>0.01;
   }
+  /* The forecast margin guards only plans that add heat to the tubes: a higher predicted peak, a COT
+     rise or an air cut (user, 25 Dec 2026). A plan that keeps or lowers the peak needs only 970 °C. */
+  function marginHold(row){
+    var p1=row.peak1, m=row.forecast.margin, dc=row.dc || {}, o=row.o2 || {};
+    if(!number(p1) || p1>=row.limit) return true;
+    var guarded=!number(row.peak0) || p1>row.peak0+0.01 || dc.AB>0 || dc.CD>0 || o.airDelta<0;
+    return guarded && (!number(m) || p1+m>=row.limit);
+  }
+  /* Paid fuel (Gcal/h) for a COT change of dT °C with ch4 Nm3/h less methane left in the off-gas. */
+  function cotFuel(massKgh,dT,ch4,rec){
+    var kmol=ch4/22.414;
+    return {process:(massKgh*0.7*dT+kmol*49280)/1e6/0.88,offgas:ch4*(8570-4*(1-rec)*2580)/1e6};
+  }
+  /* Split a plan into steps of `size`. Each step pairs cuts near the hottest tubes with takes near
+     the coolest tubes, so heat and COT stay about level. Later steps follow the next TST check. */
+  function planSteps(moves,size){
+    var cuts=[],takes=[],other=[],out=[];
+    function key(v,d){return number(v)?v:d;}
+    function hot(a,b){return key(b.local,-1e9)-key(a.local,-1e9);}
+    moves.forEach(function(m){(m.delta<0?cuts:m.delta>0?takes:other).push(m);});
+    cuts.sort(hot);other.sort(hot);
+    takes.sort(function(a,b){return key(a.local,1e9)-key(b.local,1e9);});
+    var half=Math.ceil(size/2);
+    while(cuts.length || takes.length || other.length){
+      var step=[], nc=Math.min(cuts.length,half), nt=Math.min(takes.length,size-nc);
+      if(nt<half) nc=Math.min(cuts.length,size-nt);
+      for(var i=0;i<Math.max(nc,nt);i++){
+        if(i<nc) step.push(cuts.shift());
+        if(i<nt) step.push(takes.shift());
+      }
+      while(step.length<size && other.length) step.push(other.shift());
+      out.push(step);
+    }
+    return out;
+  }
+  /* Peep-hole index (0-59) nearest to a burner: same column, bottom or top observation band. */
+  function nearest(m){ return (/[AB]/.test(m.w)?0:30)+(m.r>2?15:0)+m.b-1; }
+  function planned(moves,t){
+    return planSteps(moves.map(function(m){
+      return {move:m,local:t[nearest(m)],delta:(m.s==="C"?0:m.open)-(m.s0==="C"?0:m.o0)};
+    }),STEP_MOVES).map(function(g){return g.map(function(x){return x.move;});});
+  }
   function check(row,plan){
     var a=row.input, from=a.survey.map, to=apply(from,row.askMoves), q=a.quality.slice(), c=row.cot, o=row.o2;
     if(!to || canonical(to)!==canonical(plan)) q.push("Action reconstruction failed");
@@ -239,8 +283,10 @@
         if(from.slice(i,i+15).some(lit) && !to.slice(i,i+15).some(lit)) q.push("Full row cut");
       }
     }
-    if(row.askMoves.length>6) q.push("Move budget");
-    if(!number(row.peak1) || !number(row.forecast.margin) || row.peak1+row.forecast.margin>=row.limit) q.push("TST margin unproven");
+    if(row.askMoves.length>MAX_MOVES) q.push("Move budget");
+    if(marginHold(row)) q.push("TST margin unproven");
+    // Step 1 is done alone until the next TST check, so it must be safe without step 2.
+    if(row.stepPeak && row.stepPeak.length>1 && number(row.peak0) && row.stepPeak[0]>row.peak0+0.01) q.push("Step 1 raises peak TST");
     // A reading at or above 950 °C is a reminder to recheck (shown as a caution), not a block (user, 24 Dec 2026).
     if(row.current.hot) q.push("TST limit");
     if(row.current.n!==60) q.push("Incomplete TST");
@@ -271,5 +317,5 @@
   root.HGU={start:time("2026-09-05T06:00"),due:DUE,tagsLive:TAGS_LIVE,hist:HIST,trialModel:"scada-burner-v178",step:STEP,day:DAY,regime:BREAK,model:MODEL,number:number,read:read,time:time,mean:mean,median:median,
     peak:peak,quant:quant,round:round,rate:rate,stats:stats,canonical:canonical,fingerprint:fingerprint,pack:pack,
     position:position,validMap:validMap,changes:changes,apply:apply,profile:profile,aligned:aligned,timely:timely,oxygen:oxygen,
-    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,slipHigh:slipHigh,slipRises:slipRises,scProvided:scProvided,setScProvided:setScProvided};
+    airTarget:airTarget,anomaly:anomaly,settled:settled,fic3009Unit:fic3009Unit,match:match,check:check,marginHold:marginHold,cotFuel:cotFuel,maxMoves:MAX_MOVES,stepMoves:STEP_MOVES,planSteps:planSteps,planned:planned,nearest:nearest,slipHigh:slipHigh,slipRises:slipRises,scProvided:scProvided,setScProvided:setScProvided};
 })(typeof window!=="undefined" ? window : module.exports);
